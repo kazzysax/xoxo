@@ -1,9 +1,9 @@
 refused       take LOFI out of another player's agent | This passport belongs to another agent
-refused       use another player's passport | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xbfd108a95125eab4da0
+refused       use another player's passport | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xc39cc9c6cd0df96779e
 refused       sign a visit for another player's agent | This passport belongs to another agent
-refused       send someone else's passport to herself | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xbfd108a95125eab4da0
+refused       send someone else's passport to herself | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xc39cc9c6cd0df96779e
 refused       put her own passport on a market by a plain transfer | Transaction resolution failed: CommandArgumentError { arg_idx: 0, kind: InvalidTransferObject } in command 0
-refused       open a round without the server key | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0a099821711e7cb0719
+refused       open a round without the server key | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xcee39c4aefc3597684c
 refused       open a round with the old server key from launch | This server key was replaced
 refused       do something after the seed is drawn, to drop an unlucky one | Error checking transaction input objects: Commands following a command with Random can only be TransferObjects or MergeC
 refused       pair an owner with her own second agent | Every seat needs one agent, and nobody plays against himself or his owner's other agents
@@ -25,16 +25,16 @@ refused       put coins into an agent without a vault | Transaction resolution f
 refused       buy energy without a vault | Transaction resolution failed: CommandArgumentError { arg_idx: 3, kind: TypeMismatch } in command 1
 refused       buy a booster without a vault | Transaction resolution failed: CommandArgumentError { arg_idx: 2, kind: TypeMismatch } in command 1
 refused       the server starts paid training without a vault | Transaction resolution failed: CommandArgumentError { arg_idx: 2, kind: TypeMismatch } in command 2
-refused       a player switches LOFI on | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x253d0fc8f19043d5fc4
+refused       a player switches LOFI on | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xe93edd9a087e23aa2cd
 refused       take coins out of an agent that never held any | There is nothing of yours to take out here
 left out: the attacks on purses, prices and the cap, because LOFI is off. LOFI=1 tests them.
-refused       a stranger reviews a game | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x253d0fc8f19043d5fc4
+refused       a stranger reviews a game | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xe93edd9a087e23aa2cd
 refused       the team rewrites a review without a day of notice | This game already had its first review. Publish a change instead
 refused       the team forces a rule change through at once | This change was published less than a day ago
 refused       the team raises a skill by "taking back" | Taking back a cheat's gains can only lower a skill
 refused       the server moves the middle twice in a day | The middle is posted once a day, from 0 to 500
 refused       the server rates him twice in a day | That was already done today
-refused       a stranger sets a rating | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0a099821711e7cb0719
+refused       a stranger sets a rating | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xcee39c4aefc3597684c
 refused       Walrus is asked for a file and gives other bytes | The bytes that came back are not the ones written on Sui, so they were refused.
 and the honest round replays exactly
 37 attacks, nothing got through.

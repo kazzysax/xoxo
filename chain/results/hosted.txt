@@ -4,19 +4,19 @@ ok    notes come back as they were
 ok    two requests at once keep each other's changes 
 ok    a later change to one field leaves the others alone 
 ok    one at a time at the wallet 
-ok    a crashed copy lets go of the wallet by itself 648 ms
+ok    a crashed copy lets go of the wallet by itself 647 ms
 ok    nobody waits for ever Many agents are playing right now. Try again in a minute
 ok    three players made agents, each through other copies 6 requests
-ok    two matches and a training at the same moment 25 s
+ok    two matches and a training at the same moment 21 s
 ok    the same request to another copy is refused This request was already used
 ok    a setting changed during a match is still there 
 ok    and the matches are in the lists 
 ok    a page can replay it 
-ok    the schedule plays for everybody who is away {"away":{"sessions":0,"matches":4},"seconds":8}
+ok    the schedule plays for everybody who is away {"away":{"sessions":0,"matches":4},"seconds":6}
 ok    and the page sees it as an away match 
 ok    a copy died in the middle of a match, and the next run finished it 2 to 3
-ok    at night everybody is rated, once {"away":{"sessions":5,"matches":5},"night":{"middle":50,"ratings":[{"agent":"0x6a85dcafac01d0a4d79b4cf12667e08ce9b19c7fa197127ebcb6193ce6d26737","name":"Chi","r
-ok    near the end of the free computing, nobody plays alone, and owners still can 36 s used by this test
-ok    nothing went wrong on the way POST /play Error: the copy died | price The price can't move that far or that soon | price The price can't move that far or that soon
-      255 database commands for 20 requests and 6 runs
+ok    at night everybody is rated, once {"away":{"sessions":5,"matches":5},"night":{"middle":50,"ratings":[{"agent":"0x08421161e1eeeacfe72342338c1d8ae2dabdd9b3f2fae3de13ed5b1a97f08488","name":"Ada","r
+ok    near the end of the free computing, nobody plays alone, and owners still can 28 s used by this test
+ok    nothing went wrong on the way POST /play Error: the copy died
+      252 database commands for 20 requests and 6 runs
 Everything works.

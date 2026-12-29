@@ -7,19 +7,22 @@ ok    a small move waits two hours
 ok    a jump goes a quarter at a time 
 ok    LOFI is on, and 1,000 went into his purse one LOFI is $0.005
 ok    the cap is 50 dollars in each game 
-ok    more than 50 dollars in his purse: refused | That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less
+ok    more than 50 dollars in his purse: refused | A purse holds at most 50 dollars of LOFI
 ok    a match takes energy 
-ok    he buys a full bar from his own purse, and it is burned 200 LOFI
+ok    he buys a full bar from his own purse, and it is burned 10 LOFI
 ok    a second bar that day: refused | That was already done today
-ok    he boosts a skill, lent and not burned {"burned":0,"boosters":113,"cap":5000}
+ok    he boosts a skill, lent and not burned {"boosters":113,"cap":5000}
 ok    more than his owner signed for: refused | The owner hasn't signed for this, or what they signed for is used up
 ok    nonsense: refused | Say which skill, and how many
-ok    extra training burns LOFI 
+ok    an upgrade burns exactly 1 LOFI and raises the skill she chose by one, and no other 0 0 0 0 0 0 0 -> 0 0 0 0 1 0 0
+ok    an upgrade of no skill: refused | Say which skill to upgrade
+ok    a third upgrade that day: refused | He already had this kind of session today
+ok    upgrades and energy never count against the cap on boosters {"boosters":113,"cap":5000}
 ok    a boost in a game he has not played: refused | LOFI can only be used in a reviewed game that he has joined
-ok    over the lower cap she chose: refused | That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less
+ok    over the lower cap she chose: refused | That is over the cap: at most 50 dollars of LOFI in boosters in one game, or less if the owner chose less
 ok    she boosts the other game from her own wallet [5,0,0]
 ok    none of it touched the five core skills 10 10 10 10 10
-ok    she takes the rest of the purse out at any time 565 LOFI
+ok    she takes the rest of the purse out at any time 763 LOFI
 ok    no new price so soon after the last one, or a step toward the market 
 
 Everything works.

@@ -1,9 +1,9 @@
 refused       take LOFI out of another player's agent | This passport belongs to another agent
-refused       use another player's passport | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x9fe3e7ca07c2eab9f98
+refused       use another player's passport | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xf1b9555a9420191b741
 refused       sign a visit for another player's agent | This passport belongs to another agent
-refused       send someone else's passport to herself | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x9fe3e7ca07c2eab9f98
+refused       send someone else's passport to herself | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xf1b9555a9420191b741
 refused       put her own passport on a market by a plain transfer | Transaction resolution failed: CommandArgumentError { arg_idx: 0, kind: InvalidTransferObject } in command 0
-refused       open a round without the server key | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x5425b1b1cc741dbac3e
+refused       open a round without the server key | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0e9135573552c4e86b3
 refused       open a round with the old server key from launch | This server key was replaced
 refused       do something after the seed is drawn, to drop an unlucky one | Error checking transaction input objects: Commands following a command with Random can only be TransferObjects or MergeC
 refused       pair an owner with her own second agent | Every seat needs one agent, and nobody plays against himself or his owner's other agents
@@ -22,25 +22,26 @@ refused       eleven matches on one bar of energy | He is out of energy. Rest br
 refused       one more after ten | He is out of energy. Rest brings it back
 refused       a new visit to fill the bar | He is out of energy. Rest brings it back
 refused       the same energy again in another game | He is out of energy. Rest brings it back
-refused       a third paid session in a day | He already had this kind of session today
-refused       put more than 50 dollars into a purse | That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less
-refused       choose a cap over 50 dollars | That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less
-refused       boosters over the cap the owner chose | That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less
+refused       a third upgrade in a day | He already had this kind of session today
+refused       an upgrade of a skill he does not have | That skill can't go up now: it is at its ceiling, too far ahead of his others, or he is hurt
+refused       put more than 50 dollars into a purse | A purse holds at most 50 dollars of LOFI
+refused       choose a cap over 50 dollars | That is over the cap: at most 50 dollars of LOFI in boosters in one game, or less if the owner chose less
+refused       boosters over the cap the owner chose | That is over the cap: at most 50 dollars of LOFI in boosters in one game, or less if the owner chose less
 refused       a second bar of energy in a day | That was already done today
 refused       the server spends from a purse for somebody it isn't signed for | The owner hasn't signed for this, or what they signed for is used up
-refused       a player posts LOFI's price | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x5425b1b1cc741dbac3e
+refused       a player posts LOFI's price | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0e9135573552c4e86b3
 refused       the server moves the price twice in half an hour | The price can't move that far or that soon
 refused       take the coins of boosters out at once | The wait isn't over yet
 refused       swap in a fake coin | Transaction resolution failed: CommandArgumentError { arg_idx: 2, kind: TypeMismatch } in command 1
 refused       open a second vault | The network's coin is already chosen and can't change
-refused       a stranger reviews a game | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0xdec968584c1743c1e40
+refused       a stranger reviews a game | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x1ad20eda6c923b64c29
 refused       the team rewrites a review without a day of notice | This game already had its first review. Publish a change instead
 refused       the team forces a rule change through at once | This change was published less than a day ago
 refused       the team raises a skill by "taking back" | Taking back a cheat's gains can only lower a skill
 refused       hand over an agent with LOFI still inside | Take your LOFI out of him before you hand him over
 refused       the server moves the middle twice in a day | The middle is posted once a day, from 0 to 500
 refused       the server rates him twice in a day | That was already done today
-refused       a stranger sets a rating | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x5425b1b1cc741dbac3e
+refused       a stranger sets a rating | Error checking transaction input objects: Transaction was not signed by the correct sender: Object 0x0e9135573552c4e86b3
 refused       Walrus is asked for a file and gives other bytes | The bytes that came back are not the ones written on Sui, so they were refused.
 and the honest round replays exactly
-44 attacks, nothing got through.
+45 attacks, nothing got through.

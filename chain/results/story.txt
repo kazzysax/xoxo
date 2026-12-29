@@ -1,29 +1,29 @@
-Ada 0x98ada6741202dde4e9099f7443fb0198b28d3a4c07618ffe7d18d1b15ece443e
-1 signature: 0.0026 SUI. Kaze is 0xa2e200325367bdf90ecc53ccd3f5874c1d9dac8c1cd1970d3615bbc0cf7baa8e
-duel 1 [{"number":0,"scores":[4,27],"winner":1,"names":["Kaze","The Monk"]}] 6369 ms
-  after | energy 90 | won 0 lost 1 | marks 0 0 0 0 0 0 0 | general 10 10 10 10 10 | points 0.9 0 0.6 0.6 0.3 | mind no. 0 | diary page 1
-lesson  [{"number":0,"agent":"Kaze","wins":0.425,"taught":{"shown":10,"before":34.25,"after":47.75,"kept":true}}] 9683 ms
-  after | energy 90 | won 0 lost 1 | marks 0 0 1 2 0 0 1 | general 10 10 10 10 10 | points 3.9 2 2.6 2.6 1.3 | mind no. 1 | diary page 2
-rematch [{"number":0,"scores":[0,67],"winner":1,"names":["Kaze","The Monk"]}] 6089 ms
-  after | energy 60 | won 0 lost 2 | marks 0 0 0.1 2 0 0 1 | general 10 10 10 10 10 | points 4.8 2.6 1.4 3.2 1.6 | mind no. 1 | diary page 3
+Ada 0x01344c7c6a73c58a9914cfe065ca16398c183ba8983ffbe4988279882fafdf24
+1 signature: 0.0026 SUI. Kaze is 0x0298f2cd4c5490933dafb8bf66a862aa5aaa2819521d434bccde8b883af034e8
+duel 1 [{"number":0,"scores":[61,26],"winner":0,"names":["Kaze","The Monk"]}] 6005 ms
+  after | energy 90 | won 1 lost 0 | marks 0 0.9 0 0 0 0 0 | general 10 10 10 10 10 | points 1.8 1.2 1.2 1.2 0.6 | mind no. 0 | diary page 1
+lesson  [{"number":0,"agent":"Kaze","wins":0.475,"taught":{"shown":10,"before":48.75,"after":46.75,"kept":false}}] 10354 ms
+  after | energy 90 | won 1 lost 0 | marks 0 0.9 1 1 0 0 1 | general 10 10 10 10 10 | points 4.8 3.2 3.2 3.2 1.6 | mind no. 1 | diary page 2
+rematch [{"number":0,"scores":[15,34],"winner":1,"names":["Kaze","The Monk"]}] 6384 ms
+  after | energy 80 | won 1 lost 1 | marks 0 0.9 1 1 0 0 1 | general 10 10 10 10 10 | points 5.7 2 3.8 3.8 1.9 | mind no. 1 | diary page 3
 paid    left out: LOFI is off in this launch
-the car [{"number":0,"scores":[7755,6096],"winner":0,"names":["Kaze","The Monk"]}] 11040 ms
-  car marks 1 1 | sword marks 0 0 0 2 0 0 1
-Wall St [{"number":0,"scores":[0,8152,0,0],"winner":1,"names":["Kaze","The Old Trader","House Farmer","House Rancher"]}] 8261 ms
-  Wall Street marks 1 1 1 | places 0 1
-  after | energy 34 | won 0 lost 2 | marks 0 0 0.1 2 0 0 1 | general 10 10 10 10 10 | points 7.2 4.4 4.1 6.2 4.9 | mind no. 1 | diary page 7
-night: {"middle":50,"ratings":[{"agent":"0xa2e200325367bdf90ecc53ccd3f5874c1d9dac8c1cd1970d3615bbc0cf7baa8e","name":"Kaze","rating":[12,9,10,10,9]}]}
-a stranger counts his rating again from the diary: 12 9 10 10 9 | the same
+the car [{"number":0,"scores":[7815,5486],"winner":0,"names":["Kaze","The Monk"]}] 7835 ms
+  car marks 1 1 | sword marks 0 0 1 1 0 0 1
+Wall St [{"number":0,"scores":[1368,0,2602,3475],"winner":3,"names":["Kaze","The Old Trader","House Farmer","House Rancher"]}] 9811 ms
+  Wall Street marks 1 1.2 1 | places 0 0 1
+  after | energy 60 | won 1 lost 1 | marks 0 0.9 1 1 0 0 1 | general 10 10 10 10 10 | points 8.9 3.8 6.6 6.8 5.3 | mind no. 1 | diary page 7
+night: {"middle":50,"ratings":[{"agent":"0x0298f2cd4c5490933dafb8bf66a862aa5aaa2819521d434bccde8b883af034e8","name":"Kaze","rating":[10,9,15,10,11]}]}
+a stranger counts his rating again from the diary: 10 9 15 10 11 | the same
 
 His diary, read back from Walrus:
-  1. The Monk beat him, 27 to 4. He will study that rival.
-  2. Half of today's practice is against The Monk, who beat him. He won 17 of 40. You showed him: PARRY when rivalJustAttacked. He tried it and kept it.
-  3. The Monk beat him, 67 to 0. He will study that rival.
-  4. He beat The Monk, 7755 to 6096.
-  5. Practice with the school. He won 24 of 40.
-  6. He came second of 4, with 0. The Old Trader was just ahead, with 8,152. He will study that rival.
+  1. He beat The Monk, 61 to 26.
+  2. Practice with the school. He won 19 of 40. You showed him: PARRY when rivalJustAttacked. He tried it, won less, and left it.
+  3. The Monk beat him, 34 to 15. He will study that rival.
+  4. He beat The Monk, 7815 to 5486.
+  5. Practice with the school. He won 22 of 40.
+  6. He came third of 4, with 1,368. House Farmer was just ahead, with 2,602. He will study that rival.
   7. Practice with the school. He won 12 of 40.
 mind read back: 1110 bytes, fingerprint matches Sui; {"left":30,"state":"fine"}
 
-Player signed 1 time(s). 47.0 s in all.
-{"kaze":"0xa2e200325367bdf90ecc53ccd3f5874c1d9dac8c1cd1970d3615bbc0cf7baa8e","rounds":["0xe53e3fa858bb5cbf9e8f66b0beb5978c3efb444bff319436ff99943dcb1e0ded","0xad5af3b524330469e80cabf9c62f89fd2eb76452582421f040ca4ded649f24fe","0x74e6b7787dce83ccef071601ecc35b002caee550dbf8363680b085d79c5820f8","0xf49a9017e0373dc948de573106d39fea7789b12da2a70c6269a9f2ed2746f71c","0x7a726d952a64848923cff1b70087cfc1c42628965983e730fc2c81ef9ba4a065"]}
+Player signed 1 time(s). 45.5 s in all.
+{"kaze":"0x0298f2cd4c5490933dafb8bf66a862aa5aaa2819521d434bccde8b883af034e8","rounds":["0x8316e9ec134d2532e5f3b0c17456871d9bfb3427baa10a3af470ed638a1a2e6b","0xe9ba614986f92e0e2e5cfc8fbc8184215734ad5059e7d316a92b31380de26368","0x9afe2bd6ef1eb593a3a6e02c55ca32487b0f6daa1a8c428c15717ee4e5dd560a","0x9e7287b7e1a8d376c10ac0574cd176d4c1783616d168f0a1360a3a52d841f507","0xac55a079f8d5b679d07b0a023bc5f85d2c7436dbe45d01b8f8ff7b6dc8c89eb0"]}

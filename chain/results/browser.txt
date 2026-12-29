@@ -1,4 +1,4 @@
-      0x453cbf… has 1000.00 SUI
+      0xf756e8… has 1000.00 SUI
 ok    launch page, one Done.
 ok    launch page, files Done. 73 files.
 ok    launch page, two Done.
@@ -10,5 +10,5 @@ ok    LOFI waits behind its own box
 ok    one signature switches it on, with nothing else in it LOFI is on. The addresses above have changed: copy them to Vercel again, or restart the server here.
 ok    the page gives the addresses for the server, and never its key 
 ok    another website cannot use it 
-ok    in the browser: made an agent with an empty wallet, played, and replayed both games the same {"scores":[15,25],"same":true,"four":[738,1596,6019,0],"beats":48,"taught":{"shown":10,"before":67.5,"after":60,"kept":false},"pages":["Practice with the school. He won 26 of 40. You showed him: DODGE when near. He tried it, won less, and left it.","He came third of 4, with 738. House Driver was just ahead, with 1,596. He will study that rival.","The Monk beat him, 25 to 15. He will study that rival."]}
+ok    in the browser: made an agent with an empty wallet, played, and replayed both games the same {"scores":[0,55],"same":true,"four":[2959,2141,1590,1457],"beats":29,"taught":{"shown":10,"before":41,"after":35.5,"kept":false},"pages":["Half of today's practice is against The Monk, who beat him. He won 22 of 40. You showed him: DODGE when near. He tried it, won less, and left it.","He came first of 4, with 2,959. House Clerk was closest, with 2,141.","The Monk beat him, 55 to 0. He will study that rival."]}
 Everything works.

@@ -1,8 +1,8 @@
-40 agents of 40 owners made, 22.5 s
+40 agents of 40 owners made, 23.5 s
 20 matches at their own level
-round opened and seed drawn, 29.1 s | the server now "crashes"
-a new server finished it from Sui and Walrus alone, 46.6 s | 20 matches, 40 sessions
+round opened and seed drawn, 30.0 s | the server now "crashes"
+a new server finished it from Sui and Walrus alone, 47.0 s | 20 matches, 40 sessions
 finishing it a second time wrote nothing
 open matches left: 0 | diary pages: 80
 replays exactly
-gas: 0.3485 + 0.0713 + 0.0107 + 0.0025 = 0.01082 SUI an agent for a day's match and session 49.3 s
+gas: 0.3464 + 0.0735 + 0.0107 + 0.0025 = 0.01083 SUI an agent for a day's match and session 50.1 s

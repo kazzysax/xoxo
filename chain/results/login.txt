@@ -23,9 +23,9 @@ ok    Google is ready
 ok    the site is not on the list in Privy Privy doesn't know this site yet. Add its address in Privy under Domains.
 ok    said no to Google Google did not finish the login. Press Google to try again.
 ok    a login somebody else started is turned away That login was started somewhere else, or long ago. Press Google again.
-ok    he comes back from Google, and a wallet is made for him 0xc184ba7d75
-ok    Google was asked for, and he came back to the same page http://127.0.0.1:44413/
-ok    nothing of the login is left in the address bar http://127.0.0.1:44413/
+ok    he comes back from Google, and a wallet is made for him 0x81a28fbc83
+ok    Google was asked for, and he came back to the same page http://127.0.0.1:33323/
+ok    nothing of the login is left in the address bar http://127.0.0.1:33323/
 ok    he made an agent with an empty wallet and one signature, on Sui 
 ok    the agent's passport is in the Google wallet 
 ok    he played both games, and the page replayed both the same 

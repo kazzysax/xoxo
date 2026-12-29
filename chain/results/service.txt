@@ -1,22 +1,22 @@
-ok    an empty wallet made an agent with one signature 0x1b5e8cb1
+ok    an empty wallet made an agent with one signature 0x7adba857
 ok    his passport is in her wallet 
-ok    a match against the Monk {"number":0,"scores":[39,33],"winner":0,"names":["Kaze","The Monk"]}
-ok    a lesson and a session {"number":0,"agent":"Kaze","wins":0.475,"taught":{"shown":10,"before":45.25,"after":45.25,"kept":true}}
-ok    a match with a rival found for him {"number":0,"scores":[11,3],"winner":0,"names":["Kaze","House Samurai"]}
+ok    a match against the Monk {"number":0,"scores":[18,24],"winner":1,"names":["Kaze","The Monk"]}
+ok    a lesson and a session {"number":0,"agent":"Kaze","wins":0.5,"taught":{"shown":10,"before":36,"after":29.75,"kept":false}}
+ok    a match with a rival found for him {"number":0,"scores":[1,24],"winner":1,"names":["Kaze","House Monk"]}
 ok    still one signature 
-ok    a match for four, with three rivals found for him {"number":0,"scores":[3308,0,4916,1438],"winner":2,"names":["Bola","House Farmer","House Driver","House Grocer"]}
+ok    a match for four, with three rivals found for him {"number":0,"scores":[0,1858,2209,4122],"winner":3,"names":["Bola","House Driver","House Clerk","House Grocer"]}
 ok    watching replays it the same 
-ok    his page says which place he took He came second of 4, with 3,308. House Driver was just ahead, with 4,916. He will study that rival.
-ok    a match for four uses the energy of one match {"left":90,"bought":0,"full":100,"match":10,"beating":20,"matches":9,"next_match_ms":null,"full_ms":1798556547416}
-ok    his record counts places [0,1]
-ok    he picks one rival, and the server fills the other chairs Bola, Evil, House Builder, House Miller
+ok    his page says which place he took He came fourth of 4, with 0. House Driver was just ahead, with 1,858. He will study that rival.
+ok    a match for four uses the energy of one match {"left":90,"bought":0,"full":100,"match":10,"beating":20,"matches":9,"next_match_ms":null,"full_ms":1798576972708}
+ok    his record counts places [0,0,0,1]
+ok    he picks one rival, and the server fills the other chairs Bola, Evil, House Tailor, House Businessman
 ok    the picked agent used one match of energy too 90
 ok    he picks four rivals for three chairs: refused | This game has 4 seats, so pick 3 at most
 ok    he picks the same rival twice: refused | Every seat needs a different agent
-ok    a lesson and a session in the game for four {"number":0,"agent":"Bola","wins":0.3,"taught":{"shown":10,"before":49.75,"after":48.16666666666666,"kept":false}}
+ok    a lesson and a session in the game for four {"number":0,"agent":"Bola","wins":0.2,"taught":{"shown":10,"before":51,"after":50.5,"kept":false}}
 ok    a paid extra while LOFI is off: refused | LOFI isn't switched on yet
 ok    watching replays the same match 48 beats
-ok    three diary pages He beat House Samurai, 11 to 3. / Practice with the school. He won 19 of 40. You showed him: THRUST when rivalJustAttacked. He tried it and kept it. / He beat The Monk, 39 to 33.
+ok    three diary pages House Monk beat him, 24 to 1. He will study that rival. / Half of today's practice is against The Monk, who beat him. He won 20 of 40. You showed him: THRUST when rivalJustAttacked. He tried it, won less, and left it. / The Monk beat him, 24 to 18. He will study that rival.
 ok    Eve plays with Ada's agent: refused | This request was not signed for this agent
 ok    Eve teaches Ada's agent something bad: refused | This request was not signed for this agent
 ok    the same request sent twice: refused | This request was already used
@@ -28,17 +28,17 @@ ok    a game nobody has read yet runs on the server: refused | This game is wait
 ok    a match with no energy left: refused | He is out of energy. Rest gives him the next match in 2 h 23 min
 ok    somebody wears out another owner's agent: refused | Kaze is resting. Pick somebody else, or try again later
 ok    scarblade: the house master can teach on day one The Monk, of 24
-ok    scarblade: a taught session Practice with the school. He won 23 of 40. Kato learned from The Monk.
+ok    scarblade: a taught session Practice with the school. He won 26 of 40. Kato learned from The Monk.
 ok    scarblade: it cost no energy and paid three marks 
 ok    scarblade: a stranger repeats it from Sui and Walrus alone, byte for byte 
 ok    scarblade: a second session that day: refused | He already had this kind of session today
 ok    lofi-of-wall-street: the house master can teach on day one The Old Trader, of 24
-ok    lofi-of-wall-street: a taught session Practice with the school. He won 16 of 40. Kato learned from The Old Trader.
+ok    lofi-of-wall-street: a taught session Practice with the school. He won 9 of 40. The Old Trader taught him too, but his own way won more, so he kept that.
 ok    lofi-of-wall-street: it cost no energy and paid three marks 
 ok    lofi-of-wall-street: a stranger repeats it from Sui and Walrus alone, byte for byte 
 ok    lofi-of-wall-street: a second session that day: refused | He already had this kind of session today
 ok    the master is thanked once a day for one pupil, not once a game 
-ok    an agent teaches his owner's second agent {"agent":"0x62f824d4c4dd160c344b4d24c6ff0c9254cda3d2a2c76cb1074e4f7d6e6486df","name":"Kato","house":false,"mind":{"blob":"11735740734798619348137658681436565207556719493181541160693539126323435772998","hash":"23afa55f378be2a3ebaa51e441ef838b6863909dfb0e03b0fda02e913851f264","until":31},"alone":59.5,"with":59,"kept":false}
+ok    an agent teaches his owner's second agent {"agent":"0x3e686d3616773b68875dd89f3cd53523aed6819f522817bc5f0cc9aeab3a3222","name":"Kato","house":false,"mind":{"blob":"43023095841678283145888640239964922405941485437686662887221063726008860532515","hash":"e41dd9c3821f7bbf8bfb251aebf57e0b62c692e4ad37ad06d079104644a27bca","until":31},"alone":54,"with":48,"kept":false}
 ok    and that counts for nobody 
 ok    he teaches himself: refused | Nobody can be his own mentor
 ok    a mentor who trained no more than he did: refused | Kato II has not trained more than he has, so there is nothing to learn from him yet
@@ -54,22 +54,22 @@ ok    no game at all: refused | Pick at least one game, or switch away play off
 ok    the settings can be read {"on":true,"games":["lofi-of-wall-street"],"keep":60}
 ok    a match somebody else picked him for is not away 
 ok    after a look nothing is new 
-ok    one match a round, only for the one who is on, only in the picked game 90 energy before, He came fourth of 4, with 1,618. House Grocer was just ahead, with 2,129. He will study that rival.
+ok    one match a round, only for the one who is on, only in the picked game 90 energy before, He came second of 4, with 1,247. House Clerk was just ahead, with 7,194. He will study that rival.
 ok    the training waits for the evening 
 ok    no second round within half an hour 
-ok    he stops when a match would touch what he keeps 2 more, 60 energy left
+ok    he stops when a match would touch what he keeps 1 more, 64 energy left
 ok    with both games he takes turns lofi-of-wall-street, scarblade
 ok    the next page goes on where the first stopped 
 ok    the list by game 
-ok    scarblade: replay from the list, record version 2 and highlights blow at beat 30: Evil took 24 health in one beat. / end at beat 47: Evil won, 18 to 7. / swing at beat 17: Evil gained a lot of ground here.
-ok    lofi-of-wall-street: replay from the list, record version 2 and highlights out at beat 73: House Farmer 30 took everything Evil owned. / pay at beat 62: Evil paid House Farmer 30 1,024. / end at beat 83: House Farmer 30 won with 5,837.
+ok    scarblade: replay from the list, record version 2 and highlights end at beat 28: Evil won, 12 to 0. / blow at beat 6: Evil took 14 health in one beat. / swing at beat 18: Evil gained a lot of ground here.
+ok    lofi-of-wall-street: replay from the list, record version 2 and highlights out at beat 63: House Businessman 20 took everything House Trader 20 owned. / pay at beat 69: Evil paid House Builder 20 890. / end at beat 86: House Builder 20 won with 4,259.
 ok    a crash loses no match from the list 
 ok    a broken highlight finder stops nothing 
 ok    in the evening the free training, once a day in each picked game {"sessions":2,"matches":0}
-ok    and the server chose a mentor for a beginner Practice with the school. He won 24 of 40. The Monk taught him too, but his own way won more, so he kept that.
+ok    and the server chose a mentor for a beginner Practice with the school. He won 25 of 40. Evil learned from The Monk.
 ok    and only once 
-ok    at night everybody is rated {"night":{"middle":50,"ratings":[{"agent":"0x1b5e8cb1da96e48c909fff187e09ddd736ef9818c639246f5a6d296e5def25f8","name":"Kaze","rating":[10,9,11,10,13]},{"agent":"0x449c7e0cb6194c7fa699433b1fa0b9494f2e44731ba6515efa15e93e5828261d","name":"Evil","rating":[6,10,14,10,12]},{"agent":"0x1d90e558f37830f7c6b01fbcfe64dd3063293d514577d985bcefe9565fe1d98b","name":"Bola","rating":[8,7,15,10,11]},{"agent":"0x62f824d4c4dd160c344b4d24c6ff0c9254cda3d2a2c76cb1074e4f7d6e6486df","name":"Kato","rating":[8,9,12,10,11]},{"agent":"0xd48a6266a3c4cec9767080d614d1bae46c3eab8de6110735333e27e307b04be3","name":"Kato II","rating":[11,11,9,10,9]}]},"look_at":[],"kept":{"checked":353,"renewed":0,"let_go":0,"expired":0}}
-ok    the page can read him 10 9 11 10 13
+ok    at night everybody is rated {"night":{"middle":50,"ratings":[{"agent":"0x7adba85761b2502649a240fb2885d066a425ec26feb53a91eff5966257342d08","name":"Kaze","rating":[12,9,12,10,9]},{"agent":"0x1c5ca3385e2c401a1b6d3ddea438c30242ae15fcaba7170afe92033fe2a06d4a","name":"Evil","rating":[7,12,1,10,14]},{"agent":"0x1396f4f7a8c52456455140f4434b11c90ce706cb8a7ad4c93bf37790a8e0a398","name":"Bola","rating":[12,10,6,10,13]},{"agent":"0x3e686d3616773b68875dd89f3cd53523aed6819f522817bc5f0cc9aeab3a3222","name":"Kato","rating":[14,7,12,10,8]},{"agent":"0x665aad9162e5cc46a0ba5a6f3b06a6c16b0fca09eddf5d9e571dceec96e1b354","name":"Kato II","rating":[13,10,8,10,7]}]},"look_at":[],"kept":{"checked":58,"renewed":0,"let_go":0,"expired":0}}
+ok    the page can read him 12 9 12 10 9
 ok    health 
 ok    a server that lost everything has the same list again, with nothing new in it 8 matches
 Everything works.
