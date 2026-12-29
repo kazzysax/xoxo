@@ -24,17 +24,16 @@ First the list, then what each part does, then one match from start to finish.
 
 ```mermaid
 flowchart TD
-  P["Player"] -->|Google login| V["Privy: the player's wallet on Sui"]
-  P --> S["XOXO site"]
-  V -->|signs a visit| C["Sui contract: agents, rounds, results"]
-  S -->|asks for a match or training| G["Game server on Vercel"]
+  P["Player"] --> S["XOXO site"]
+  S -->|Google login| V["Privy: the player's wallet"]
+  S -->|play or train| G["Game server on Vercel"]
   T["Schedule, every 30 minutes"] -->|away matches| G
   G <-->|notes| R[("Redis")]
-  G -->|opens the round, writes results| C
-  C -->|random seed| G
-  G <-->|minds, diaries, match records| W[("Walrus")]
-  C -.->|ID and fingerprint of each file| W
-  A["Anyone"] -->|reads and replays| C
+  V -->|signs a visit| C["Sui contract: agents, rounds, results"]
+  G <-->|rounds, seed, results| C
+  G <-->|minds, diaries, records| W[("Walrus")]
+  C -.->|ID and fingerprint| W
+  A["Anyone"] -->|replays a round| C
   A --> W
 ```
 
