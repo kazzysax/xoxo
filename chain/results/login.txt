@@ -1,0 +1,52 @@
+
+The test wallet, empty
+ok    a wallet that arrives late joins the list, one for another network does not 
+ok    Google is listed as not ready, with the reason Google login isn't switched on yet.
+ok    said no in the wallet You said no in your wallet, so nothing happened.
+ok    wallet on another network Stand-in wallet is on another network. Switch it to Sui's main network, then try again.
+ok    connected, and the page knows he has no agent yet 
+ok    a wallet that changes the gift transaction is stopped Stand-in wallet changed the transaction before signing, so it was not sent. Try another wallet.
+ok    made an agent by gift, one signature 
+ok    his visit runs 7 days, as the page tells him before he presses 6 whole days left
+ok    and he plays on his own from the start {"on":true,"games":["scarblade","lofi-of-wall-street"],"keep":40}
+ok    his wallet is still empty 
+ok    after a reload he is still in, with the same agent, and nothing to press 
+ok    the real page offers Google only, with a wallet in the browser and an old wallet login kept {"ways":["google"],"back":null,"pressed":"setup"}
+ok    the same agent played both games, with no more signatures [{"g":"scarblade@1.0.0","same":true},{"g":"lofi-of-wall-street@2.0.0","same":true}]
+ok    he switched account in the wallet: the page follows 
+ok    he took the permission away: logged out 
+ok    back in, his agent is there 
+ok    signed out: a reload does not log him in, and no key is left behind 
+
+Google, with a stand-in for Google and Privy
+ok    Google is ready 
+ok    the site is not on the list in Privy Privy doesn't know this site yet. Add its address in Privy under Domains.
+ok    said no to Google Google did not finish the login. Press Google to try again.
+ok    a login somebody else started is turned away That login was started somewhere else, or long ago. Press Google again.
+ok    he comes back from Google, and a wallet is made for him 0xc184ba7d75
+ok    Google was asked for, and he came back to the same page http://127.0.0.1:44413/
+ok    nothing of the login is left in the address bar http://127.0.0.1:44413/
+ok    he made an agent with an empty wallet and one signature, on Sui 
+ok    the agent's passport is in the Google wallet 
+ok    he played both games, and the page replayed both the same 
+ok    after a reload he is still in, with the same wallet and agent 
+ok    a signature over anything else is thrown away before it is sent The wallet signed something else, so it was not sent
+ok    a login that ran out is told in words Your Google login has run out. Press Google once more, then do that again.
+ok    one press brings him back to the same agent 
+ok    signed out: a reload does not log him in 
+      The stand-in was asked: GET /v1/apps/cmstandin0000000000000000, POST /v1/analytics_events, POST /v1/oauth/init, GET /google, POST /v1/oauth/authenticate, POST /v1/wallets, GET /apps/cmstandin0000000000000000/embedded-wallets, POST /v1/wallets/wallet-1/raw_sign, POST /v1/sessions, GET /v1/wallets/wallet-1, POST /v1/sessions/logout
+ok    before the launch: he logs in and gets his wallet, and agents wait 
+ok    and after a reload he is still in 
+ok    Privy is not answering Google login isn't answering right now. Try again soon.
+
+Mistakes in login.json
+ok    nothing filled in Google login isn't switched on yet.
+ok    only the client ID The Privy App ID is missing in login.json.
+ok    an App ID that is no App ID The Privy App ID in login.json is not right. It is one word of small letters and numbers.
+ok    Privy's app secret login.json holds something that looks like Privy's app secret, and everybody can read that file. Take it out and make a new secret in Privy. This page only needs the App ID and the Client ID.
+ok    a Google client secret login.json holds a Google client secret, and everybody can read that file. Take it out and replace it in Google Cloud.
+ok    wallets asked for in the file Google login isn't switched on yet.
+ok    a wallet key login.json holds a secret wallet key, and everybody can read that file. Move everything out of that wallet and take the key out.
+ok    the login.json in this folder is clean 
+
+Everything works.

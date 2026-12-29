@@ -160,8 +160,7 @@ const own = JSON.parse(readFileSync(new URL('ice-circuit.rules.json', import.met
   ),
   fresh = await addGame({ client: s.client, agents: s.agents, files: s.files, signer, source: src, own });
 await no('a game nobody has read yet runs on the server', /waiting for review/, () => eve.play(e.agent, fresh.id));
-for (let k = (await (await fetch(url + '/agent?id=' + a.agent)).json()).energy.matches; k > 0; k--)
-  await ada.play(a.agent, SWORD);
+while ((await read(a.agent)).energy.matches > 0) await ada.play(a.agent, SWORD); // read each time: a crushing loss takes more
 await no('a match with no energy left', /out of energy. Rest gives him the next match in \d/, () => ada.play(a.agent, SWORD));
 await no("somebody wears out another owner's agent", /is resting/, () => bola.play(b.agent, SWORD, a.agent));
 // ---- one agent teaching another ----
@@ -224,10 +223,12 @@ const bar = async id => (await read(id)).energy.left,
   // One away round now, or at a given time of day. The half hour between two of them is skipped here.
   round = async (at = noon) => {
     S.state.lastAway = 0;
+    S.save();
     return (await S.tick(new Date(at))).away ?? { sessions: 0, matches: 0 };
   },
   mine = async (who, id, q) => (await who.matches(id, q)).matches;
 S.state.night = null;
+S.save();
 let set = await eve.away(e.agent);
 ok(
   'away play starts on, in both games, with 40 energy kept',
@@ -237,6 +238,7 @@ ok(
 ok('nobody plays alone while the owners are around', (await round()).matches === 0);
 S.quiet = 0; // from here on, every owner counts as away
 S.state.night = null;
+S.save();
 await no("Bola changes Eve's settings", /not signed for this agent/, () => bola.away(e.agent, { on: false }));
 await no('keeping 45 energy', /in tens/, () => eve.away(e.agent, { keep: 45 }));
 await no('a game outside the visit', /covers scarblade and lofi/, () => eve.away(e.agent, { games: ['chess'] }));
@@ -263,6 +265,7 @@ ok(
 );
 ok('the training waits for the evening', one.sessions === 0);
 S.state.lastAway = noon;
+S.save();
 ok('no second round within half an hour', !(await S.tick(new Date(noon + 29 * 60_000))).away);
 let rounds = 0,
   least = 100;
@@ -338,6 +341,7 @@ ok('in the evening the free training, once a day in each picked game', ev.sessio
 }
 ok('and only once', (await round(now.getTime())).sessions === 0);
 S.state.lastAway = now.getTime() + 86_400_000;
+S.save();
 now.setUTCHours(23, 5);
 const n = await s.service.tick(now);
 ok('at night everybody is rated', n.night?.ratings.length === 5, JSON.stringify(n));
