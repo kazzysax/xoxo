@@ -12,11 +12,12 @@ import { Files } from '../client/files.mjs';
 import { keyIn } from '../server/main.mjs';
 import { lofiPrice } from '../server/price.mjs';
 import { walFor } from './money.mjs';
+import { upload } from './upload.mjs';
 import * as L from './launch-steps.mjs';
 import { writeWhole, digestOf, lookUp, ask } from './signed.mjs';
 
 const EVERYTHING = { effects: true, events: true, objectTypes: true };
-const GIFT = 1_000_000_000n,
+const GIFT = 500_000_000n,
   SAVES = 100, // how many saves on Walrus the server can make before it needs more WAL
   HOST = '127.0.0.1';
 export async function launcher({
@@ -27,6 +28,7 @@ export async function launcher({
   market = lofiPrice,
   now = Date.now,
   client = connect(net),
+  direct = net.relay ? connect({ ...net, relay: null }) : null,
   prepare = L.prepare,
 } = {}) {
   const server = keyIn(dir),
@@ -49,7 +51,7 @@ export async function launcher({
       network: net.name,
       cost,
       gift: Number(GIFT) / 1e9,
-      need: 3,
+      need: 2.5,
       // Not asked while a step is pending: the pending state must reach the page even with the network down.
       wal: net.wal && state.stage < 1 && !state.pending ? Number((await walNeed()).whole) / 1e9 : 0,
       saves: SAVES,
@@ -224,11 +226,24 @@ export async function launcher({
       alone(async () => {
         if (state.stage !== 1) wrong('Do step 1 first');
         if (net.walExchange && !state.swapped) {
-          await walFor(client, server, net, 0.5);
+          await walFor(client, server, net, 0.3);
           state.swapped = true;
           save();
         }
-        state.saved = await files.put(prepared().files);
+        if (!state.saved) {
+          state.saved = await upload({
+            client,
+            direct,
+            signer: server,
+            files,
+            list: prepared().files,
+            epochs: files.epochs,
+            records: (state.uploads ??= {}),
+            save,
+            now,
+          });
+          save(); // paid for: from here on, only reading it back can fail
+        }
         const again = new Files({ client, readers: net.readers });
         for (const f of state.saved) await again.get(f);
         state.stage = 2;

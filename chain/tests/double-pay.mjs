@@ -1,12 +1,13 @@
 // Nobody pays twice: the launch with the connection cut at every point around the send. No key, no money, nothing leaves this machine.
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Transaction, TransactionDataBuilder } from '@mysten/sui/transactions';
 import { Agents } from '../client/agents.mjs';
 import { network } from '../client/net.mjs';
 import { launcher } from '../tools/launch.mjs';
+import { Files, blobIdFromInt } from '../client/files.mjs';
 
 const net = network('mainnet'),
   id = c => '0x' + c.repeat(64),
@@ -95,15 +96,20 @@ function fakeSui(dir) {
 
 let clock = 1_000_000;
 const dirs = [];
-async function start(dir, sui, finish = () => {}) {
+async function start(dir, sui, finish = () => {}, direct = null) {
   const l = await launcher({
       net,
       dir,
       port: 0,
       finish,
       client: sui.client,
+      direct,
       now: () => clock,
-      prepare: () => ({ kit: 0, games: [{ name: 'G', version: '1', code: 0, strengths: [1] }] }),
+      prepare: () => ({
+        kit: 0,
+        files: [new Uint8Array([1]), new Uint8Array([2])],
+        games: [{ name: 'G', version: '1', code: 0, strengths: [1] }],
+      }),
     }),
     url = `http://127.0.0.1:${l.port}`,
     pass = /window\.PASS="([^"]+)"/.exec(await (await fetch(url + '/page.js')).text())[1];
@@ -116,7 +122,7 @@ async function fresh(state, finish) {
   const dir = mkdtempSync(tmpdir() + '/pay-').replaceAll('\\', '/'),
     sui = fakeSui(dir);
   dirs.push(dir);
-  if (state) (await import('node:fs')).writeFileSync(dir + '/launch.json', JSON.stringify(state));
+  if (state) writeFileSync(dir + '/launch.json', JSON.stringify(state));
   return { dir, sui, l: await start(dir, sui, finish) };
 }
 const quiet = console.error;
@@ -340,6 +346,206 @@ try {
     node.closeAllConnections();
     node.close();
   });
+
+  // ---- "Save them": Walrus storage is bought by the registration, and only once ----
+  const BLOB = blobIdFromInt(7n),
+    BLOB_TYPE = '0x2::blob::Blob';
+  /** A Walrus whose registration costs WAL: `bought` counts the different registrations that ran. */
+  function fakeWalrus(dir) {
+    const w = {
+      bought: new Set(),
+      ran: new Map(), // digest -> result
+      certified: false,
+      broken: {}, // register: 'before' | 'after' | 'fail'; object, upload, certify, read: true
+      uploads: { relay: 0, direct: 0 },
+      epoch: '100',
+      coin: '5',
+    };
+    const tx = (kind, owner) => {
+      const t = new Transaction();
+      t.setSender(owner);
+      t.setGasPrice(1000);
+      t.setGasBudget(kind * 1_000_000 + nonce++);
+      t.setGasPayment([{ objectId: id('c'), version: '5', digest: DIGEST }]);
+      return t;
+    };
+    let owner;
+    const flow = via => () => ({
+      encode: async () => ({ blobId: BLOB, nonce: 'bm9uY2U=' }),
+      register: o => tx(1, (owner = o.owner)),
+      upload: async () => {
+        if (w.broken.upload || (via === 'relay' && w.broken.relay)) throw new Error('upload cut');
+        w.uploads[via]++;
+      },
+      certify: () => tx(2, owner),
+    });
+    const get = async ({ digest }) => {
+      const r = w.ran.get(digest);
+      if (!r) throw Object.assign(new Error('not found'), { reason: 'notFound' });
+      return r;
+    };
+    const walrus = via => ({
+      writeFilesFlow: flow(via),
+      systemState: async () => ({ committee: { n_shards: 1000 } }),
+      storageCost: async () => ({ totalCost: 1n }),
+      getBlobType: async () => BLOB_TYPE,
+      getBlobObject: async () => ({ certified_epoch: w.certified ? 1 : null, storage: { end_epoch: 27 } }),
+      reset: () => {},
+    });
+    w.direct = { walrus: walrus('direct') };
+    w.client = {
+      walrus: walrus('relay'),
+      waitForTransaction: get,
+      core: {
+        executeTransaction: async ({ transaction }) => {
+          const digest = TransactionDataBuilder.getDigestFromBytes(transaction),
+            budget = Number(TransactionDataBuilder.fromBytes(transaction).gasData.budget);
+          if (budget >= 2_000_000) {
+            if (w.broken.certify) throw new Error('certify cut');
+            w.certified = true;
+            w.ran.set(digest, { $kind: 'Transaction', Transaction: {} });
+          } else {
+            const disk = JSON.parse(readFileSync(dir + '/launch.json'));
+            assert.equal(Object.values(disk.uploads)[0].register.digest, digest, 'on disk before it is sent');
+            if (w.broken.register === 'before') throw new Error('cut before send');
+            const failed = w.broken.register === 'fail';
+            if (!failed) w.bought.add(digest);
+            const t = { effects: { changedObjects: [{ objectId: id('b'), idOperation: 'Created' }] } };
+            w.ran.set(digest, failed ? result(1, 'no WAL') : { $kind: 'Transaction', Transaction: t });
+            if (w.broken.register === 'after') throw new Error('cut right after send');
+          }
+          return w.ran.get(digest);
+        },
+        getTransaction: get,
+        getObject: async () => ({ object: { version: w.coin } }),
+        getObjects: async () => {
+          if (w.broken.object) throw new Error('cut after registering');
+          return { objects: [{ objectId: id('b'), type: BLOB_TYPE }] };
+        },
+        getCurrentSystemState: async () => ({ systemState: { epoch: w.epoch } }),
+      },
+    };
+    return w;
+  }
+  const readBack = Files.prototype.get;
+  let unreadable = false;
+  Files.prototype.get = async () => {
+    if (unreadable) throw new Error('read-back cut');
+  };
+  async function saving() {
+    const dir = mkdtempSync(tmpdir() + '/pay-').replaceAll('\\', '/'),
+      w = fakeWalrus(dir);
+    dirs.push(dir);
+    writeFileSync(dir + '/launch.json', JSON.stringify({ stage: 1, a }));
+    const open = () => start(dir, w, undefined, w.direct);
+    return { w, open, l: await open() };
+  }
+  /** Press "Save them" with something broken, restart, mend it, press again. */
+  async function cut(name, broken, check = () => {}) {
+    await test(`Save them: ${name}; restart; bought once`, async () => {
+      const { w, open, l } = await saving();
+      w.broken = broken;
+      assert.ok((await l.call('/files', {})).no);
+      l.stop();
+      w.broken = {};
+      const again = await open(),
+        v = await again.call('/files', {});
+      assert.equal(v.stage, 2, v.no);
+      assert.equal(v.files, 2);
+      assert.equal(w.bought.size, 1);
+      check(w, again);
+      again.stop();
+    });
+  }
+  await cut('cut before the registration is sent', { register: 'before' });
+  await cut('cut before the blob object is read', { object: true });
+  await cut('upload fails on relay and nodes', { upload: true });
+  await cut('certify fails', { certify: true });
+
+  await test('Save them: the answer to the registration is lost: found by digest within the same click', async () => {
+    const { w, l } = await saving();
+    w.broken = { register: 'after' };
+    assert.equal((await l.call('/files', {})).stage, 2);
+    assert.equal(w.bought.size, 1);
+    l.stop();
+  });
+
+  await test('Save them: the relay refuses (old tip): uploaded straight to the nodes, nothing new bought', async () => {
+    const { w, l } = await saving();
+    w.broken = { relay: true };
+    assert.equal((await l.call('/files', {})).stage, 2);
+    assert.deepEqual([w.bought.size, w.uploads.direct], [1, 1]);
+    l.stop();
+  });
+
+  await test('Save them: read-back fails: result already on disk, later only reads', async () => {
+    const { w, open, l } = await saving();
+    unreadable = true;
+    assert.equal((await l.call('/files', {})).no, 'read-back cut');
+    assert.equal(l.disk().saved.length, 2);
+    assert.equal(l.disk().stage, 1);
+    l.stop();
+    unreadable = false;
+    const again = await open();
+    assert.equal((await again.call('/files', {})).stage, 2);
+    assert.deepEqual([w.bought.size, w.uploads.relay], [1, 1]);
+    again.stop();
+  });
+
+  await test('Save them: registration failed on Sui: nothing bought, a new one is made', async () => {
+    const { w, l } = await saving();
+    w.broken = { register: 'fail' };
+    assert.match((await l.call('/files', {})).no, /only gas was spent/);
+    w.broken = {};
+    assert.equal((await l.call('/files', {})).stage, 2);
+    assert.equal(w.bought.size, 1);
+    l.stop();
+  });
+
+  await test('Save them: unsure registration is never replaced; proven dead is', async () => {
+    const { w, l } = await saving(),
+      digest = () => Object.values(l.disk().uploads)[0].register.digest;
+    w.broken = { register: 'before' };
+    await l.call('/files', {});
+    const first = digest();
+    clock += 3600_000;
+    await l.call('/files', {});
+    assert.equal(digest(), first);
+    w.coin = '9';
+    await l.call('/files', {});
+    assert.equal(digest(), first);
+    clock += 61_000;
+    w.broken = {};
+    assert.equal((await l.call('/files', {})).stage, 2);
+    assert.notEqual([...w.bought][0], first);
+    assert.equal(w.bought.size, 1);
+    l.stop();
+  });
+
+  await test('Save them: the files changed after storage was bought: refused, not bought again', async () => {
+    const { w, l } = await saving();
+    w.broken = { upload: true };
+    await l.call('/files', {});
+    const state = l.disk();
+    state.uploads = { other: Object.values(state.uploads)[0] };
+    l.stop();
+    const dir = mkdtempSync(tmpdir() + '/pay-').replaceAll('\\', '/');
+    dirs.push(dir);
+    writeFileSync(dir + '/launch.json', JSON.stringify(state));
+    const again = await start(dir, w, undefined, w.direct);
+    w.broken = {};
+    assert.match((await again.call('/files', {})).no, /have changed/);
+    assert.equal(w.bought.size, 1);
+    again.stop();
+  });
+
+  await test('Save them: double click buys once', async () => {
+    const { w, l } = await saving();
+    await Promise.all([l.call('/files', {}), l.call('/files', {})]);
+    assert.equal(w.bought.size, 1);
+    l.stop();
+  });
+  Files.prototype.get = readBack;
 } finally {
   console.error = quiet;
   for (const d of dirs) rmSync(d, { recursive: true, force: true });

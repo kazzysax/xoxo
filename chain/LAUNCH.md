@@ -10,7 +10,7 @@ This puts the contract on Sui's main network, with real SUI and WAL. You sign tw
 
 1. **Node.js 22 or newer** on your laptop.
 2. **A Sui wallet in your browser**, such as Slush, on Sui's main network.
-3. **About 3 SUI and 40 WAL** in it. That was about 2.40 dollars on Dec 29, 2026. The launch page reads Walrus's price and shows the exact WAL when you open it, and you can open it before you own any.
+3. **About 2.5 SUI and 40 WAL** in it. That was under 2.40 dollars on Dec 29, 2026. The launch page reads Walrus's price and shows the exact WAL when you open it, and you can open it before you own any.
 
 ## Launch
 
@@ -23,15 +23,15 @@ npm run launch
 
 Open the address it prints in the browser that has your wallet, and press **Connect**.
 
-| Step            | What it does                                                                                                                                                    | What it costs                             |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| **Sign 1 of 2** | Puts the contract on Sui. You receive the team key, the upgrade key and a first server key. It also sends 1 SUI and the WAL to the game server's own new wallet | about 1.45 SUI, plus the 1 SUI and WAL    |
-| **Save them**   | Your laptop saves the kit, both games, their newborn minds and 46 house agents on Walrus for a year, then reads each one back. Nothing to sign                  | paid by the server's wallet from that WAL |
-| **Sign 2 of 2** | Names the game server, pins the kit, lists Scarblade and Lofi of Wall Street with their reviewed strengths, adds the 46 house agents                            | about 0.35 SUI                            |
+| Step            | What it does                                                                                                                                                      | What it costs                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| **Sign 1 of 2** | Puts the contract on Sui. You receive the team key, the upgrade key and a first server key. It also sends 0.5 SUI and the WAL to the game server's own new wallet | about 1.45 SUI, plus the 0.5 SUI and WAL  |
+| **Save them**   | Your laptop saves the kit, both games, their newborn minds and 46 house agents on Walrus for a year, then reads each one back. Nothing to sign                    | paid by the server's wallet from that WAL |
+| **Sign 2 of 2** | Names the game server, pins the kit, lists Scarblade and Lofi of Wall Street with their reviewed strengths, adds the 46 house agents                              | about 0.35 SUI                            |
 
-The SUI figures are from local copies of the official Sui program. Sui's own price can move a little. Before you approve, your wallet shows what will leave it: about 2.45 SUI and the WAL the page named for signature 1, about 0.35 SUI for signature 2. If it shows anything else, don't sign.
+The SUI figures are from local copies of the official Sui program. Sui's own price can move a little. Before you approve, your wallet shows what will leave it: about 1.95 SUI and the WAL the page named for signature 1, about 0.35 SUI for signature 2. If it shows anything else, don't sign.
 
-If something stops halfway, run it again. It remembers how far it got. At the end the page shows two values for the server.
+If something stops halfway, run it again. It remembers how far it got, and **Save them** never buys the same storage twice. At the end the page shows two values for the server.
 
 ## Run the server on Vercel
 
@@ -48,7 +48,7 @@ The server plays the matches, also while players are away. It fits Vercel's free
 
 `https://<the server's address>/health` then says how much SUI and WAL its wallet has and how many saves that pays for.
 
-**The server pays for every match.** On our local copies a match cost it about 0.01 SUI, and saving it on Walrus about a quarter of a WAL, so roughly a cent. The first SUI and WAL last for about 100 matches and training sessions, and an agent who plays alone all day uses about eight. When it runs low, send SUI or WAL to the address under `server` in `/network`. If it runs dry, nothing is lost: matches wait.
+**The server pays for every match.** On our local copies a match cost it about 0.01 SUI, and saving it on Walrus about a quarter of a WAL, so roughly a cent. The first SUI and WAL last for about 45 matches and training sessions, and an agent who plays alone all day uses about eight. When it runs low, send SUI or WAL to the address under `server` in `/network`. If it runs dry, nothing is lost: matches wait.
 
 Saves are paid for 14 weeks at a time, and the server renews them at night while it runs. If it stood still for months, old minds and diaries would run out on Walrus.
 
