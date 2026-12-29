@@ -2,7 +2,8 @@
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
 import { Display, PlayerShow, AtlasMap, CoinShow, coinStrip, clock, fonts, calm } from './world.js';
-import { door, onDoor, openDoor, expected, toGoogle } from './login.js';
+import * as L from './live.js'; // the real network, once it's up
+import { door, onDoor, openDoor, expected, press, pressed, words as doorWords } from './login.js';
 import { landAway } from './land-away.js'; // the first page: he plays while you're away, and agents training agents
 import SHOW from './show.json';
 import KIT from './kit.json';
@@ -73,24 +74,36 @@ const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(
 // ---- logging in: once ----
 const WAY_ICON = { google: '<path d="M20.5 12.2H12v3.4h4.9c-.5 2.3-2.4 3.7-4.9 3.7a5.3 5.3 0 1 1 3.5-9.3l2.5-2.5A8.8 8.8 0 1 0 12 20.8c5 0 8.7-3.5 8.5-8.6z" class="f"/>' };
 function vLogin() {
-  const ready = door.state === 'open' && !door.why, note = door.trouble || door.why || (door.state === 'open' ? door.note ?? '' : 'Getting the login ready');
-  return `<section class="login"><div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div><div class="box"><h1>Log in once</h1><p>Continue with Google, then create your agent and name him. That one login opens every game on XOXO.</p><button type="button" class="pill yellow big wide google" data-act="google" ${ready ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON.google}</svg><span>Continue with Google</span></button><p class="fine" id="way-note" role="status">${esc(note)}</p></div></section>`;
+  const w = doorWords();
+  return `<section class="login"><div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div><div class="box"><h1>Log in once</h1><p>Continue with Google, then create your agent and name him. That one login opens every game on XOXO.</p><button type="button" class="pill yellow big wide google" data-act="google" aria-busy="${w.busy}"><svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON.google}</svg><span>${w.label}</span></button><p class="fine${w.bad ? ' bad' : ''}" id="way-note" role="status">${esc(w.note)}</p></div></section>`;
 }
-onDoor(() => { if (view === 'login') { if (door.me && !N.current()) return go('create'); const b = document.querySelector('.google'), ready = door.state === 'open' && !door.why; if (b) { b.disabled = !ready; $('way-note').textContent = door.trouble || door.why || (door.state === 'open' ? door.note ?? '' : 'Getting the login ready'); } } else if (view === 'create' && !door.review && !door.me) go('login'); });
+onDoor(() => { if (view === 'login') { if (door.me && !N.current()) return void letIn(); const b = document.querySelector('.google'), w = doorWords(); if (b) { b.setAttribute('aria-busy', w.busy); b.querySelector('span').textContent = w.label; $('way-note').textContent = w.note; $('way-note').classList.toggle('bad', !!w.bad); } } else if (view === 'create' && !door.review && !door.me) go('login'); });
 /** The way in. For real, the whole page leaves for Google and comes back to where it was. */
 async function logIn() {
-  if (busy) return; door.trouble = '';
-  if (!door.review) { busy = true; try { await toGoogle(); } catch (e) { console.error(e); door.trouble = e.message || 'The login didn\u2019t finish. Try again.'; toast(door.trouble); } finally { busy = false; } return; }
+  if (!door.review) return press();
+  if (busy) return;
   N.logIn({ address: 'review', way: 'google' }); words = lastLesson = dayReport = null; fresh.clear(); go(N.current() ? 'home' : 'create'); comeBack();
 }
 /** Logged in, but the agents aren't on Sui yet: he may look round, and nothing is made. */
+/** From the login into the app: with the network up, his own agents are read from Sui first. */
+async function letIn() {
+  if (!door.review && door.me && door.login.live && !L.live.on) { try { await L.begin(door.login); } catch (e) { console.error(e); toast(e.message || 'Your agents couldn\u2019t be read just now. Try again soon.'); } }
+  go(N.current() ? 'home' : 'create');
+}
+/** Work that the network does for him takes some seconds: one line says what is going on, and nothing can be pressed twice. */
+async function working(line, fn) { if (busy) return null; busy = true; document.body.classList.add('busy'); const t = $('toast'); t.textContent = line; t.classList.add('on', 'long'); clearTimeout(toast.t); try { const x = await fn(); t.classList.remove('on', 'long'); return x; } catch (e) { console.error(e); t.classList.remove('long'); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); } }
 const waiting = () => !door.review && !!door.me && !door.login.live;
 /** The player's own address on Sui, made with his Google login. A tap copies the whole of it. */
 const addressRow = () => (door.me ? `<button type="button" class="addr" data-act="copy" aria-label="Copy your Sui address, ${esc(door.me.address)}"><span><small>Your Sui address</small><b>${shortAddress(door.me.address)}</b></span><em>Copy</em></button>` : door.review ? '<div class="addr"><span><small>Your Sui address</small><b>Made when you log in with Google</b></span></div>' : '');
 const shortAddress = x => `${x.slice(0, 6)}\u2026${x.slice(-4)}`;
+// Until the launch on Sui no agent can be made. What he chose is kept in this browser, by address, and is filled in again on the day.
+const SETUP = 'xoxo.setup';
+const draft = () => { try { return JSON.parse(localStorage.getItem(SETUP))?.[door.me?.address] ?? null; } catch { return null; } };
+const keepDraft = d => { try { localStorage.setItem(SETUP, JSON.stringify({ [door.me.address]: d })); return true; } catch { return false; } };
+const waitWords = () => { const d = draft(); return d ? `<b>${esc(d.name)} is saved in this browser.</b> He isn’t on Sui yet. When XOXO launches there, log in here and create him with one tap.` : '<b>You’re logged in.</b> Choose your agent and name him now. He’s created on Sui when XOXO launches there.'; };
 function vCreate() {
   return `<section class="make"><canvas class="vivid" id="pick-live" aria-label="${AGENTS[pick][0]}, in 3D"></canvas><button type="button" class="arrow prev" data-step="-1" aria-label="Previous agent"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-step="1" aria-label="Next agent"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
-    <div class="box"><h1>Create your agent</h1><p id="pd"></p><div class="faces" role="group" aria-label="Choose your agent">${AGENTS.map(([n], i) => `<button type="button" data-pick="${i}" aria-pressed="${i === pick}" aria-label="${n}">${mugOf(i)}</button>`).join('')}</div><form id="make"><label for="nm" class="sr">Name your agent</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Name him" ${waiting() ? 'disabled' : ''}><button class="pill yellow" type="submit" ${waiting() ? 'disabled' : ''}>Create him</button></form>${waiting() ? `<div class="wait4"><p><b>You’re logged in.</b> You can create your agent as soon as XOXO is live on Sui.</p>${addressRow()}<button type="button" class="link" data-act="logout">Log out</button></div>` : ''}</div></section>`;
+    <div class="box"><h1>Create your agent</h1><p id="pd"></p><div class="faces" role="group" aria-label="Choose your agent">${AGENTS.map(([n], i) => `<button type="button" data-pick="${i}" aria-pressed="${i === pick}" aria-label="${n}">${mugOf(i)}</button>`).join('')}</div><form id="make"><label for="nm" class="sr">Name your agent</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Name him" value="${esc(draft()?.name ?? '')}"><button class="pill yellow" type="submit">${waiting() ? 'Save him' : 'Create him'}</button></form>${waiting() ? `<div class="wait4"><p id="w4">${waitWords()}</p>${addressRow()}<button type="button" class="link" data-act="logout">Log out</button></div>` : door.first?.allows && !door.review ? `<div class="sign"><p>${esc(door.first.never[0])} For ${door.first.days} days he may play and train for you, also while you’re away.</p><details><summary>What you agree to</summary><ul>${[...door.first.allows, ...door.first.never, ...door.first.stop, door.first.after].map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>` : ''}</div></section>`;
 }
 const pickWords = () => `<b>${AGENTS[pick][0]}.</b> ${AGENTS[pick][1]}`;
 function vIssue(a) {
@@ -136,6 +149,7 @@ const alone = async () => {
 const who = a => ({ id: idOf(a), name: a.name, kind: a.kind, general: [...a.general] });
 /** His owner is back: he plays through the hours he was alone, match by match, and has something to tell. */
 async function comeBack() {
+  if (N.live) return tellNews();
   const a = N.current(); if (!a?.leftAt || telling) return;
   if (busy || view === 'wall' || !$('arena').hidden) return void N.returned(a); // not in the middle of a match: he tells it when you're done
   const box = () => { const e = document.querySelector('.awaybox'); if (e && view === 'home') e.outerHTML = awayBox(a); };
@@ -145,6 +159,14 @@ async function comeBack() {
   if (list.length) { const w = list.filter(m => m.result === 'won').length; words = { id: a.id, line: `I played ${many(list.length, 'match')} while you were away and won ${w}.` }; }
   if (view === 'away' && $('arena').hidden) render(); else if (view === 'home') { if (list.length && !$('sheet').open) render(); else box(); }
   return list.length;
+}
+/** On the network the server played while he was gone: read the list again, and tell what is new. */
+let heard = 0;
+async function tellNews() {
+  const a = N.current(); if (!a || busy || telling || view === 'wall' || !$('arena').hidden || Date.now() - heard < 20_000) return; heard = Date.now();
+  let list = []; try { await L.news(a); list = N.unseen(a); } catch (e) { return console.error(e); }
+  if (N.current() !== a) return; if (list.length) { const w = list.filter(m => m.result === 'won').length; words = { id: a.id, line: `I played ${many(list.length, 'match')} while you were away and won ${w}.` }; }
+  if ((view === 'home' || (view === 'away' && $('best').hidden)) && !$('sheet').open && !busy) render(); return list.length;
 }
 document.addEventListener('visibilitychange', () => { const a = N.current(); if (!a) return; if (document.hidden) N.leave(a); else comeBack(); });
 addEventListener('pagehide', () => { const a = N.current(); if (a) N.leave(a); }); addEventListener('pageshow', () => comeBack());
@@ -157,7 +179,7 @@ const top1 = m => (m.game === 'scar' ? m.rivals[0] : m.rivals.map((r, i) => [r, 
 const mug = (m, cls = '') => (m.game === 'scar' ? face(m.rivals[0].kind, cls) : `<i class="yeti ${cls}" style="--k:${(top1(m)?.kind ?? 1) % 4}" aria-hidden="true"></i>`);
 const outcome = m => (m.game === 'scar' ? `${m.result === 'won' ? 'Beat' : m.result === 'lost' ? 'Lost to' : 'Drew with'} ${esc(m.rivals[0].name)}` : m.place === 1 ? 'Won the match' : m.result === 'drew' ? 'Drew the match' : `Came ${PLACE[m.place]} of 4`);
 const points = m => (m.game === 'scar' ? `${m.scores[0]} to ${m.scores[1]} health` : m.scores.length ? `Worth ${m.scores[0].toLocaleString('en')}` : '');
-const canShow = m => !!(m.tape || m.rec);
+const canShow = m => !!(m.tape || m.rec || m.chain);
 function row(m, i) {
   return `<li class="${m.result} ${fresh.has(m.id) ? 'new' : ''}" style="--i:${Math.min(i, 8)}"><div class="r1">${mug(m)}<div><b>${outcome(m)}</b><span>${points(m)}${points(m) ? ', ' : ''}${ago(m.at)}</span></div><em class="g ${m.game}"><svg viewBox="0 0 24 24" aria-hidden="true">${GI[m.game]}</svg><span class="sr">${GAMES[m.game]}</span></em></div>${m.hl ? `<div class="r2"><b>${esc(m.hl.title)}</b><p>${esc(m.hl.line)}</p></div>` : ''}${canShow(m) ? `<div class="r3">${m.hl ? `<button type="button" class="btn hi" data-hl="${m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg>Highlight</button>` : ''}<button type="button" class="btn" data-full="${m.id}">Full replay</button></div>` : ''}</li>`;
 }
@@ -167,7 +189,7 @@ const shown = a => N.matches(a).filter(m => only === 'all' || m.game === only);
 const reel = a => { const l = N.matches(a).filter(m => m.hl && canShow(m)), n = l.filter(m => fresh.has(m.id)); return n.length ? n : l; };
 const hero = a => reel(a)[0] ?? null;
 function vAway(a) {
-  N.sawAll(a).forEach(m => fresh.add(m.id)); const all = N.matches(a), news = all.filter(m => fresh.has(m.id)), l = news.length ? news : all, won = l.filter(m => m.result === 'won').length, h = hero(a), list = shown(a), n = g => (g === 'all' ? all.length : all.filter(m => m.game === g).length);
+  const unread = N.sawAll(a); unread.forEach(m => fresh.add(m.id)); if (N.live && unread.length) L.seen(a); const all = N.matches(a), news = all.filter(m => fresh.has(m.id)), l = news.length ? news : all, won = l.filter(m => m.result === 'won').length, h = hero(a), list = shown(a), n = g => (g === 'all' ? all.length : all.filter(m => m.game === g).length);
   return `<section class="away"><div class="ahead"><button type="button" class="backb" data-go="home" aria-label="Back to home"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1>${news.length ? 'While you were away' : 'Past matches'}</h1></div>
     <div class="acols"><div class="lead">${all.length ? `<div class="sum"><div><b>${l.length}</b><span>${l.length === 1 ? 'match' : 'matches'}</span></div><div><b>${won}</b><span>won</span></div><div><b>${Math.floor(N.energy(a))}</b><span>energy now</span></div></div>` : ''}
     ${h ? `<button type="button" class="hreel ${h.game}" data-hl="${h.id}"><canvas class="vivid" id="reel" aria-hidden="true"></canvas><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span class="cap3"><small>${GAMES[h.game]}. ${outcome(h)}</small><b>${esc(h.hl.title)}</b><span>${esc(h.hl.line)}</span></span></button>` : ''}
@@ -178,30 +200,37 @@ function vAway(a) {
 function reelShow(a) {
   const h = hero(a); if (!h || !$('reel')) return;
   if (h.game === 'wall') { shows.reel = new PlayerShow($('reel'), { wide: true }); shows.reel.ready.catch(e => console.error(e)); return; }
-  let t = []; try { const rec = N.replay(a, h); t = rec.beats.slice(h.hl.from, h.hl.to + 1).filter(b => b.odds[0]).map(b => thoughtOf(b)).filter(x => x.odds.length > 1); } catch (e) { console.error(e); }
+  let t = []; if (!h.chain) try { const rec = N.replay(a, h); t = rec.beats.slice(h.hl.from, h.hl.to + 1).filter(b => b.odds[0]).map(b => thoughtOf(b)).filter(x => x.odds.length > 1); } catch (e) { console.error(e); }
   live('reel', { who: N.WHO[a.kind], foe: N.WHO[h.rivals[0].kind], mode: 'stage', pal: 'night', quiet: true, lift: 0.2, thoughts: t.length ? t : thoughts(a) });
 }
 /** Watch a past match: only its highlight, or all of it. */
 function openMatch(id, full = false) {
   const a = N.current(), m = N.matches(a).find(x => x.id === id); if (!m || !canShow(m)) return;
   const only1 = !full && m.hl;
+  if (m.chain) return void showChain(a, m, full);
   if (m.game === 'wall') { if (!$('arena').hidden) shutArena(); return go('wall', { replay: { match: m.tape, from: only1 ? m.hl.from : null, to: only1 ? m.hl.to : null } }); }
   const rec = tryIt(() => N.replay(a, m)); if (!rec) return;
   const plain = () => openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m, hl: only1 ? m.hl : null });
   if (only1) best3(a, m, rec).catch(e => { console.error(e); closeBest(); plain(); }); else plain();
 }
 /** The highlight of a duel: its three best moments in about 20 seconds, cut from the match itself. The whole match is one tap away. */
+/** A match from the network: its highlight or the whole of it, played again here from Walrus and Sui. A whole duel goes to the duel screen, where his thoughts are. */
+async function showChain(a, m, full) {
+  if (busy) return;
+  if (full && m.game === 'scar' && m.chain.seat === 0) { const rec = await working('Fetching the match from Walrus', async () => { await L.tape(m); return N.replay(a, m); }); if (rec) return openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m }); }
+  await working('Fetching the match from Walrus', async () => { const { fromChain } = await bestPlayer(); const rec = await L.record(a, m, fromChain); if (!$('arena').hidden) shutArena(); $('best').hidden = false; clock.paused = true; try { await films.open(rec, { full }); } catch (e) { closeBest(); throw e; } });
+}
+async function bestPlayer() { const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); films ??= code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); return code; }
 let films = null;
 function closeBest() { films?.close(); $('best').hidden = true; clock.paused = false; }
 async function best3(a, m, rec) {
-  const base = new URL('./', document.baseURI).href, { player } = await import(base + 'hl/highlights.js');
-  films ??= player($('best').firstElementChild, { files: { scarblade: base }, onclose: closeBest });
+  await bestPlayer();
   $('best').hidden = false; clock.paused = true;
   await films.open({ game: 'Scarblade', seats: [{ name: a.name, mine: true }, { name: m.rivals[0].name }], rec });
 }
 function vHome(a) {
   return `<section class="stage"><canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. Drag to turn him."></canvas><div class="under"><div class="mind" id="me-mind"></div><div class="do"><div class="name"><h1>${esc(a.name)}</h1><button type="button" class="lv" data-open="about"><b>Level ${N.level(a)}</b><span>${AGENTS[a.kind][0]}</span></button></div>${mainButton(a)}</div>${energyBar(a)}<p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : '')}</p></div></section>
-    <section class="shelf">${addressRow()}${awayBox(a)}<div class="quick">${quick(a)}</div><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div></section>`;
+    <section class="shelf">${addressRow()}${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : 'He keeps everything he learned.'}</p><button type="button" class="pill yellow" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${awayBox(a)}<div class="quick">${quick(a)}</div><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div></section>`;
 }
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
@@ -209,12 +238,18 @@ const inside = (a, title, id, as = '') => `<header class="ghead"><canvas class="
 function vScar(a) {
   return `${inside(a, 'Scarblade', 'versus', N.KINDS[a.kind])}<div class="gbody"><div class="tabs five" role="tablist">${PANELS.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}">${t}</button>`).join('')}</div><div id="panel">${panel(side)}</div></div>`;
 }
-const vLofi = () => '<div id="wall" aria-label="Lofi of Wall Street"></div>';
+/** Lofi of Wall Street on the network: the server seats him with three others, and the table is played again here. */
+function vTable(a) {
+  const w = a.games['lofi-of-wall-street'], list = N.matches(a).filter(m => m.game === 'wall'), can = N.canPlay(a), trained = w?.today >= 1;
+  return `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${energyBar(a)}<button type="button" class="pill yellow big wide" data-act="table" ${can ? '' : 'disabled'}>Take a seat</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn wide" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button><h3>His matches here</h3>${list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>'}</div>`;
+}
+const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
 let table = null;
 const closeWall = () => { table?.stop(); table = null; clock.paused = false; };
 const rest = a => { const full = N.ENERGY.full, left = Math.floor(N.energy(a)); return { left, full, match: N.ENERGY.match, ready: N.canPlay(a), rest: left >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}` }; };
 async function openWall(a, replay) {
+  if (N.live) return;
   const files = new URL('wall/', document.baseURI).href, { mount, GAME, awayMatch } = await import(files + 'lofi-game.js'); if (view !== 'wall' || !$('wall')) return;
   if (!awayMatch && replay) { toast('This match can’t be shown yet.'); return go('away'); } // the game as it was before it could show a past match
   if (!awayMatch && !N.canPlay(a)) { toast(`He’s resting. Next match in ${hrs(N.restFor(a))}.`); return go('home'); }
@@ -230,10 +265,10 @@ const ownSkills = g => `<ul class="own">${OWNSKILLS[g].map(n => `<li>${n}</li>`)
 const panel = name => { const a = N.current(); if (!a) return ''; return name === 'teach' ? panelTeach(a) : name === 'play' ? panelPlay(a) : name === 'day' ? panelDay(a) : name === 'record' ? panelRecord(a) : name === 'memory' ? panelMemory(a) : panelSkills(a); };
 function panelPlay(a) {
   const l = N.left(a), hurt = N.injured(a), H = N.houses(), can = N.canPlay(a), fair = N.rivalFor(a, null);
-  const rows = [['', 'Fair match', fair.name, null], ...H.map(h => [h.id, h.name, N.level(h) >= 40 ? 'Tough' : 'Even', h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
-  return `${energyBar(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
+  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, N.level(h) >= 40 ? 'Tough' : 'Even', h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
+  return `${energyBar(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
     <button type="button" class="pill yellow big wide" data-act="watch" ${can ? '' : 'disabled'}>Start the duel</button>
-    <p class="recall">${last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
+    <p class="recall">${N.live && !rival ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
     <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(rival ?? '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>`;
 }
 /** What he did on his own: one line a turn, each with what it earned. */
@@ -271,7 +306,7 @@ function panelSkills(a) {
   const boosted = p.boost.reduce((x, y) => x + y, 0), ret = p.returning;
   return `<h3>Scarblade skills <small>they stay in this game</small></h3>
     <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>
-    <button type="button" class="btn wide" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>
+    ${N.live ? '' : `<button type="button" class="btn wide" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>`}
     <p class="fine">${boosting ? `${boosted} of ${N.OWN.boostMost} boosters in Scarblade. Each adds one mark for ${N.PRICE.boost} LOFI, and never unlocks a combo.` : ''}${boosted ? ` <button type="button" class="link" data-act="back">Take all ${boosted} back</button>, returned after 3 days.` : ''}</p>
     ${ret ? `<button type="button" class="btn wide" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
     <h3>His combos</h3><ul class="combos">${combos}</ul>`;
@@ -334,7 +369,7 @@ function go(to, { top = true, replay = null, force = false } = {}) {
   const a = N.current();
   if (['home', 'scar', 'wall', 'issue', 'away'].includes(to) && !a) to = 'login';
   if (to === 'login' && a && !force) to = 'home';
-  if (to === 'login' && !a && door.me) to = 'create'; if (to === 'create' && !door.review && !door.me) to = 'login'; if (to === 'login') openDoor();
+  if (to === 'login' && !a && door.me) to = 'create'; if (to === 'create' && view !== 'create' && draft()) pick = draft().pick; if (to === 'create' && !door.review && !door.me) to = 'login'; if (to === 'login') openDoor();
   if (view === 'away' && to === 'wall') awayY = scrollY; const from = view; if (to === 'home') fresh.clear();
   view = to; playing = replay; render(); if (top) scrollTo(0, to === 'away' && from === 'wall' ? awayY : 0);
   if (to === 'home' || to === 'away') comeBack();
@@ -347,8 +382,8 @@ async function enter(to) {
   g.className = 'on'; await new Promise(r => setTimeout(r, 620)); g.querySelector('p').textContent = 'ID accepted'; g.className = 'on yes'; go(to); await new Promise(r => setTimeout(r, 420)); g.className = 'on yes open'; await new Promise(r => setTimeout(r, 620)); g.className = '';
 }
 function render() {
-  const a = N.current(); document.body.dataset.view = view; drop();
-  $('myid').hidden = !a; $('purse').hidden = !a; if (a) { $('myid').innerHTML = `${crest(a.id)}<span>${idOf(a).slice(0, 7)}<em>${idOf(a).slice(7)}</em></span>`; $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> LOFI`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); $('top-login').textContent = 'Open the app'; $$('#land [data-go="login"]').forEach(b => { b.textContent = 'Open the app'; }); }
+  const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop();
+  $('myid').hidden = !a; $('purse').hidden = !a || N.live; if (a) { $('myid').innerHTML = `${crest(a.id)}<span>${idOf(a).slice(0, 7)}<em>${idOf(a).slice(7)}</em></span>`; $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> LOFI`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); $('top-login').textContent = 'Open the app'; $$('#land [data-go="login"]').forEach(b => { b.textContent = 'Open the app'; }); }
   if (view === 'land') { landing(); for (const d of Object.values(lands)) d.on = true; return; }
   for (const d of Object.values(lands)) d.on = false;
   $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : vLofi(a);
@@ -360,7 +395,8 @@ function render() {
     live('live-scar', { who: N.WHO[a.kind], mode: 'card', pal: 'night', delay: -0.8 }); shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
   }
   if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); live('versus', { who: N.WHO[a.kind], foe: foeOf(a), mode: 'stage', pal: 'night', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); }
-  if (view === 'wall') openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
+  if (view === 'wall' && N.live) { shows.table3 = new PlayerShow($('table3'), { wide: true }); shows.table3.ready.catch(e => console.error(e)); }
+  else if (view === 'wall') openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
@@ -399,7 +435,7 @@ function afterHighlight(r) {
 const showingNames = () => [N.current()?.name ?? 'Echo'];
 function verdict() {
   const v = $('verdict'), r = showing; if (!r) return; if (r.hl) return afterHighlight(r); const full = !r.replay;
-  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, saved to his memory on this device, for practice</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="pill yellow big wide" id="done">${backTo()}</button></div>`;
+  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="pill yellow big wide" id="done">${backTo()}</button></div>`;
   v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); $('done').onclick = closeArena; $('done').focus();
 }
 function shutArena() { watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
@@ -415,6 +451,8 @@ async function act(name) {
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
+  if (name === 'renew') { const b = await working('Starting his next 7 days', () => L.renew(a)); if (b) { toast('He plays for 7 more days.'); render(); } return; }
+  if (name === 'away' && N.live) { const on = !N.awayOf(a).on; if (!await working(on ? 'Telling him to play' : 'Telling him to wait', () => L.away(a, { on }))) return; document.querySelector('.awaybox').outerHTML = awayBox(a); return toast(on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'away') { const w = N.awayOf(a); w.on = !w.on; N.save(); const e = document.querySelector('.awaybox'); e.outerHTML = awayBox(a); document.querySelector('.awaybox .sw').focus({ preventScroll: true }); return toast(w.on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'heal') { N.heal(a); words = null; say('I’m back on my feet.'); return render(); }
   if (name === 'again') { again = true; return refresh(); }
@@ -424,18 +462,30 @@ async function act(name) {
   busy = true; document.body.classList.add('busy');
   try {
     if (name === 'own') {
-      say('On it.'); await breathe(); const log = tryIt(() => N.ownDay(a)); if (!log) return;
+      say('On it.'); await breathe(); const log = N.live ? await liveDay(a) : tryIt(() => N.ownDay(a)); if (!log?.length) return;
       dayReport = { id: a.id, log, fresh: !still }; const w = log.filter(r => r.won).length, f = log.filter(r => r.kind === 'match').length;
       words = { id: a.id, line: f ? `I fought ${f} and won ${w}.` : 'I trained. It’s in my diary.' }; render(); openPanel('day');
     } else if (name === 'teach' || name === 'solo') {
       const paid = !N.left(a).session; toast('He’s practising'); await breathe();
-      const lesson = name === 'teach' ? { when: N.FACTS.indexOf(when), move: N.MOVES.indexOf(move) } : null, r = tryIt(() => N.train(a, { lesson, paid })); if (!r) return;
+      const lesson = name === 'teach' ? { when: N.FACTS.indexOf(when), move: N.MOVES.indexOf(move) } : null, r = N.live ? await L.train(a, { lesson, paid, mentor: name === 'solo' && !paid ? 'best' : null }).catch(sorry) : tryIt(() => N.train(a, { lesson, paid })); if (!r) return;
       if (lesson && !still && $('panel')) await tally(r.taught); lastLesson = { id: a.id, r }; again = false; words = { id: a.id, line: lesson ? (r.taught.kept ? 'That one works. I’m keeping it.' : 'I tried it and won less. I left it.') : `I trained and won ${r.wins} of ${r.duels}.` };
       if (name === 'solo') toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); refresh();
+    } else if (name === 'table') {
+      toast('Everybody is sitting down'); const r = await L.play(a, 'wall').catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; render(); toast(r.entry.words); setTimeout(() => showChain(a, r.entry, false), 0);
+    } else if (name === 'tabletrain') {
+      toast('He’s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); render();
     } else if (name === 'watch') {
-      const r = tryIt(() => N.duel(a, rival)); if (!r) return; words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
+      if (N.live) toast('Sui is drawing the dice'); const r = N.live ? await L.play(a, 'scar', rival).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live) { await L.tape(r.entry).catch(e => console.error(e)); try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
     }
   } finally { busy = false; document.body.classList.remove('busy'); comeBack(); if (!N.kept) toast('This browser won’t save. He will be gone when you close the page.'); }
+}
+const sorry = e => { console.error(e); toast(e.message || 'That didn\u2019t work. Try again.'); return null; };
+/** Sent out on the network: his training, then match after match while he has the energy he may use. Each is a round of its own, so it takes a while. */
+async function liveDay(a) {
+  const out = []; const say1 = t => { say(t); };
+  if (N.left(a).session) { say1('I’m training.'); const t = await L.train(a, { mentor: 'best' }).catch(sorry); if (t) out.push(t); }
+  for (let i = 0; i < 6 && N.canPlay(a); i++) { say1(`I’m in match ${i + 1}.`); const r = await L.play(a, 'scar').catch(sorry); if (!r) break; out.push(r); }
+  return out;
 }
 /** His 200 private duels, counted on the screen: before your move, then with it. The two shares are the real result. */
 async function tally(t) {
@@ -459,7 +509,7 @@ document.addEventListener('click', e => {
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="pill yellow big wide" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
-  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
+  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live) return void working('Telling him', () => L.away(a, { games: want })).then(x => { if (x) b.setAttribute('aria-pressed', x.games[d.away]); }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
   if (d.only) { only = d.only; const e = document.querySelector('.alist'), t = document.createElement('div'); t.innerHTML = vAway(N.current()); e.replaceWith(t.querySelector('.alist')); document.querySelector(`[data-only=${only}]`)?.focus({ preventScroll: true }); return; }
   if (d.agent) { const was = N.current(); if (was && was.id !== d.agent) N.leave(was); N.state.current = d.agent; fresh.clear(); N.save(); $('sheet').close(); words = lastLesson = dayReport = null; return go('home'); }
   switch (b.id) {
@@ -476,7 +526,7 @@ $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('shee
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } if (view === 'create' && e.target.tagName !== 'INPUT' && /^Arrow(Left|Right)$/.test(e.key)) choose(pick + (e.key === 'ArrowRight' ? 1 : -1)); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id !== 'make') return; const nm = $('nm');
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
-  const a = tryIt(() => N.create(nm.value, pick)); if (!a) return; words = null; side = 'play'; go('issue'); });
+  const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
 // ---- the landing page's own pieces ----
 const lands = {}; let landed = false, gateBad = false, gateT = [];
@@ -530,4 +580,7 @@ coinStrip().then(u => document.documentElement.style.setProperty('--coin', `url(
 window.app = { N, go, act, enter, SHOW, clock, lands, shows, openArena, get watch() { return watch; }, get table() { return table; } };
 await fonts().catch(() => {});
 go(/^#app/.test(location.hash) || N.current() ? 'home' : 'land', { top: false });
-if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) go(N.current() ? 'home' : 'create'); else if (door.trouble) { go('login'); toast(door.trouble); } });
+if (door.back || pressed) go('login');
+if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) letIn(); });
+else if (pressed) press();
+else if (!door.review) (window.requestIdleCallback ?? setTimeout)(() => setTimeout(openDoor, 1500)); // ready before he gets to the button

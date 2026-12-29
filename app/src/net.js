@@ -73,10 +73,16 @@ export function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s?.v === 1 && Array.isArray(s.agents)) return s; } catch {}
   return blank();
 }
-export const live = false; // true once the page runs on the network itself
+export let live = false; // true once the page runs on the network itself (live.js): then nothing is kept in this browser
+export function goLive(address) { live = true; state.owner = { address }; state.agents = []; state.current = null; state.lofi = 0; }
+export const setHouses = list => { house = list.length ? list : house; };
+export const newbornMind = kind => b64(newborns()[kind]);
+/** A match on the network, ready to be worked out again here: who went in, as Walrus has them, and the dice from Sui. */
+export const tapeOf = (seats, seed) => ({ seats: seats.map(pack), seed });
 export const state = load();
 export let kept = true;
 export function save() {
+  if (live) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); kept = true; }
   catch { kept = false; }
 }
@@ -119,7 +125,7 @@ export function left(a) {
   roll(a);
   return {
     session: Math.max(0, 1 - a.p.ownToday),
-    extra: Math.max(0, OWN.burnsADay - a.p.burnsToday), // paid with LOFI, which is burnt
+    extra: live ? 0 : Math.max(0, OWN.burnsADay - a.p.burnsToday), // paid with LOFI, which is burnt
   };
 }
 
@@ -386,7 +392,7 @@ export function ownDay(a) {
 export const TRIP = { first: 20 * 60_000, every: 30 * 60_000, most: AWAY, longest: 5 * DAY }; // five days fill the log
 export const awayOf = a => (a.away ??= { on: true, games: { scar: true, wall: true } });
 /** The page is closed, or another agent is called: from here on he's alone. */
-export function leave(a) { delete a.back; a.leftAt ??= now(); save(); }
+export function leave(a) { if (live) return; delete a.back; a.leftAt ??= now(); save(); }
 /** His owner is here again, but in the middle of something: his time alone ended now, and he tells about it later. */
 export function returned(a) { if (a.leftAt) { a.back ??= now(); save(); } }
 const awayToday = (a, t) => (a.log ?? []).filter(m => m.away && m.at > t - DAY && m.at <= t).length;

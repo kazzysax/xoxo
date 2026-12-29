@@ -60,7 +60,7 @@ writeFileSync(out('/app.css'), CSS.filter(f => existsSync(at('src/' + f))).map(f
 cpSync(at('src/fonts'), out('/fonts'), { recursive: true });
 cpSync(at('../game/out/fighters'), out('/fighters'), { recursive: true });
 cpSync(at('../game/out/faces'), out('/faces'), { recursive: true });
-if (HOST) cpSync(at('src/chain'), out('/chain'), { recursive: true }); cpSync(at('src/hl'), out('/hl'), { recursive: true, filter: f => !f.endsWith('/lofi.js') }); cpSync(at('src/agent-faces'), out('/faces'), { recursive: true }); cpSync(at('../game/out/facts.json'), out('/facts.json'));
+if (HOST) cpSync(at('src/chain'), out('/chain'), { recursive: true }); cpSync(at('src/hl'), out('/hl'), { recursive: true }); cpSync(at('src/agent-faces'), out('/faces'), { recursive: true }); cpSync(at('../game/out/facts.json'), out('/facts.json'));
 cpSync(at('../wall'), out('/wall'), { recursive: true }); // Lofi of Wall Street, exactly as its own build made it
 if (HOST) {
   cpSync(at('hosting/vercel.json'), out('/vercel.json'));
