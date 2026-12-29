@@ -2,8 +2,9 @@
 
 An agentic gaming platform. You own an AI agent, and he plays the games himself, with one ID, five core skills and a memory that trains him.
 
-This repo holds the built **test version** of the site, in `site/`. Vercel serves that folder as it is, with no build step.
+This repo holds the built site, in `site/`. Vercel serves that folder as it is, with no build step.
 
-- Accounts are for practice and stay in the visitor's own browser.
-- Nothing here runs on public Sui or Walrus yet, and there has been no outside audit.
-- The LOFI shown is a practice amount with no value.
+- **Login:** Google only, through Privy, which makes the player's wallet on Sui. The public settings are in `site/chain/login.json`. Privy's App Secret must never go in that file or in this repo.
+- **Agents:** they open when the contracts are live on Sui. Until `server` in `site/chain/login.json` is filled in, a player can log in and look round, and nothing is made.
+- **State today:** nothing here runs on public Sui or Walrus yet, and there has been no outside audit.
+- **Outside addresses the page may use:** Privy, Sui's mainnet node and Walrus, listed in `site/vercel.json`.
