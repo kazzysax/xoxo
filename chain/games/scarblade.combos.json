@@ -1,0 +1,788 @@
+{
+ "version": 1,
+ "status": "agreed by the person on Dec 28: 5, 10, 25 and 40 marks",
+ "updated": "2026-12-28",
+ "unlock": {
+  "marks": "trained marks in BOTH skills; booster marks from LOFI never count",
+  "kinds": [
+   {
+    "marks": 5,
+    "land": 10,
+    "name": "first pair"
+   },
+   {
+    "marks": 10,
+    "land": 10,
+    "name": "second pair"
+   },
+   {
+    "marks": 25,
+    "land": 20,
+    "name": "three hits"
+   },
+   {
+    "marks": 40,
+    "land": 30,
+    "name": "finisher"
+   }
+  ],
+  "keptAfterMarksFall": true,
+  "landingsCountIn": "his own training sessions only",
+  "dailyMarkTowardNextCombo": "one of his 3 daily marks goes to the skill his next combo is missing; the other 2 stay on the skills he used best"
+ },
+ "duel": {
+  "chooses": "his mind, one move at a time; it can drop the combo for something else",
+  "stoppedBy": "a block, parry, dodge, step away, or a heavy hit (12 or more before skills)",
+  "brokenCostsOwnBalance": 6,
+  "insideAChain": "cuts, kicks and heavy hits reach as if near; a kick lands even on a swinging rival; repeating a move costs nothing extra",
+  "feintAndSmash": "the engine only allows these after a wind-up (RAISE) on the beat before"
+ },
+ "forTheViewer": {
+  "out.combo[i]": "which of his combos this move continues, -1 if none",
+  "out.stage[i]": "which step",
+  "out.done[i]": "combo finished on this beat, -1 if none",
+  "out.broke[i]": "1 if his follow-up was stopped"
+ },
+ "fighters": {
+  "Samurai": [
+   {
+    "name": "Return Cut",
+    "kind": "first pair",
+    "moves": [
+     "PARRY",
+     "CUT"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     17
+    ]
+   },
+   {
+    "name": "Cut and Point",
+    "kind": "second pair",
+    "moves": [
+     "CUT",
+     "THRUST"
+    ],
+    "skills": [
+     "Attack",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     17
+    ]
+   },
+   {
+    "name": "Answer, Cut, Point",
+    "kind": "three hits",
+    "moves": [
+     "PARRY",
+     "CUT",
+     "THRUST"
+    ],
+    "skills": [
+     "Defend",
+     "Reach"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -20,
+     -5
+    ]
+   },
+   {
+    "name": "Mirror Fall",
+    "kind": "finisher",
+    "moves": [
+     "PARRY",
+     "CUT",
+     "KICK"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     -20,
+     10
+    ]
+   }
+  ],
+  "Ronin": [
+   {
+    "name": "False Blade",
+    "kind": "first pair",
+    "moves": [
+     "FEINT",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     20
+    ]
+   },
+   {
+    "name": "Boot and Blade",
+    "kind": "second pair",
+    "moves": [
+     "KICK",
+     "THRUST"
+    ],
+    "skills": [
+     "Attack",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     20
+    ]
+   },
+   {
+    "name": "Twin Storm",
+    "kind": "three hits",
+    "moves": [
+     "FEINT",
+     "CUT",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     25,
+     40
+    ]
+   },
+   {
+    "name": "Crossing Swallows",
+    "kind": "finisher",
+    "moves": [
+     "KICK",
+     "THRUST",
+     "CUT"
+    ],
+    "skills": [
+     "Attack",
+     "Reach"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     34,
+     64
+    ]
+   }
+  ],
+  "Ninja": [
+   {
+    "name": "Step and Throw",
+    "kind": "first pair",
+    "moves": [
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     29
+    ]
+   },
+   {
+    "name": "Empty Hand",
+    "kind": "second pair",
+    "moves": [
+     "FEINT",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     29
+    ]
+   },
+   {
+    "name": "Three Lies",
+    "kind": "three hits",
+    "moves": [
+     "FEINT",
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -20,
+     -5
+    ]
+   },
+   {
+    "name": "Vanishing Star",
+    "kind": "finisher",
+    "moves": [
+     "DODGE",
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Dodge",
+     "Reach"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     -20,
+     10
+    ]
+   }
+  ],
+  "Spearman": [
+   {
+    "name": "Slip and Stab",
+    "kind": "first pair",
+    "moves": [
+     "DODGE",
+     "THRUST"
+    ],
+    "skills": [
+     "Dodge",
+     "Reach"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     10
+    ]
+   },
+   {
+    "name": "Long Step",
+    "kind": "second pair",
+    "moves": [
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     10
+    ]
+   },
+   {
+    "name": "Two Tides",
+    "kind": "three hits",
+    "moves": [
+     "STEP",
+     "THRUST",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -11,
+     4
+    ]
+   },
+   {
+    "name": "Dragon Tail",
+    "kind": "finisher",
+    "moves": [
+     "THRUST",
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Reach",
+     "Speed"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     29,
+     59
+    ]
+   }
+  ],
+  "Archer": [
+   {
+    "name": "Push and Shoot",
+    "kind": "first pair",
+    "moves": [
+     "KICK",
+     "THRUST"
+    ],
+    "skills": [
+     "Attack",
+     "Reach"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     37
+    ]
+   },
+   {
+    "name": "Steady Shot",
+    "kind": "second pair",
+    "moves": [
+     "BREATHE",
+     "THRUST"
+    ],
+    "skills": [
+     "Energy",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     37
+    ]
+   },
+   {
+    "name": "Running Fire",
+    "kind": "three hits",
+    "moves": [
+     "STEP",
+     "THRUST",
+     "THRUST"
+    ],
+    "skills": [
+     "Speed",
+     "Reach"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -14,
+     1
+    ]
+   },
+   {
+    "name": "Turn and Loose",
+    "kind": "finisher",
+    "moves": [
+     "CUT",
+     "STEP",
+     "THRUST"
+    ],
+    "skills": [
+     "Attack",
+     "Reach"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     25,
+     55
+    ]
+   }
+  ],
+  "Mage Knight": [
+   {
+    "name": "Door of Light",
+    "kind": "first pair",
+    "moves": [
+     "THRUST",
+     "CUT"
+    ],
+    "skills": [
+     "Reach",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     4
+    ]
+   },
+   {
+    "name": "Spark",
+    "kind": "second pair",
+    "moves": [
+     "BREATHE",
+     "THRUST"
+    ],
+    "skills": [
+     "Energy",
+     "Reach"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     4
+    ]
+   },
+   {
+    "name": "Falling Star",
+    "kind": "three hits",
+    "moves": [
+     "THRUST",
+     "CUT",
+     "KICK"
+    ],
+    "skills": [
+     "Reach",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     11,
+     26
+    ]
+   },
+   {
+    "name": "Comet",
+    "kind": "finisher",
+    "moves": [
+     "BREATHE",
+     "THRUST",
+     "THRUST"
+    ],
+    "skills": [
+     "Energy",
+     "Reach"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     42,
+     72
+    ]
+   }
+  ],
+  "Berserker": [
+   {
+    "name": "Charge",
+    "kind": "first pair",
+    "moves": [
+     "STEP",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     15
+    ]
+   },
+   {
+    "name": "Run Through",
+    "kind": "second pair",
+    "moves": [
+     "THRUST",
+     "CUT"
+    ],
+    "skills": [
+     "Reach",
+     "Attack"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     15
+    ]
+   },
+   {
+    "name": "Run Down",
+    "kind": "three hits",
+    "moves": [
+     "STEP",
+     "CUT",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     41,
+     56
+    ]
+   },
+   {
+    "name": "Red Mist",
+    "kind": "finisher",
+    "moves": [
+     "THRUST",
+     "CUT",
+     "CUT"
+    ],
+    "skills": [
+     "Reach",
+     "Attack"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     25,
+     55
+    ]
+   }
+  ],
+  "Monk": [
+   {
+    "name": "Slip Kick",
+    "kind": "first pair",
+    "moves": [
+     "DODGE",
+     "KICK"
+    ],
+    "skills": [
+     "Dodge",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     -20
+    ]
+   },
+   {
+    "name": "Breath and Heel",
+    "kind": "second pair",
+    "moves": [
+     "BREATHE",
+     "KICK"
+    ],
+    "skills": [
+     "Energy",
+     "Attack"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     -20
+    ]
+   },
+   {
+    "name": "Slip, Palm, Kick",
+    "kind": "three hits",
+    "moves": [
+     "DODGE",
+     "CUT",
+     "KICK"
+    ],
+    "skills": [
+     "Dodge",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -20,
+     -5
+    ]
+   },
+   {
+    "name": "Still Water",
+    "kind": "finisher",
+    "moves": [
+     "BREATHE",
+     "DODGE",
+     "KICK"
+    ],
+    "skills": [
+     "Energy",
+     "Dodge"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     -20,
+     10
+    ]
+   }
+  ],
+  "Assassin": [
+   {
+    "name": "Behind You",
+    "kind": "first pair",
+    "moves": [
+     "DODGE",
+     "CUT"
+    ],
+    "skills": [
+     "Dodge",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     -6
+    ]
+   },
+   {
+    "name": "Bluff",
+    "kind": "second pair",
+    "moves": [
+     "FEINT",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     -6
+    ]
+   },
+   {
+    "name": "Double Down",
+    "kind": "three hits",
+    "moves": [
+     "FEINT",
+     "CUT",
+     "CUT"
+    ],
+    "skills": [
+     "Speed",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -19,
+     -4
+    ]
+   },
+   {
+    "name": "Last Card",
+    "kind": "finisher",
+    "moves": [
+     "PARRY",
+     "CUT",
+     "CUT"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     -14,
+     16
+    ]
+   }
+  ],
+  "Paladin": [
+   {
+    "name": "Shield Shove",
+    "kind": "first pair",
+    "moves": [
+     "GUARD",
+     "KICK"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 5,
+    "extraPerCent": [
+     0,
+     -19
+    ]
+   },
+   {
+    "name": "Stand and Swing",
+    "kind": "second pair",
+    "moves": [
+     "GUARD",
+     "CUT"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 10,
+    "extraPerCent": [
+     0,
+     -19
+    ]
+   },
+   {
+    "name": "Judgement",
+    "kind": "three hits",
+    "moves": [
+     "GUARD",
+     "KICK",
+     "CUT"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 25,
+    "extraPerCent": [
+     0,
+     -9,
+     6
+    ]
+   },
+   {
+    "name": "Cathedral Bell",
+    "kind": "finisher",
+    "moves": [
+     "GUARD",
+     "CUT",
+     "KICK"
+    ],
+    "skills": [
+     "Defend",
+     "Attack"
+    ],
+    "marksInBoth": 40,
+    "extraPerCent": [
+     0,
+     1,
+     31
+    ]
+   }
+  ]
+ }
+}

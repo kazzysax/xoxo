@@ -1,0 +1,15 @@
+epoch 2 | both end at 4
+his newest page ends at 5 and his mind at 5
+ok    one is renewed 4 -> 12
+ok    the nightly round of renewals keeps his mind and diary, and Sui has the new dates {"checked":12,"renewed":3,"let_go":0,"expired":0} 5 -> 25
+      This file ran out of its paid time on Walrus and was not renewed.
+ok    the unpaid one reads as expired, in plain words (expired, epoch 5, ended at 4)
+ok    the renewed one is still there 
+ok    his mind can still be read 
+ok    health says so 
+ok    a lost mind is refused before anything is written on Sui One of these minds can't be read from Walrus any more. Its owner can start it over as a newborn. This file ran out of its paid time on Walrus and was not renewed.
+Lost has a diary page that is gone: This file ran out of its paid time on Walrus and was not renewed.
+Lost has a diary page that is gone: This file ran out of its paid time on Walrus and was not renewed.
+Lost has a diary page that is gone: This file ran out of its paid time on Walrus and was not renewed.
+ok    he starts over and plays again {"number":0,"scores":[59,7],"winner":0,"names":["Lost","The Monk"]}
+Everything works.

@@ -1,0 +1,10 @@
+      0xca4dae… has 1000.00 test SUI
+ok    launch page, one Done.
+ok    launch page, files Done. 73 files.
+ok    launch page, two Done.
+ok    two signatures SplitCoins, TransferObjects, Publish  |  open, new, set_kit, replace_server, own, MakeMoveVec, add, review, add_house, list
+      It's live on localnet. Next, start the server: npm start
+ok    it remembers after a reload 
+ok    another website cannot use it 
+ok    in the browser: made an agent with an empty wallet, played, and replayed both games the same {"scores":[0,62],"same":true,"four":[0,5684,2101,1416],"beats":36,"taught":{"shown":10,"before":71.25,"after":61.75,"kept":false},"pages":["Practice with the school. He won 20 of 40. You showed him: DODGE when near. He tried it, won less, and left it.","He came fourth of 4, with 0. House Businessman was just ahead, with 1,416. He will study that rival.","The Monk beat him, 62 to 0. He will study that rival."]}
+Everything works.

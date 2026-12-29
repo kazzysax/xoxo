@@ -1,0 +1,32 @@
+Ada 0x92ae79a16b0b427933c50a9b8a595b9d40dd2ee882025f4ea76ba6c74353e9a9
+1 signature: 0.0081 SUI. Kaze is 0xa43d7fa9434a112a4ff1e4d9d4694e13fa0fd874f37bb19d4fa1c6db8cc37b3d
+duel 1 [{"number":0,"scores":[33,5],"winner":0,"names":["Kaze","The Monk"]}] 6118 ms
+  after | energy 90 | won 1 lost 0 | marks 0.9 0 0 0 0 0 0 | general 10 10 10 10 10 | points 1.8 1.2 1.2 1.2 0.6 | mind no. 0 | diary page 1
+lesson  [{"number":0,"agent":"Kaze","wins":0.4,"taught":{"shown":10,"before":50.25,"after":50.5,"kept":true}}] 9672 ms
+  after | energy 90 | won 1 lost 0 | marks 0.9 0 1 2 1 0 0 | general 10 10 10 10 10 | points 4.8 3.2 3.2 3.2 1.6 | mind no. 1 | diary page 2
+rematch [{"number":0,"scores":[16,42],"winner":1,"names":["Kaze","The Monk"]}] 6650 ms
+  after | energy 80 | won 1 lost 1 | marks 0.9 0 1 2 1 0 0 | general 10 10 10 10 10 | points 5.7 2 3.8 3.8 1.9 | mind no. 1 | diary page 3
+paid    [{"number":0,"agent":"Kaze","wins":0.13333333333333333,"taught":null}] 12047 ms
+  after | energy 80 | won 1 lost 1 | marks 1.9 0 1 2 1 0 0 | general 10 10 10 10 10 | points 5.7 2 3.8 3.8 1.9 | mind no. 2 | diary page 4
+  LOFI locked in the vault: 30 | his purse: { free: '20000000000', held: '0' }
+the car [{"number":0,"scores":[6957,8235],"winner":1,"names":["Kaze","The Monk"]}] 11856 ms
+  car marks 1 1 | sword marks 1 0 1 2 1 0 0
+Wall St [{"number":0,"scores":[0,3261,1924,3107],"winner":1,"names":["Kaze","The Old Trader","House Farmer","House Rancher"]}] 9688 ms
+  Wall Street marks 1 1 1 | places 0 0 0 1
+  after | energy 60 | won 1 lost 1 | marks 1.9 0 1 2 1 0 0 | general 10 10 10 10 10 | points 2.1 2.9 5.3 5.3 3.7 | mind no. 2 | diary page 8
+night: {"middle":50,"ratings":[{"agent":"0xa43d7fa9434a112a4ff1e4d9d4694e13fa0fd874f37bb19d4fa1c6db8cc37b3d","name":"Kaze","rating":[10,9,13,10,8]}]}
+a stranger counts his rating again from the diary: 10 9 13 10 8 | the same
+
+His diary, read back from Walrus:
+  1. He beat The Monk, 33 to 5.
+  2. Practice with the school. He won 16 of 40. You showed him: PARRY when rivalJustAttacked. He tried it and kept it.
+  3. The Monk beat him, 42 to 16. He will study that rival.
+  4. Half of today's practice is against The Monk, who beat him. He won 2 of 15.
+  5. The Monk beat him, 8235 to 6957. He will study that rival.
+  6. Practice with the school. He won 25 of 40.
+  7. He came fourth of 4, with 0. House Farmer was just ahead, with 1,924. He will study that rival.
+  8. Practice with the school. He won 12 of 40.
+mind read back: 1110 bytes, fingerprint matches Sui; {"left":30,"state":"fine"}
+
+Player signed 1 time(s). 61.4 s in all.
+{"kaze":"0xa43d7fa9434a112a4ff1e4d9d4694e13fa0fd874f37bb19d4fa1c6db8cc37b3d","rounds":["0x8e1392c12476ce62de5305bc165fdc87e093fe1aa643138a0cc6cbdc0b5a5ea3","0x95ef64bd8ada5956c4231184ab697c5cd0c8947f1ef6575df16302e03864c24c","0x7bacebb674b0fb19f8209f75cab04c3d4dc53730843d26822a781980713b76b5","0x0919e1cdd46aa92cdfaf9e833030e4ec9db5966ef07833bc1457e928e1702423","0x62101612d6ac6576b6711f4f9aeaa9f6f248cc74892008e454e97bbb4631b4e0","0x61a41b0ec1793b623e665ab72ba8af21a239ac99b9aa187f0835fd0f1548d329"]}

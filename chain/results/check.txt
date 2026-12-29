@@ -1,0 +1,14 @@
+match 0: the same (on Sui 33 to 5, here 33 to 5)
+Everything matches.
+training 0, Kaze: the same mind, byte for byte
+Everything matches.
+match 0: the same (on Sui 16 to 42, here 16 to 42)
+Everything matches.
+training 0, Kaze: the same mind, byte for byte
+Everything matches.
+match 0: the same (on Sui 6957 to 8235, here 6957 to 8235)
+training 0, Kaze: the same mind, byte for byte
+Everything matches.
+match 0: the same (on Sui 0 to 3261 to 1924 to 3107, here 0 to 3261 to 1924 to 3107)
+training 0, Kaze: the same mind, byte for byte
+Everything matches.

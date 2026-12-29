@@ -1,0 +1,22 @@
+{
+  "ceiling": 50,
+  "lead": 25,
+  "sessionMarks": 2,
+  "lessonMarks": 1,
+  "burnMarks": 0,
+  "burnsADay": 0,
+  "burnPrice": 0,
+  "winMarks": [3, 6, 6],
+  "margins": [1500, 1000000],
+  "chosenMarks": 3,
+  "rivalBelow": 5,
+  "lossMarks": 3,
+  "crushedMarks": 3,
+  "boostPrice": 0,
+  "boostMost": 0,
+  "boostEach": 0,
+  "boostWaitMs": 0,
+  "unlockMarks": [],
+  "unlockLanded": [],
+  "unlockSkills": []
+}

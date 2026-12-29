@@ -1,0 +1,2 @@
+scarblade: a gap of 20 is clear (54% of pairs), 50 is crushing (9%). Equal scores: 1.7%
+lofi-of-wall-street: a gap of 1500 is clear (51% of pairs), 5200 is crushing (9%). Equal scores: 5.5%

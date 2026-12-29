@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "{networks.json,node_modules/@mysten/walrus-wasm/nodejs/**}"
+    },
+    "api/tick.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "{networks.json,node_modules/@mysten/walrus-wasm/nodejs/**}",
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "agents-day": { "schedule": "*/30 * * * *", "function": "api/tick" }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

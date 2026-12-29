@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Launch on Sui</title>
+  <style>
+    body {
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+      max-width: 640px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+    li {
+      margin: 14px 0;
+    }
+    button {
+      font: inherit;
+      padding: 6px 14px;
+    }
+    .done {
+      color: #2a7d46;
+    }
+    .no {
+      color: #b3261e;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+    small {
+      color: #666;
+    }
+  </style>
+  <h1>Launch on Sui</h1>
+  <p>
+    You sign twice, with real SUI and WAL. Your wallet shows what leaves it each time: check that it is what this page says before
+    you approve. This page never asks for a secret key or a recovery phrase, and neither should anyone else.
+  </p>
+  <p>
+    LOFI stays off: this launch can't take a coin from any player. Switching it on is a separate signature, later. Nobody outside
+    has checked this contract yet, so please have that done before you switch LOFI on.
+  </p>
+  <p>
+    Wallet:
+    <select id="wallets"></select>
+    <button id="connect">Connect</button> <span id="who"></span>
+  </p>
+  <ol>
+    <li>
+      <b>Put the contract on Sui.</b> <span id="cost1"></span><br /><button id="one" disabled>Sign 1 of 2</button>
+      <span id="say1"></span>
+    </li>
+    <li>
+      <b>Save the game files on Walrus.</b> This machine does it. Nothing to sign.<br /><button id="files" disabled>
+        Save them
+      </button>
+      <span id="say2"></span>
+    </li>
+    <li>
+      <b>Switch the network on.</b> Names the game server, pins the kit, lists both games with their strengths and adds the house
+      agents.<br /><button id="two" disabled>Sign 2 of 2</button> <span id="say3"></span>
+    </li>
+  </ol>
+  <p id="end"></p>
+  <div id="server" hidden>
+    <h2>Two values for Vercel</h2>
+    <p>
+      <b>LAUNCHED</b>, the public addresses. Copy it again after you switch LOFI on.<br />
+      <textarea id="launched" rows="3" cols="60" readonly></textarea><br />
+      <button id="copy">Copy</button> <span id="copied"></span>
+    </p>
+    <p>
+      <b>SERVER_KEY</b>, a secret. It is the one line in this file on your computer. Paste it into Vercel's settings and nowhere
+      else:<br />
+      <code id="key"></code>
+    </p>
+  </div>
+  <div id="later" hidden>
+    <h2>Later: switch LOFI on</h2>
+    <p>
+      From then on, players can put LOFI into their agents for energy, extra training and boosters. At most 50 dollars in each
+      game in 30 days, and Sui itself holds them to it. This can't be switched off again, and the coin can't be changed.
+    </p>
+    <p>
+      <label
+        ><input type="checkbox" id="sure" /> I know that nobody outside has checked this contract, unless we had that done.</label
+      >
+    </p>
+    <button id="lofi" disabled>Sign to switch LOFI on</button> <span id="say4"></span>
+  </div>
+  <script type="module" src="/page.js"></script>
+</html>

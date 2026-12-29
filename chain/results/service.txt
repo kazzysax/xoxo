@@ -1,0 +1,38 @@
+ok    an empty wallet made an agent with one signature 0xe6ca02d7
+ok    his passport is in her wallet 
+ok    a match against the Monk {"number":0,"scores":[46,24],"winner":0,"names":["Kaze","The Monk"]}
+ok    a lesson and a session {"number":0,"agent":"Kaze","wins":0.325,"taught":{"shown":10,"before":51.25,"after":48.75,"kept":false}}
+ok    a match with a rival found for him {"number":0,"scores":[0,34],"winner":1,"names":["Kaze","House Assassin"]}
+ok    still one signature 
+ok    a match for four, with three rivals found for him {"number":0,"scores":[1759,1810,1380,2230],"winner":3,"names":["Bola","House Farmer","House Grocer","House Businessman"]}
+ok    watching replays it the same 
+ok    his page says which place he took He came third of 4, with 1,759. House Farmer was just ahead, with 1,810. He will study that rival.
+ok    a match for four uses the energy of one match {"left":90,"full":100,"match":10,"beating":20,"matches":9,"next_match_ms":null,"full_ms":1798512901989}
+ok    his record counts places [0,0,1]
+ok    he picks one rival, and the server fills the other chairs Bola, Evil, House Miller, House Trader
+ok    the picked agent used one match of energy too 90
+ok    he picks four rivals for three chairs: refused | This game has 4 seats, so pick 3 at most
+ok    he picks the same rival twice: refused | Every seat needs a different agent
+ok    a lesson and a session in the game for four {"number":0,"agent":"Bola","wins":0.425,"taught":{"shown":10,"before":49.5,"after":54.25,"kept":true}}
+ok    a paid extra where the game sells none: refused | This game sells no extra training
+ok    watching replays the same match 46 beats
+ok    three diary pages House Assassin beat him, 34 to 0. He will study that rival. / Practice with the school. He won 13 of 40. You showed him: THRUST when rivalJustAttacked. He tried it, won less, and left it. / He beat The Monk, 46 to 24.
+ok    Eve plays with Ada's agent: refused | This request was not signed for this agent
+ok    Eve teaches Ada's agent something bad: refused | This request was not signed for this agent
+ok    the same request sent twice: refused | This request was already used
+ok    a stale request: refused | This request is too old. Try again
+ok    Eve asks for a gift that sends her the gas coin: refused | The gift pays for gas only. It can't be split or sent on
+ok    Eve asks for a gift for some other contract: refused | The gift only covers making an agent and signing his visit
+ok    nonsense: refused | Too many steps
+ok    a game nobody has read yet runs on the server: refused | This game is waiting for review. The server only runs games whose code the team has read
+ok    a match with no energy left: refused | He is out of energy. Rest gives him the next match in 2 h 23 min
+ok    somebody wears out another owner's agent: refused | Kaze is resting. Pick somebody else, or try again later
+ok    at noon nothing happens by itself 
+ok    in the evening the server trains and plays for whoever is still rested {"evening":{"sessions":4,"matches":9}}
+ok    he took turns between his two games 
+ok    and keeps energy for his owner {"left":40,"full":100,"match":10,"beating":20,"matches":4,"next_match_ms":null,"full_ms":1798556108234}
+ok    and only once 
+ok    at night everybody is rated {"night":{"middle":50,"ratings":[{"agent":"0xe6ca02d7da2851552f7119d23389cad64b691136ebfcdd4ab31f703201ed91bd","name":"Kaze","rating":[8,10,11,10,12]},{"agent":"0xbec78f56a7d031c1f47ea3e9844a1469b234d10507efd0b14b9c3240b5983d2f","name":"Evil","rating":[10,10,10,10,6]},{"agent":"0x3327978470046e90e087f6e8d085b434ef51c3ddbfcf2db9c01c7dfe5354a4b0","name":"Bola","rating":[11,12,11,10,12]}]},"look_at":[],"kept":{"checked":89,"renewed":0,"let_go":0,"expired":0}}
+ok    the page can read him 8 10 11 10 12
+ok    health 
+Everything works.

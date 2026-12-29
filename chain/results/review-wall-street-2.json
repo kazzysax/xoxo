@@ -1,0 +1,29 @@
+{
+  "game": "games/wall-street.js",
+  "gates": {
+    "runs in the closed box": "ok",
+    "has every part of the plug": "ok",
+    "replays exactly": "1000 of 1000",
+    "quick enough to check": "4.35 ms a match",
+    "no lucky seat": "24.9 / 24.7 / 25.2 / 25.3",
+    "skill beats luck": "a trained agent wins 60.8%",
+    "no hidden winning trick": "the strongest run of moves wins 85.1%, the limit is 88%"
+  },
+  "pass": true,
+  "trainingBeatsNone": 60.8,
+  "gain": {
+    "Precision": 4.3,
+    "Reaction": 0.3,
+    "Nerve": 3.4,
+    "Learning": 1.2,
+    "Discipline": 2.7
+  },
+  "strength": {
+    "Precision": 2,
+    "Reaction": 0,
+    "Nerve": 2,
+    "Learning": 0,
+    "Discipline": 1
+  },
+  "allFive": 60.4
+}

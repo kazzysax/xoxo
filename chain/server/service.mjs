@@ -1,0 +1,657 @@
+// What the server does around the rounds: it knows the agents, listens to their owners, runs the day, and keeps files alive.
+// What it remembers can be rebuilt from Sui and Walrus, except the list of agents, which players can hand in again, and their away settings.
+import { verifyPersonalMessageSignature } from '@mysten/sui/verify';
+import { Transaction } from '@mysten/sui/transactions';
+import { normalizeSuiAddress } from '@mysten/sui/utils';
+import { walFor } from '../tools/money.mjs';
+import { oneSided } from './pairs.mjs';
+import { Matches } from './matches.mjs';
+import { Disk, Busy } from './store.mjs';
+import { lofiPrice, nextPrice } from './price.mjs';
+import { send } from '../client/net.mjs';
+import { energyOf, today, REVIEWED } from '../client/agents.mjs';
+
+const MINUTE = 60_000;
+/** House agents were trained before the launch, so Sui doesn't count their sessions. By their level: see `prepare` in tools/launch-steps.mjs. */
+const HOUSE_SESSIONS = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 };
+/** Said to a player as it is. `code` is the web status. */
+export class No extends Error {
+  constructor(message, code = 400) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** The words an owner's browser signs with the visit's helper key. The time stops an old request from being sent again. */
+export const wordsFor = (what, body, time) => JSON.stringify({ for: 'agents', what, time, body });
+
+export class Service {
+  constructor({
+    server,
+    agents,
+    client,
+    files,
+    signer,
+    dir,
+    store = new Disk(dir), // or the shared kind, see store.mjs
+    log = console.log,
+    // After this long without a request, an owner counts as away. Away rounds are at least `every` apart.
+    quiet = 30 * MINUTE,
+    every = 30 * MINUTE,
+    // The hour, UTC, from which the server gives the day's free training to those who haven't had it.
+    closing = 20,
+    mostGifts = 200,
+    net = null,
+    finder,
+    market = lofiPrice,
+  }) {
+    Object.assign(this, { market, server, agents, client, files, signer, log, quiet, every, closing, mostGifts, net });
+    this.store = store;
+    this.matches = new Matches({ store, agents, files, log, finder, ...(store.shared ? { most: 100 } : {}) });
+    server.frames = true; // the highlight finder may want to see the match
+  }
+  /** Reads its notes. `open` in them holds rounds a crash left unfinished: { id, away }. */
+  async ready() {
+    [this.state] = await this.store.load(['state'], () => ({ agents: [], open: [], gifts: {}, met: {}, score: {} }));
+    return this;
+  }
+  save() {
+    this.store.save('state', this.state);
+  }
+  /** One thing at a time: the server has one wallet, and two transactions from it at once would trip over each other. */
+  async alone(job) {
+    // What this request already knows is written before the wait, and what others wrote meanwhile is read after it.
+    await this.store.flush();
+    return this.store
+      .alone(async () => {
+        if (this.store.shared) {
+          await this.ready();
+          this.matches.forget();
+        }
+        try {
+          return await job();
+        } finally {
+          await this.store.flush();
+        }
+      })
+      .catch(e => {
+        throw e instanceof Busy ? new No(e.message, 503) : e;
+      });
+  }
+
+  // ---- listening to owners ----
+  /** Puts an agent on the server's list. The agent itself is read from Sui, so there is nothing to lie about. */
+  async know(id) {
+    id = normalizeSuiAddress(id);
+    if (this.state.agents.includes(id)) return this.agents.agent(id);
+    const a = await this.agents.agent(id).catch(() => {
+      throw new No('There is no such agent on Sui', 404);
+    });
+    if (a.house) throw new No('House agents have no owner');
+    this.state.agents.push(id);
+    this.save();
+    await this.#arrived(a);
+    return a;
+  }
+  /** A new agent's owner is here right now. One with a past had a list on some other server, or on this one before its disk was lost. */
+  async #arrived(a) {
+    await this.matches.load([a.id]);
+    const me = this.matches.of(a.id);
+    if (!me.fresh) return;
+    me.asked = Date.now();
+    if (a.diary_pages) {
+      const r = await this.matches.rebuild(a.id);
+      if (this.store.shared) await r?.done;
+      return;
+    }
+    me.fresh = false;
+    this.matches.save(a.id);
+  }
+  /** Checks that a request was signed with the helper key the owner named on Sui for this visit. */
+  async owner(what, { agent, body, time, signature }) {
+    if (!Number.isInteger(time) || Math.abs(Date.now() - time) > 2 * MINUTE)
+      throw new No('This request is too old. Try again', 401);
+    if (typeof signature !== 'string' || signature.length > 400) throw new No('This request was not signed for this agent', 401);
+    const a = await this.know(agent),
+      v = a.visit;
+    if (!v || Number(v.until_ms) <= Date.now()) throw new No('Sign a new visit first', 401);
+    const key = await verifyPersonalMessageSignature(
+      new TextEncoder().encode(wordsFor(what, { agent, ...body }, time)),
+      signature,
+      { offline: true },
+    ).catch(() => null);
+    if (!key || key.toSuiAddress() !== normalizeSuiAddress(v.helper) || BigInt(v.helper) === 0n)
+      throw new No('This request was not signed for this agent', 401);
+    if (!(await this.store.once(signature))) throw new No('This request was already used', 401);
+    await this.matches.load([a.id]);
+    this.matches.of(a.id).asked = Date.now();
+    this.matches.save(a.id);
+    return a;
+  }
+  async game(id) {
+    const g = await this.server.game(id).catch(() => {
+      throw new No('There is no such game', 404);
+    });
+    if (g.state !== REVIEWED) {
+      this.server.games.delete(id);
+      throw new No('This game is waiting for review. The server only runs games whose code the team has read');
+    }
+    return g;
+  }
+  /** Remembers who met whom, so tomorrow's rivals are new ones. */
+  #remember(matches, done, d = today()) {
+    const met = (this.state.met ??= {}),
+      score = (this.state.score ??= {}),
+      homes = new Set(this.agents.a.house.map(h => h.agent));
+    // Everybody against everybody at the table: who finished ahead of whom.
+    for (const { number, scores } of done.matches) {
+      const { agents } = matches[number];
+      agents.forEach((a, i) =>
+        agents.forEach((b, k) => {
+          if (i !== k && scores[i] !== scores[k] && !homes.has(a) && !homes.has(b))
+            ((score[a] ??= {})[b] ??= [0, 0])[scores[i] > scores[k] ? 0 : 1]++;
+        }),
+      );
+    }
+    for (const { agents } of matches) for (const a of agents) for (const b of agents) if (a !== b) (met[a] ??= {})[b] = d;
+    for (const m of Object.values(met)) for (const [b, day] of Object.entries(m)) if (day < d - 14) delete m[b];
+    this.save();
+  }
+  /** Enough energy for one more match, or a plain answer that says when. */
+  async #rested(a) {
+    const e = energyOf(a, await this.agents.rules());
+    if (e.matches) return;
+    const m = Math.max(1, Math.ceil((e.next_match_ms - Date.now()) / MINUTE));
+    throw new No(
+      `He is out of energy. Rest gives him the next match in ${m >= 60 ? `${Math.floor(m / 60)} h ` : ''}${m % 60} min`,
+      429,
+    );
+  }
+  /** Runs a round and remembers it until every result is delivered. */
+  async round(what, away = false) {
+    const id = await this.server.open(what);
+    this.state.open.push({ id, away });
+    this.save();
+    return this.finish(id);
+  }
+  async finish(id) {
+    const away = !!this.state.open.find(x => x.id === id)?.away,
+      done = await this.server.finish(id);
+    // The list is a convenience. Nothing that goes wrong in it may keep a round open.
+    try {
+      await this.matches.load(done.matches.flatMap(({ full }) => full.record.seats.filter(s => !s.house).map(s => s.agent)));
+      for (const { full } of done.matches) this.matches.add({ ...full, gameId: full.game }, { away });
+      // A crash may have come between the results on Sui and this list, so whatever this run didn't write is read back.
+      const r = await this.agents.round(id);
+      for (let n = 0; n < r.matches.length; n++)
+        if (!done.matches.some(m => m.number === n)) await this.matches.fetch(id, n, { away });
+    } catch (e) {
+      this.log('list', id, e.message);
+    }
+    this.state.open = this.state.open.filter(x => x.id !== id);
+    this.save();
+    return done;
+  }
+  /** One match now. With `rival`, one agent or a list, the owner picked them, so it pays less. Empty chairs are filled with agents near his level. */
+  async play(r) {
+    const a = await this.owner('play', r),
+      { game, rival } = r.body;
+    const { seats } = await this.game(game),
+      picked = [rival ?? []].flat().map(x => normalizeSuiAddress(String(x)));
+    if (picked.length >= seats) throw new No(`This game has ${seats} seats, so pick ${seats - 1} at most`);
+    if (new Set([a.id, ...picked]).size !== picked.length + 1) throw new No('Every seat needs a different agent');
+    return this.alone(async () => {
+      await this.#rested(await this.agents.agent(a.id));
+      if (picked.length) {
+        // Somebody else's agent keeps half his energy for his own owner, so nobody can wear him out.
+        const rules = await this.agents.rules();
+        for (const id of picked) {
+          const b = await this.agents.agent(id).catch(() => {
+            throw new No('There is no such agent on Sui', 404);
+          });
+          if (!b.house && energyOf(b, rules).left < rules.full_energy / 2 + rules.match_energy)
+            throw new No(`${b.name} is resting. Pick somebody else, or try again later`, 429);
+        }
+        const [more] =
+          picked.length + 1 < seats
+            ? await this.server.pairs(
+                game,
+                [a.id],
+                this.agents.a.house.map(h => h.agent).filter(h => !picked.includes(h)),
+                { met: this.state.met, seats: seats - picked.length },
+              )
+            : [{ agents: [a.id] }];
+        if (!more) throw new No('He is barred, or his visit has run out');
+        const matches = [{ game, chosen: true, agents: [a.id, ...picked, ...more.agents.slice(1)] }],
+          done = await this.round({ matches });
+        this.#remember(matches, done);
+        return done;
+      }
+      const [pair] = await this.server.pairs(
+        game,
+        [a.id],
+        this.agents.a.house.map(h => h.agent),
+        { met: this.state.met },
+      );
+      if (!pair) throw new No('He is barred, or his visit has run out');
+      const done = await this.round({ matches: [pair] });
+      this.#remember([pair], done);
+      return done;
+    });
+  }
+  async train(r) {
+    const a = await this.owner('train', r),
+      { game, lesson = null, paid = false, mentor = null } = r.body;
+    const g = await this.game(game);
+    if (paid === true && !this.agents.lofi) throw new No("LOFI isn't switched on yet");
+    if (paid === true && !g.own.burns_a_day) throw new No('This game sells no extra training');
+    if (paid === true && mentor) throw new No('A mentor teaches in the free session only');
+    const who = mentor && (await this.mentor(game, a, mentor));
+    return this.alone(() => this.round({ sessions: [{ game, agent: a.id, lesson, paid: paid === true, mentor: who }] }));
+  }
+
+  // ---- LOFI ----
+  /** Something he buys by himself, from his purse. His owner's visit says how much he may spend, and Sui holds him to it and to the cap. */
+  async buys(r) {
+    const a = await this.owner('buys', r),
+      { energy, game, skill, marks } = r.body;
+    if (!this.agents.lofi) throw new No("LOFI isn't switched on yet");
+    if (energy !== true) {
+      await this.game(game);
+      if (![skill, marks].every(n => Number.isInteger(n) && n >= 0 && n < 256) || !marks)
+        throw new No('Say which skill, and how many');
+    }
+    return this.alone(async () => {
+      const tx = new Transaction();
+      if (energy === true) this.agents.refillHimself(tx, a.id);
+      else this.agents.boostHimself(tx, a.id, game, skill, marks);
+      const t = await send(this.client, this.signer, tx);
+      return { done: t.digest };
+    });
+  }
+  /** Posts what LOFI is worth, so the cap in dollars stays true. */
+  async price(now = Date.now()) {
+    if (!this.agents.lofi) return null;
+    const vault = await this.agents.vault();
+    if (now - Number(vault.price_ms) < 31 * MINUTE) return null;
+    const next = nextPrice(now, vault, await this.market(this.net?.lofi ?? this.agents.a.coin));
+    if (!next) return null;
+    const tx = new Transaction();
+    this.agents.postPrice(tx, next);
+    await send(this.client, this.signer, tx);
+    return next;
+  }
+
+  // ---- one agent teaching another ----
+  /** Everybody who can teach in this game, most trained first. The list is read again every few minutes. */
+  async #teachers(game) {
+    const book = this.server.book(await this.game(game)),
+      old = (this.teachers ??= new Map()).get(game);
+    if (old && Date.now() - old.at < 5 * MINUTE) return old.list;
+    const d = today(),
+      list = (
+        await Promise.all(
+          [...this.agents.a.house.map(h => h.agent), ...this.state.agents.slice(-500)].map(async id => {
+            const [a, p] = await Promise.all([this.agents.agent(id), this.agents.progress(id, book)]);
+            if (!p || a.barred_until > d) return null;
+            const sessions = a.house ? (HOUSE_SESSIONS[a.general[0]] ?? 1) : p.sessions;
+            return (
+              sessions > 0 && {
+                agent: id,
+                name: a.name,
+                kind: a.kind,
+                house: a.house,
+                master: a.house && a.general[0] === 60,
+                sessions,
+                taught: a.taught,
+                owner: a.owner,
+              }
+            );
+          }),
+        )
+      )
+        .filter(Boolean)
+        .sort((x, y) => y.sessions - x.sessions || y.taught - x.taught);
+    this.teachers.set(game, { at: Date.now(), list });
+    return list;
+  }
+  /** Who the server would choose for him, or null when he learns more alone: another agent of the same owner, or the house master at the start. */
+  #best(list, a, sessions, skip = new Set()) {
+    const can = list.filter(t => t.agent !== a.id && t.sessions > sessions && !skip.has(t.agent));
+    return can.find(t => t.owner === a.owner && t.sessions >= 2 * sessions && t.sessions >= 6) ?? can.find(t => t.master) ?? null;
+  }
+  async #sessions(game, id) {
+    return (await this.agents.progress(id, this.server.book(await this.server.game(game))))?.sessions ?? 0;
+  }
+  async mentors({ game, agent }) {
+    if (!game) throw new No('Say which game');
+    const list = await this.#teachers(game),
+      show = ({ owner, ...t }, a) => (a ? { ...t, yours: owner === a.owner } : t);
+    if (!agent) return { mentors: list.slice(0, 100).map(t => show(t)), best: null };
+    const a = await this.know(agent),
+      n = await this.#sessions(game, a.id),
+      can = list.filter(t => t.agent !== a.id && (t.house || t.sessions > n));
+    return { mentors: can.slice(0, 100).map(t => show(t, a)), best: this.#best(list, a, n)?.agent ?? null };
+  }
+  /** Turns what the owner asked for into an agent's id, or says why it can't be. Sui checks the same rules again. */
+  async mentor(game, a, asked) {
+    const list = await this.#teachers(game),
+      n = await this.#sessions(game, a.id);
+    if (asked === 'best') return this.#best(list, a, n)?.agent ?? null;
+    if (asked === 'house') return list.find(t => t.master)?.agent ?? null;
+    const id = normalizeSuiAddress(String(asked));
+    if (id === a.id) throw new No('Nobody can be his own mentor');
+    const [m, p] = await Promise.all([
+      this.agents.agent(id).catch(() => {
+        throw new No('There is no such agent on Sui', 404);
+      }),
+      this.agents.progress(id, this.server.book(await this.server.game(game))),
+    ]);
+    if (!p) throw new No(`${m.name} doesn't know this game`);
+    if (m.barred_until > today()) throw new No(`${m.name} is sitting out, so he can't teach`);
+    if (!m.house && p.sessions <= n)
+      throw new No(`${m.name} has not trained more than he has, so there is nothing to learn from him yet`);
+    return id;
+  }
+
+  // ---- the day ----
+  /**
+   * Called every few minutes. Finishes what a crash left open, lets agents play while their owners are away, and rates everybody at night.
+   * until: when a host that allows only so long per run wants it to stop. The next run goes on where this one stopped. rest: no away play this time.
+   */
+  async tick(now = new Date(), { until = Infinity, rest = false } = {}) {
+    const d = today(now.getTime()),
+      h = now.getUTCHours(),
+      out = {};
+    await this.alone(async () => {
+      await this.refill().catch(e => this.log('refill', e.message));
+      await this.price(now.getTime()).catch(e => this.log('price', e.said ?? e.message));
+      for (const { id } of [...this.state.open])
+        await this.finish(id).catch(e => this.log('round', id, 'is still open:', e.message));
+    });
+    if (!rest && now.getTime() - (this.state.lastAway ?? 0) >= this.every) {
+      this.state.lastAway = now.getTime();
+      this.save();
+      const away = await this.awayPlay(d, h >= this.closing, until);
+      if (away.sessions || away.matches) out.away = away;
+    }
+    if (h >= 23 && this.state.night !== d)
+      await this.alone(async () => {
+        if (this.state.night === d) return;
+        out.night = await this.server.night(this.state.agents, d);
+        // Agents whose wins look fed. The team looks at their matches; nothing happens to them by itself.
+        out.look_at = Object.entries(this.state.score ?? {})
+          .filter(([, s]) => oneSided(s) >= 0.12)
+          .map(([a]) => a);
+        out.kept = await this.keep();
+        this.state.night = d;
+        this.save();
+      });
+    return out;
+  }
+  /** The games he plays alone: reviewed, in his visit, and not switched off by his owner. */
+  #his(games, a) {
+    const { games: picked } = this.matches.of(a.id).away;
+    return games.filter(({ g }) => a.visit.games.includes(g.name) && (!picked || picked.includes(g.name)));
+  }
+  async #games() {
+    const all = await Promise.all(Object.values(this.agents.a.games).map(async id => ({ id, g: await this.server.game(id) }))),
+      sum = v => v.reduce((x, y) => x + y, 0);
+    // The five grow by one session a day, so the game that teaches most goes first.
+    return all.filter(x => x.g.state === REVIEWED).sort((x, y) => sum(y.g.strengths) - sum(x.g.strengths));
+  }
+  /** Those of `ids` who may do something alone right now: switched on, not barred, and inside a visit that lasts long enough to finish it. */
+  async #free(ids, d) {
+    await this.matches.load(ids);
+    const on = ids.filter(id => this.matches.of(id).away.on);
+    return (await Promise.all(on.map(id => this.agents.agent(id)))).filter(
+      a => a.visit && Number(a.visit.until_ms) > Date.now() + 2 * MINUTE && a.barred_until <= d,
+    );
+  }
+  #gone(id) {
+    return Date.now() - this.matches.of(id).asked >= this.quiet;
+  }
+  /**
+   * While owners are away. Each agent whose owner has asked for nothing for a while plays one match, if his bar holds it and what his owner
+   * wants kept. He takes turns between his games. In small groups, so an owner who comes back never waits behind everybody.
+   */
+  async awayPlay(d, evening, until = Infinity) {
+    const out = { sessions: 0, matches: 0 },
+      all = this.state.agents,
+      from = (this.state.from ?? 0) % Math.max(1, all.length),
+      ids = [...all.slice(from), ...all.slice(0, from)];
+    for (let i = 0; i < ids.length; i += 30) {
+      if (Date.now() > until) {
+        this.state.from = from + i;
+        this.save();
+        break;
+      }
+      const pass = { ids: ids.slice(i, i + 30), played: new Set(), skip: new Set() };
+      // One agent whose mind is gone from Walrus must not keep the others from playing: leave him out and go on.
+      for (let again = true; again;)
+        again = await this.alone(() => this.#awayGroup(pass, d, evening, out)).then(
+          () => false,
+          e => {
+            this.log('away', e.message);
+            return !!e.lost && !pass.skip.has(e.lost) && !!pass.skip.add(e.lost);
+          },
+        );
+    }
+    return out;
+  }
+  async #awayGroup({ ids, played, skip }, d, evening, out) {
+    const houses = this.agents.a.house.map(h => h.agent),
+      homes = houses.filter(h => !skip.has(h)),
+      rules = await this.agents.rules(),
+      games = await this.#games(),
+      who = (
+        await this.#free(
+          ids.filter(id => !skip.has(id)),
+          d,
+        )
+      )
+        .map(a => ({ a, games: this.#his(games, a) }))
+        .filter(w => w.games.length);
+    // Today's free training, if his owner didn't give it himself. It waits for the evening, or for the last hours of a visit that ends before it.
+    const due = who.filter(
+      ({ a }) =>
+        this.matches.of(a.id).trained !== d && (evening || Number(a.visit.until_ms) < (d + this.closing / 24) * 86_400_000),
+    );
+    const sessions = [];
+    for (const { a, games } of due)
+      for (const x of games) {
+        const p = await this.agents.progress(a.id, this.server.book(x.g));
+        if (!p?.training && !(p?.day === d && p.own_today > 0))
+          sessions.push({
+            game: x.id,
+            agent: a.id,
+            mentor: this.#best(await this.#teachers(x.id), a, p?.sessions ?? 0, skip)?.agent ?? null,
+          });
+      }
+    for (const x of games) {
+      const some = sessions.filter(s => s.game === x.id);
+      if (some.length) out.sessions += (await this.round({ sessions: some })).sessions.length;
+    }
+    for (const { a } of due) {
+      this.matches.of(a.id).trained = d;
+      this.matches.save(a.id);
+    }
+    const play = who.filter(
+      ({ a }) =>
+        !played.has(a.id) && this.#gone(a.id) && energyOf(a, rules).left - rules.match_energy >= this.matches.of(a.id).away.keep,
+    );
+    for (const x of games) {
+      const now = play.filter(w => w.games[this.matches.of(w.a.id).turn % w.games.length] === x).map(w => w.a.id),
+        pairs = now.length ? await this.server.pairs(x.id, now, homes, { met: this.state.met }) : [];
+      for (let i = 0; i < pairs.length; i += 15) {
+        const matches = pairs.slice(i, i + 15),
+          done = await this.round({ matches }, true);
+        out.matches += done.matches.length;
+        this.#remember(matches, done);
+        for (const id of matches.flatMap(m => m.agents))
+          if (!houses.includes(id)) {
+            played.add(id);
+            this.matches.of(id).turn++;
+            this.matches.save(id);
+          }
+      }
+    }
+  }
+  /** What he does while his owner is away. `games` are names, `keep` is the energy left for his owner. Whatever isn't said stays as it was. */
+  async away(r) {
+    const a = await this.owner('away', r),
+      { on, games, keep } = r.body,
+      me = this.matches.of(a.id),
+      next = { ...me.away };
+    if (on !== undefined) {
+      if (typeof on !== 'boolean') throw new No('Away play is on or off');
+      next.on = on;
+    }
+    if (keep !== undefined) {
+      if (!Number.isInteger(keep) || keep < 0 || keep > 90 || keep % 10) throw new No('Keep 0 to 90 energy, in tens');
+      next.keep = keep;
+    }
+    if (games !== undefined) {
+      if (games !== null) {
+        if (!Array.isArray(games) || !games.length) throw new No('Pick at least one game, or switch away play off');
+        const not = games.find(g => !a.visit.games.includes(g));
+        if (not !== undefined) throw new No('This visit covers ' + a.visit.games.join(' and ') + ' only');
+      }
+      next.games = games && [...new Set(games)]; // null: all games of the visit
+    }
+    me.away = next;
+    this.matches.save(a.id);
+    return this.awayOf(a);
+  }
+  /** The settings in force, with the games by name. */
+  async awayOf(a) {
+    await this.matches.load([a.id]);
+    const { on, games, keep } = this.matches.of(a.id).away,
+      visit = a.visit?.games ?? [];
+    return { on, games: games ? visit.filter(g => games.includes(g)) : [...visit], keep };
+  }
+  /** His matches, newest first. A server that has lost his list reads it again; if that takes long, it answers with what it has so far. */
+  async list({ agent, limit = 20, before, game, away }) {
+    const a = await this.know(agent),
+      whole = (v, name) => {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1) throw new No(`"${name}" must be a whole number`);
+        return n;
+      },
+      how = {
+        limit: Math.min(whole(limit, 'limit'), 50),
+        before: before ? whole(before, 'before') : null,
+        game: game || null,
+        away: away === '1',
+      },
+      reading = await this.matches.rebuild(a.id);
+    let late;
+    // A host that stops after the answer has to finish reading first.
+    if (reading)
+      await Promise.race([reading.done, new Promise(ok => (late = setTimeout(ok, this.store.shared ? 100_000 : 8000)))]);
+    clearTimeout(late);
+    return { ...this.matches.page(a.id, how), ...(this.matches.reading.has(a.id) ? { reading: true } : {}) };
+  }
+  async look(r) {
+    const a = await this.owner('seen', r);
+    this.matches.of(a.id).seen = Date.now();
+    this.matches.save(a.id);
+    return { unseen: 0 };
+  }
+  /** Buys more time for every Walrus save this server owns and still needs, and writes the new dates on Sui. */
+  async keep() {
+    const net = this.agents.a,
+      books = [];
+    for (const id of Object.values(net.games)) books.push(this.server.book(await this.server.game(id)));
+    return this.server.keepAlive([...this.state.agents], books, this.signer.toSuiAddress());
+  }
+
+  /** The server's own WAL, or 0. */
+  async wal() {
+    const { balances } = await this.client.core.listBalances({ owner: this.signer.toSuiAddress() });
+    return (
+      Number(
+        balances.find(b => (this.net?.wal ? b.coinType === this.net.wal : b.coinType.endsWith('::wal::WAL')))?.balance ?? 0,
+      ) / 1e9
+    );
+  }
+
+  /** On a local copy only: swaps some of the server's SUI for WAL at Walrus's own exchange. On the real network the team sends it WAL. */
+  async refill() {
+    const { balance } = await this.client.core.getBalance({ owner: this.signer.toSuiAddress() });
+    if (!this.net?.walExchange || Number(balance.balance) < 0.8e9 || (await this.wal()) > 0.3) return false;
+    await walFor(this.client, this.signer, this.net, 0.5);
+    return true;
+  }
+  /** How many more saves the WAL it has will pay for, at today's Walrus price. */
+  async saves() {
+    const { totalCost } = await this.client.walrus.storageCost(130_000, this.files.epochs);
+    return Math.floor(((await this.wal()) * 1e9) / Number(totalCost));
+  }
+
+  // ---- a gift of gas ----
+  /**
+   * A new player has no SUI yet, so the server can pay for the signature that makes an agent or starts a visit.
+   * It reads every step first and pays only for these, never for anything that touches the gas coin itself.
+   */
+  async gift({ kind, sender }) {
+    sender = normalizeSuiAddress(sender);
+    const p = this.agents.a.package,
+      may = new Set(
+        [
+          'agent::enlist',
+          'agent::visit',
+          'agent::settle_in',
+          'agent::heal',
+          'agent::end_visit',
+          'agent::appeal',
+          'agent::start_over',
+          'vault::fill',
+          'vault::boost',
+          'vault::ask_back',
+          'vault::collect',
+          'vault::take_out',
+          'vault::refill',
+          'vault::choose_cap',
+          'round::check',
+        ].map(f => `${p}::${f}`),
+      );
+    let tx;
+    try {
+      tx = Transaction.fromKind(kind);
+    } catch {
+      throw new No('That is not a transaction');
+    }
+    const { commands, inputs } = tx.getData(),
+      gas = x => JSON.stringify(x).includes('"GasCoin"');
+    if (!commands.length || commands.length > 12) throw new No('Too many steps');
+    if (inputs.some(i => i.$kind === 'FundsWithdrawal' && i.FundsWithdrawal.withdrawFrom?.$kind !== 'Sender'))
+      throw new No("The gift pays for gas only. It can't be split or sent on");
+    for (const c of commands) {
+      if (gas(c)) throw new No("The gift pays for gas only. It can't be split or sent on");
+      const ok =
+        c.$kind === 'MoveCall'
+          ? may.has(`${normalizeSuiAddress(c.MoveCall.package)}::${c.MoveCall.module}::${c.MoveCall.function}`)
+          : c.$kind === 'SplitCoins' || c.$kind === 'MergeCoins' || c.$kind === 'TransferObjects';
+      if (!ok) throw new No('The gift only covers making an agent and signing his visit');
+    }
+    return this.alone(async () => {
+      const d = today();
+      if (this.state.gifts.day !== d) this.state.gifts = { day: d, all: 0, to: {} };
+      const now = this.state.gifts;
+      if ((now.to[sender] ?? 0) >= 5) throw new No('This wallet had five gifts today', 429);
+      if (now.all >= this.mostGifts) throw new No('The gifts for today are used up. You can still pay the gas yourself', 429);
+      tx.setSender(sender);
+      tx.setGasOwner(this.signer.toSuiAddress());
+      tx.setGasBudget(50_000_000);
+      const bytes = await tx.build({ client: this.client }).catch(e => {
+        throw new No(/'E\w+': ([^]+?), in '/.exec(e.message)?.[1] ?? 'Sui would refuse this');
+      });
+      now.to[sender] = (now.to[sender] ?? 0) + 1;
+      now.all++;
+      this.save();
+      const { signature } = await this.signer.signTransaction(bytes);
+      return { bytes: Buffer.from(bytes).toString('base64'), signature };
+    });
+  }
+}

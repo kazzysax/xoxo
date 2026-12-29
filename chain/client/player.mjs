@@ -1,0 +1,228 @@
+// Everything a player's page needs, with no screen of its own: make an agent, sign a visit, play, teach, watch and read his diary.
+// `wallet` is { address, sign(tx) -> digest, signBytes(bytes) -> signature }: any Sui wallet can be wrapped in that shape.
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
+import { Agents, seedOf } from './agents.mjs';
+import { Files } from './files.mjs';
+import { events } from './events.mjs';
+import { sha256 } from '@noble/hashes/sha2.js';
+import * as kit from '../kit/play.mjs';
+import { highlights } from '../highlights/find.mjs';
+import { moments } from '../highlights/tidy.mjs';
+
+const wordsFor = (what, body, time) => JSON.stringify({ for: 'agents', what, time, body });
+
+export class Player {
+  /** keep: something like localStorage, so the visit's helper key survives a reload. It can only ask this server for matches and lessons. */
+  constructor({ client, net, server, wallet = null, keep = new Map() }) {
+    Object.assign(this, { client, net, server, wallet, keep });
+    this.agents = new Agents(client, net);
+    this.files = new Files({ client, readers: net.readers });
+    this.opened = new Map();
+  }
+  #get(k) {
+    return this.keep.getItem ? this.keep.getItem(k) : this.keep.get(k);
+  }
+  #set(k, v) {
+    this.keep.setItem ? this.keep.setItem(k, v) : this.keep.set(k, v);
+  }
+  #helper(fresh) {
+    if (fresh || !this.#get('helper')) this.#set('helper', new Ed25519Keypair().getSecretKey());
+    return Ed25519Keypair.fromSecretKey(this.#get('helper'));
+  }
+  async ask(path, body) {
+    const r = await fetch(
+      this.server + path,
+      body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined,
+    ).catch(() => {
+      throw new Error("The agents' server is not answering. Your agent is safe on Sui and Walrus. Try again soon.");
+    });
+    const j = await r.json();
+    if (j?.no) throw Object.assign(new Error(j.no), { status: r.status });
+    return j;
+  }
+  /** Sends with the player's own gas, or with the server's gift when the wallet is empty. One signature either way. */
+  async #sign(tx) {
+    return this.#send(tx).catch(e => {
+      // The contract says why in plain words, in the middle of a long technical line. The page shows only those.
+      const said = /'E\w+': ([^]+?), in '/.exec(e.message ?? '')?.[1];
+      throw said ? Object.assign(new Error(said, { cause: e }), { said }) : e;
+    });
+  }
+  async #send(tx) {
+    tx.setSenderIfNotSet(this.wallet.address);
+    const { balance } = await this.client.core.getBalance({ owner: this.wallet.address });
+    let digest;
+    if (Number(balance.balance) >= 30_000_000) digest = await this.wallet.sign(tx);
+    else {
+      const kind = await tx.build({ client: this.client, onlyTransactionKind: true });
+      const g = await this.ask('/gift', { kind: btoa(String.fromCharCode(...kind)), sender: this.wallet.address });
+      const bytes = Uint8Array.from(atob(g.bytes), c => c.charCodeAt(0)),
+        mine = await this.wallet.signBytes(bytes);
+      const t = await this.client.core.executeTransaction({ transaction: bytes, signatures: [mine, g.signature] });
+      if (t.FailedTransaction) throw new Error(t.FailedTransaction.status.error?.message ?? 'Sui refused it');
+      digest = t.Transaction.digest;
+    }
+    const t = await this.client.waitForTransaction({ digest, include: { effects: true, events: true, objectTypes: true } });
+    if (t.FailedTransaction) throw new Error(t.FailedTransaction.status.error?.message ?? 'Sui refused it');
+    return t.Transaction;
+  }
+  #visit(v) {
+    return {
+      games: ['scarblade', 'lofi-of-wall-street'],
+      days: 7,
+      spend: 0,
+      ...v,
+      helper: this.#helper(true).toSuiAddress(),
+    };
+  }
+
+  /** The first signature: makes the agent, starts his visit and, if asked, puts LOFI in his purse. */
+  async create({ name, kind, visit = {}, lofi = 0n }) {
+    const t = await this.#sign(this.agents.enlist({ name, kind, visit: this.#visit(visit), lofi, sender: this.wallet.address }));
+    const e = events(t, 'Enlisted')[0].json;
+    await this.ask('/know', { agent: e.agent });
+    return { agent: e.agent, passport: e.passport, digest: t.digest };
+  }
+  /** Coming back: one signature starts a new visit. */
+  async visit({ agent, passport, visit = {}, lofi = 0n }) {
+    await this.#sign(this.agents.visit({ agent, passport, visit: this.#visit(visit), lofi, sender: this.wallet.address }));
+    await this.ask('/know', { agent });
+  }
+  /** Ends his visit now. Nobody can start anything for him until a new one is signed. */
+  async endVisit({ agent, passport }) {
+    await this.#sign(this.agents.endVisit({ agent, passport }));
+  }
+  mine() {
+    return this.agents.passports(this.wallet.address);
+  }
+
+  // ---- LOFI: from the player's own wallet, one signature each. All of it waits until the team switches LOFI on. ----
+  /** What this agent has put into a game and what is left: { on, price, purse, spent: { <game>: { burned, boosters, cap }, energy } }, money in cents. */
+  async lofi(agent) {
+    if (!this.agents.lofi) return { on: false };
+    const books = [...new Set(Object.keys(this.agents.a.games).map(k => k.split('@')[0])), 'energy'],
+      [vault, purse, ...spent] = await Promise.all([
+        this.agents.vault(),
+        this.agents.purse(agent),
+        ...books.map(b => this.agents.spent(agent, b)),
+      ]);
+    return {
+      on: true,
+      price: Number(vault.price) / 1e6,
+      burned: BigInt(vault.burned),
+      purse: { free: BigInt(purse?.free ?? 0), held: BigInt(purse?.held ?? 0) },
+      spent: Object.fromEntries(books.map((b, i) => [b, spent[i]])),
+    };
+  }
+  async fill({ agent, passport, lofi }) {
+    await this.#sign(this.agents.fill({ agent, passport, lofi, sender: this.wallet.address }));
+  }
+  async takeOut({ agent, passport }) {
+    await this.#sign(this.agents.takeOut({ agent, passport, sender: this.wallet.address }));
+  }
+  async chooseCap({ agent, passport, cents }) {
+    await this.#sign(this.agents.chooseCap({ agent, passport, cents }));
+  }
+  /** A full bar of energy for a dollar of LOFI, once a day. It is burned. */
+  async buyEnergy({ agent, passport }) {
+    await this.#sign(await this.agents.refill({ agent, passport, sender: this.wallet.address }));
+  }
+  /** boosts: [[skill, marks], ...] in one game. The LOFI is lent, not spent: askBack ends the boost, and three days later collect brings it home. */
+  async boost({ agent, passport, game, boosts }) {
+    const { own } = await this.agents.game(game);
+    await this.#sign(this.agents.boost({ agent, passport, game, price: own.boost_price, boosts }));
+  }
+  async askBack({ agent, passport, game }) {
+    await this.#sign(this.agents.askBack({ agent, passport, game }));
+  }
+  async collect({ agent, passport, book }) {
+    await this.#sign(this.agents.collect({ agent, passport, book, sender: this.wallet.address }));
+  }
+  /** What he buys by himself, from his purse, inside what his owner signed for. No signature. what: 'energy', or { game, skill, marks }. */
+  buys(agent, what) {
+    return this.#tell('buys', agent, what === 'energy' ? { energy: true } : what);
+  }
+
+  async #tell(what, agent, body) {
+    const time = Date.now(),
+      { signature } = await this.#helper().signPersonalMessage(
+        new TextEncoder().encode(wordsFor(what, { agent, ...body }, time)),
+      );
+    return this.ask('/' + what, { agent, body, time, signature });
+  }
+  /** No signature needed for these two: the visit covers them. `rival` is one agent or a list. Seats left over are filled with agents near his level. */
+  play(agent, game, rival) {
+    return this.#tell('play', agent, rival ? { game, rival } : { game });
+  }
+  /** `mentor`: the id of another agent who teaches him in this session, 'house' for the game's own master, or 'best' to let the server choose. */
+  train(agent, game, { lesson = null, paid = false, mentor = null } = {}) {
+    return this.#tell('train', agent, mentor ? { game, lesson, paid, mentor } : { game, lesson, paid });
+  }
+  /** Who can teach in this game, most trained first. With `agent`, only those who can teach him today, and who the server would choose. */
+  mentors(game, agent = null) {
+    return this.ask('/mentors?' + new URLSearchParams(agent ? { game, agent } : { game }));
+  }
+
+  /**
+   * Watch a match. It is played again here, from the minds on Walrus and the seed on Sui, so what you see is the result and not a film of it.
+   * `beat(state, moves)` is called once a beat. Returns whether this replay gave the same moves and scores as the ones written on Sui.
+   */
+  async watch(round, number, beat) {
+    const { record, same, scores } = await this.#replay(round, number, beat);
+    return { record, same, scores };
+  }
+  async #replay(round, number, beat) {
+    const r = await this.agents.round(round),
+      m = r.matches[number];
+    if (!m) throw new Error('There is no such match in this round');
+    if (m.record.blob === '0') throw new Error('This match has no result yet');
+    const g = await this.agents.game(m.game),
+      record = await this.files.getJson(m.record);
+    if (!this.opened.has(m.code))
+      this.opened.set(m.code, kit.openGame(new TextDecoder().decode(await this.files.get({ ...g.code, hash: m.code }))).game);
+    const seats = await Promise.all(
+      m.seats.map(async s => ({
+        kind: s.kind,
+        mind: await this.files.get(s.mind),
+        marks: s.marks,
+        boost: s.boost,
+        unlocks: s.unlocks,
+        gen: s.general,
+      })),
+    );
+    const G = this.opened.get(m.code),
+      x = kit.match(G, seats, seedOf(sha256, r.seed, true, number), record.lessons, (s, moves) => beat?.(s, moves, G));
+    return { game: g.name, record, same: x.moves === m.moves && x.scores.join() === m.scores.join(), scores: x.scores };
+  }
+  /** The same replay, all at once: `frames[b]` is what the game shows after beat b. Ready for a scene and for the highlight finder. */
+  async film(round, number) {
+    const frames = [],
+      { game, record, same } = await this.#replay(round, number, (s, _, G) => frames.push(JSON.parse(JSON.stringify(G.show(s)))));
+    return { game, record, same, frames };
+  }
+  /** The best moments of a match, found here from the replay. Pass a film you already have to save the work. */
+  async highlights(round, number, { most = 3, film = null } = {}) {
+    return moments(highlights, film ?? (await this.film(round, number)), { most });
+  }
+
+  // ---- while he is away ----
+  /** { on, games: ['scarblade', ...], keep: 0 to 90 }. Leave out what should stay as it is. Returns the settings now in force. */
+  away(agent, settings = {}) {
+    return this.#tell('away', agent, settings);
+  }
+  /** His matches, newest first. See MATCH-RECORDS.md. */
+  matches(agent, { limit = 20, before = null, game = null, away = false } = {}) {
+    const q = new URLSearchParams({ agent, limit });
+    if (before) q.set('before', before);
+    if (game) q.set('game', game);
+    if (away) q.set('away', 1);
+    return this.ask('/matches?' + q);
+  }
+  /** The owner has looked at the list: nothing is new any more. */
+  seen(agent) {
+    return this.#tell('seen', agent, {});
+  }
+  diary(agent, pages = 20) {
+    return this.ask(`/diary?id=${agent}&pages=${pages}`);
+  }
+}

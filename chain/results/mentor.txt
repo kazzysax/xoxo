@@ -1,0 +1,18 @@
+Does a mentor help? node tests/mentor.mjs <0 or 1> <one, two or three>, Dec 29, 2026
+Points in 100 against the same panel of ten others, 50 is even. Ten fighters, three sets of seeds. Taught: the house master marks the first six sessions.
+
+scarblade, 3 runs. Born: 46.9
+  after sessions   alone   taught   gain (2 standard errors)   taught was better in
+               1    48.9     51.2    2.4 (+-1.2)                15 of 30
+               3    50.5     53.5    3.0 (+-1.1)                25 of 30
+               7    53.2     54.4    1.2 (+-0.9)                19 of 30
+              14    55.5     56.3    0.9 (+-0.8)                19 of 30
+
+lofi-of-wall-street, 3 runs. Born: 46.8
+  after sessions   alone   taught   gain (2 standard errors)   taught was better in
+               1    48.4     52.5    4.1 (+-1.1)                24 of 30
+               3    49.3     52.9    3.5 (+-1.0)                27 of 30
+               7    51.5     53.9    2.4 (+-1.0)                24 of 30
+              14    52.4     53.5    1.1 (+-0.9)                22 of 30
+
+So a taught agent gets good sooner. The gain shrinks as both go on training: a mentor saves days, he doesn't raise the ceiling.
