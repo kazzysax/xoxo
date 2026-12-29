@@ -60,15 +60,20 @@ function fakeSui(dir) {
     coin: '5',
     epoch: '100',
     onLookup: null,
+    blind: false, // getTransaction does not show what was sent
+    other: true, // a moved coin was moved by another transaction
   };
   const get = async ({ digest }) => {
     if (sui.down) throw new Error('network is down');
     sui.onLookup?.(digest);
+    if (digest === OTHER) return used(sui.coin);
+    if (sui.blind) throw Object.assign(new Error('not found'), { reason: 'notFound' });
     const r = sui.chain.get(digest);
     if (!r) throw Object.assign(new Error('not found'), { reason: 'notFound' });
     return r;
   };
   sui.client = {
+    ledgerService: history(sui, () => (sui.other ? OTHER : sui.sent.at(-1))),
     walrus: { storageCost: async () => ({ totalCost: 1n }) },
     waitForTransaction: async o => {
       if (sui.mode === 'noWait') throw new Error('cut while waiting');
@@ -87,12 +92,22 @@ function fakeSui(dir) {
         return sui.chain.get(digest);
       },
       getTransaction: get,
-      getObject: async () => ({ object: { version: sui.coin } }),
       getCurrentSystemState: async () => ({ systemState: { epoch: sui.epoch } }),
     },
   };
   return sui;
 }
+
+const OTHER = 'another';
+/** The coin as it is now, and the other transaction that used version 5 of it. */
+function history(world, by) {
+  return {
+    getObject: async () => ({
+      response: { object: { version: BigInt(world.coin), previousTransaction: world.coin === '5' ? 'older' : by() } },
+    }),
+  };
+}
+const used = () => ({ Transaction: { effects: { changedObjects: [{ objectId: id('c'), inputVersion: '5' }] } } });
 
 let clock = 1_000_000;
 const dirs = [];
@@ -235,7 +250,7 @@ try {
     await l.call('/signed', s);
     sui.coin = '6';
     let looks = 0;
-    sui.onLookup = d => ++looks === 2 && sui.chain.set(d, result(1));
+    sui.onLookup = d => d === s.digest && ++looks === 2 && sui.chain.set(d, result(1));
     assert.equal((await l.call('/resume', {})).stage, 1);
     l.stop();
   });
@@ -253,13 +268,90 @@ try {
     l.stop();
   });
 
-  await test('older than a day: not found proves nothing, stays pending', async () => {
+  await test('ran, answer lost, not shown for 70 s while the coin reads fine: waits, one contract', async () => {
+    for (const later of [false, true]) {
+      const { sui, l } = await fresh(),
+        s = await signed(1, later ? { epoch: 100 } : {});
+      sui.mode = 'cutAfter';
+      sui.blind = true;
+      sui.other = false;
+      sui.coin = '6';
+      if (later) sui.epoch = '101';
+      await l.call('/signed', s);
+      for (const wait of [0, 61_000, 9_000, 25 * 3600_000]) {
+        clock += wait;
+        const v = await l.call('/resume', {});
+        assert.match(v.pending.note, /It ran on Sui/);
+        assert.match((await l.call('/build', { n: 1, sender: id('a') })).no, /Check again/);
+        assert.match((await l.call('/signed', await signed(1))).no, /was not sent/);
+      }
+      sui.blind = false;
+      const v = await l.call('/resume', {});
+      assert.equal(v.stage, 1);
+      assert.deepEqual(sui.sent, [s.digest]);
+      assert.equal(sui.chain.size, 1);
+      l.stop();
+    }
+  });
+
+  await test('the coin was used again after ours, or after another: the history is walked back', async () => {
+    for (const ours of [true, false]) {
+      const { sui, l } = await fresh(),
+        s = await signed(1);
+      sui.mode = 'cutBefore';
+      await l.call('/signed', s);
+      const at = { undefined: ['9', 'third'], 7: ['7', ours ? s.digest : OTHER] };
+      sui.client.ledgerService.getObject = async ({ version }) => {
+        const [v, by] = at[version];
+        return { response: { object: { version: BigInt(v), previousTransaction: by } } };
+      };
+      const get = sui.client.core.getTransaction;
+      sui.client.core.getTransaction = async o =>
+        o.digest === 'third'
+          ? used() && { Transaction: { effects: { changedObjects: [{ objectId: id('c'), inputVersion: '7' }] } } }
+          : get(o);
+      const note = (await l.call('/resume', {})).pending.note;
+      assert.match(note, ours ? /It ran on Sui/ : /Making sure/);
+      clock += 61_000;
+      const v = await l.call('/resume', {});
+      if (ours) assert.ok(v.pending);
+      else assert.match(v.no, /never ran/);
+      l.stop();
+    }
+  });
+
+  await test('a read of the coin or its history fails: no proof, stays pending', async () => {
+    for (const broken of ['coin', 'history']) {
+      const { sui, l } = await fresh();
+      sui.mode = 'cutBefore';
+      await l.call('/signed', await signed(1, { epoch: 100 }));
+      sui.coin = '9';
+      sui.epoch = '101';
+      if (broken === 'coin')
+        sui.client.ledgerService.getObject = async () => {
+          throw new Error('no');
+        };
+      else
+        sui.onLookup = d => {
+          if (d === OTHER) throw new Error('pruned');
+        };
+      await l.call('/resume', {});
+      clock += 61_000;
+      assert.match((await l.call('/resume', {})).pending.note, /could still/);
+      l.stop();
+    }
+  });
+
+  await test('more than a day later: another used the coin, so signing again is allowed; unproven stays', async () => {
     const { sui, l } = await fresh();
     sui.mode = 'cutBefore';
     await l.call('/signed', await signed(1));
-    sui.coin = '9';
     clock += 25 * 3600_000;
-    assert.match((await l.call('/resume', {})).pending.note, /more than a day/);
+    assert.match((await l.call('/resume', {})).pending.note, /explorer/);
+    sui.coin = '9';
+    await l.call('/resume', {});
+    clock += 61_000;
+    assert.match((await l.call('/resume', {})).no, /never ran/);
     l.stop();
   });
 
@@ -360,6 +452,8 @@ try {
       uploads: { relay: 0, direct: 0 },
       epoch: '100',
       coin: '5',
+      blind: false,
+      other: true,
     };
     const tx = (kind, owner) => {
       const t = new Transaction();
@@ -380,7 +474,8 @@ try {
       certify: () => tx(2, owner),
     });
     const get = async ({ digest }) => {
-      const r = w.ran.get(digest);
+      if (digest === OTHER) return used();
+      const r = w.blind ? null : w.ran.get(digest);
       if (!r) throw Object.assign(new Error('not found'), { reason: 'notFound' });
       return r;
     };
@@ -394,6 +489,7 @@ try {
     });
     w.direct = { walrus: walrus('direct') };
     w.client = {
+      ledgerService: history(w, () => (w.other ? OTHER : [...w.bought].at(-1))),
       walrus: walrus('relay'),
       waitForTransaction: get,
       core: {
@@ -417,7 +513,6 @@ try {
           return w.ran.get(digest);
         },
         getTransaction: get,
-        getObject: async () => ({ object: { version: w.coin } }),
         getObjects: async () => {
           if (w.broken.object) throw new Error('cut after registering');
           return { objects: [{ objectId: id('b'), type: BLOB_TYPE }] };
@@ -518,6 +613,23 @@ try {
     w.broken = {};
     assert.equal((await l.call('/files', {})).stage, 2);
     assert.notEqual([...w.bought][0], first);
+    assert.equal(w.bought.size, 1);
+    l.stop();
+  });
+
+  await test('Save them: registration ran, not shown while the coin reads fine: never bought again', async () => {
+    const { w, l } = await saving();
+    w.broken = { register: 'after' };
+    w.blind = true;
+    w.other = false;
+    w.coin = '6';
+    assert.ok((await l.call('/files', {})).no);
+    clock += 70_000;
+    w.broken = {};
+    assert.ok((await l.call('/files', {})).no);
+    assert.equal(w.bought.size, 1);
+    w.blind = false;
+    assert.equal((await l.call('/files', {})).stage, 2);
     assert.equal(w.bought.size, 1);
     l.stop();
   });
