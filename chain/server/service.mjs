@@ -241,17 +241,18 @@ export class Service {
   }
   async train(r) {
     const a = await this.owner('train', r),
-      { game, lesson = null, paid = false, mentor = null } = r.body;
+      { game, lesson = null, paid = false, skill, mentor = null } = r.body;
     const g = await this.game(game);
     if (paid === true && !this.agents.lofi) throw new No("LOFI isn't switched on yet");
-    if (paid === true && !g.own.burns_a_day) throw new No('This game sells no extra training');
+    if (paid === true && !g.own.burns_a_day) throw new No('Skills in this game are not upgraded with LOFI');
+    if (paid === true && !(Number.isInteger(skill) && g.skills[skill])) throw new No('Say which skill to upgrade');
     if (paid === true && mentor) throw new No('A mentor teaches in the free session only');
     const who = mentor && (await this.mentor(game, a, mentor));
-    return this.alone(() => this.round({ sessions: [{ game, agent: a.id, lesson, paid: paid === true, mentor: who }] }));
+    return this.alone(() => this.round({ sessions: [{ game, agent: a.id, lesson, paid: paid === true, skill, mentor: who }] }));
   }
 
   // ---- LOFI ----
-  /** Something he buys by himself, from his purse. His owner's visit says how much he may spend, and Sui holds him to it and to the cap. */
+  /** Something he buys by himself, from his purse. His owner's visit says how much he may spend, and Sui holds him to it, and boosters to the cap. */
   async buys(r) {
     const a = await this.owner('buys', r),
       { energy, game, skill, marks } = r.body;

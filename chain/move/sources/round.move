@@ -60,6 +60,8 @@ const EPaid: vector<u8> = b"This is a paid session, or it isn't one";
 const EMentor: vector<u8> = b"A mentor is another agent who knows this game and has trained in it more often";
 #[error]
 const EReviewed: vector<u8> = b"LOFI can only be used in a reviewed game";
+#[error]
+const ESkill: vector<u8> = b"That skill can't go up now: it is at its ceiling, too far ahead of his others, or he is hurt";
 
 /// Everything about him that can change a match, frozen before the seed.
 public struct Seat has copy, drop, store {
@@ -108,8 +110,8 @@ public struct Session has store {
     agent: ID,
     /// 0 for his own free session, or the price of a paid one.
     price: u64,
-    /// What that was worth when it was set aside, in cents.
-    cents: u64,
+    /// The skill an upgrade is for, chosen before anything is paid, or 255 in a free session.
+    skill: u8,
     before: File,
     /// Rivals to practise on and lessons to use, on Walrus and fixed before the seed.
     plan: File,
@@ -202,7 +204,7 @@ public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clo
     a.started();
 }
 
-fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, cents: u64, plan: File, clock: &Clock) {
+fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, skill: u8, plan: File, clock: &Clock) {
     let day = network::day(clock);
     assert!(g.is_open(), EGame);
     assert!(r.sessions.length() < MOST_IN_A_ROUND, EFull);
@@ -215,9 +217,14 @@ fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, cents: u64, 
     let p = a.progress_mut(book);
     p.roll(day);
     assert!(p.start_training(), EBusy);
-    if (price == 0) assert!(p.count_own() == 1, EToday) else assert!(p.count_burn() <= g.rules().burns_a_day(), EToday);
+    if (price == 0) assert!(p.count_own() == 1, EToday)
+    else {
+        assert!(p.count_burn() <= g.rules().burns_a_day(), EToday);
+        // Nobody pays for a mark he couldn't get.
+        assert!(!p.is_hurt(day) && p.can_rise(g.rules(), skill), ESkill);
+    };
     r.sessions.push_back(Session {
-        game: object::id(g), book, code: g.code().hash(), agent: id, price, cents, before: p.mind(), plan, general,
+        game: object::id(g), book, code: g.code().hash(), agent: id, price, skill, before: p.mind(), plan, general,
         marks: p.marks(), boost: p.boost(), unlocks: p.unlocks(), after: file::none(), state: SEALED,
         mentor: option::none(), mentor_mind: file::none(),
     });
@@ -227,7 +234,7 @@ fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, cents: u64, 
 /// His own free session, one a day in each game.
 public fun train(r: &mut Round, a: &mut Agent, g: &Game, plan: File, clock: &Clock) {
     a.use_session(&g.name(), clock);
-    r.pin_session(a, g, 0, 0, plan, clock);
+    r.pin_session(a, g, 0, NOBODY, plan, clock);
 }
 
 /// The same free session, with half of his practice marked by another agent. It takes the place of the day's own session and pays the same.
@@ -246,13 +253,14 @@ public fun train_with(r: &mut Round, a: &mut Agent, mentor: &Agent, g: &Game, pl
     s.mentor_mind = p.mind();
 }
 
-/// A paid extra. The coins are set aside now and only burned when the training is delivered.
-public fun train_paid<C>(r: &mut Round, a: &mut Agent, v: &Vault<C>, g: &Game, plan: File, clock: &Clock) {
+/// A skill upgrade: one extra session that puts one mark on the skill his owner chose. The coins are set aside now and only burned when
+/// the training is delivered.
+public fun train_paid<C>(r: &mut Round, a: &mut Agent, v: &Vault<C>, g: &Game, skill: u8, plan: File, clock: &Clock) {
     assert!(g.is_reviewed(), EReviewed);
     let price = g.rules().burn_price();
     assert!(price > 0, EPaid);
-    let cents = vault::hold<C>(a, v, g, price, clock);
-    r.pin_session(a, g, price, cents, plan, clock);
+    vault::hold<C>(a, v, g, price, clock);
+    r.pin_session(a, g, price, skill, plan, clock);
 }
 
 // ---- 2. seal ----
@@ -427,10 +435,10 @@ public fun trained_paid<C>(
     key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, v: &mut Vault<C>, g: &Game, after: File,
     page: File, credit: vector<u8>, landed: vector<u16>, clock: &Clock, ctx: &mut TxContext,
 ) {
-    let (price, cents, name) = (r.sessions[number].price, r.sessions[number].cents, r.sessions[number].book);
+    let (price, name) = (r.sessions[number].price, r.sessions[number].book);
     assert!(price > 0, EPaid);
     r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock);
-    vault::burn_held(a, v, price, cents, name, ctx);
+    vault::burn_held(a, v, price, name, ctx);
 }
 
 fun deliver(
@@ -448,6 +456,7 @@ fun deliver(
     s.state = REPORTED;
     s.after = after;
     let paid = s.price > 0;
+    let chosen = s.skill;
     a.finished(true);
     a.new_mind(name, after);
     a.write_diary(page);
@@ -459,10 +468,12 @@ fun deliver(
     let p = a.progress_mut(name);
     p.roll(day);
     let o = g.rules();
-    let hurt = p.injured_until() >= day && p.injured_until() > 0;
-    if (!hurt) {
+    if (paid) {
+        // The skill he paid for. If a match in between moved it out of reach, the next best one he practised.
+        if (!p.add_mark(o, chosen)) { credit.any!(|k| p.add_mark(o, *k)); };
+    } else if (!p.is_hurt(day)) {
         // One mark for each skill, on his best ones only.
-        let mut left = if (paid) o.burn_marks() else o.session_marks();
+        let mut left = o.session_marks();
         let mut seen: vector<u8> = vector[];
         credit.do!(|k| if (left > 0 && !seen.contains(&k)) {
             seen.push_back(k);
@@ -503,10 +514,10 @@ public fun release_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, 
 
 /// A paid session that never came gives the coins back to his purse.
 public fun release_paid<C>(r: &mut Round, number: u64, a: &mut Agent, _: &Vault<C>, g: &Game, clock: &Clock) {
-    let (price, cents, name) = (r.sessions[number].price, r.sessions[number].cents, r.sessions[number].book);
+    let price = r.sessions[number].price;
     assert!(price > 0, EPaid);
     r.free_session(number, a, g, clock);
-    vault::give_back<C>(a, price, cents, name);
+    vault::give_back<C>(a, price);
 }
 
 fun free_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, clock: &Clock) {
@@ -557,7 +568,7 @@ public fun stale_session_for_testing(a: &Agent, g: &Game, before: File, ctx: &mu
     Round {
         id: object::new(ctx), day: 0, sealed_ms: 0, deadline_ms: 0, seed: vector[], rules_version: 1, kit: before, matches: vector[],
         sessions: vector[Session {
-            game: object::id(g), book: g.book(), code: vector[], agent: object::id(a), price: 0, cents: 0, before, plan: before,
+            game: object::id(g), book: g.book(), code: vector[], agent: object::id(a), price: 0, skill: NOBODY, before, plan: before,
             general: vector[], marks: vector[], boost: vector[], unlocks: 0, after: file::none(), state: SEALED,
             mentor: option::none(), mentor_mind: file::none(),
         }],

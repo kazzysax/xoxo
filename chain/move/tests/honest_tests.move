@@ -154,22 +154,22 @@ fun combos_need_marks_and_clean_landings() {
 }
 
 #[test]
-fun lofi_buys_extra_training_and_boosters_come_back() {
+fun one_lofi_upgrades_the_skill_he_chose_and_boosters_come_back() {
     let (mut sc, mut clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
-    w::fill(&mut sc, &clock, w::ada(), kaze, 25 * w::one());
-    let r = w::plan_paid(&mut sc, &clock, kaze);
-    w::look!(&mut sc, kaze, |a| { let (free, held) = vault::purse<TLOFI>(a); assert_eq!(free, 15 * w::one()); assert_eq!(held, 10 * w::one()); });
+    w::fill(&mut sc, &clock, w::ada(), kaze, 16 * w::one());
+    let r = w::plan_paid(&mut sc, &clock, kaze, 5);
+    w::look!(&mut sc, kaze, |a| { let (free, held) = vault::purse<TLOFI>(a); assert_eq!(free, 15 * w::one()); assert_eq!(held, w::one()); });
     w::deliver_paid(&mut sc, &clock, r, kaze, 60);
     w::look!(&mut sc, kaze, |a| {
         let (free, held) = vault::purse<TLOFI>(a);
         assert_eq!(free, 15 * w::one());
         assert_eq!(held, 0);
-        assert_eq!(a.progress(s(b"scarblade")).marks(), vector[0, 0, 1, 0, 0, 0, 0]);
+        assert_eq!(a.progress(s(b"scarblade")).marks(), vector[0, 0, 0, 0, 0, 1, 0]); // the one he chose, though he did best with 2 and 3
         assert_eq!(a.points(), vector[0, 0, 0, 0, 0]); // LOFI never buys a general skill
     });
     sc.next_tx(w::ada());
-    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 10 * w::one()); ts::return_shared(v); };
+    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), w::one()); ts::return_shared(v); };
     w::pass(&mut clock, w::day());
     w::boost(&mut sc, &clock, w::ada(), kaze, 0, 30, 2250 * w::one());
     w::look!(&mut sc, kaze, |a| {
@@ -308,7 +308,7 @@ fun an_agent_is_freed_if_the_server_never_delivers() {
     let kaze = w::enlist(&mut sc, &clock, w::ada());
     w::fill(&mut sc, &clock, w::ada(), kaze, 10 * w::one());
     let m = w::draw(&mut sc, &clock, SWORD, kaze, monk, false);
-    let t = w::plan_paid(&mut sc, &clock, kaze);
+    let t = w::plan_paid(&mut sc, &clock, kaze, 2);
     w::pass(&mut clock, 7_200_001);
     sc.next_tx(w::stranger());
     let n = sc.take_shared<Network>();

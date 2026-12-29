@@ -182,7 +182,7 @@ export class Server {
   }
 
   /**
-   * Opens a round. matches: [{ game, agents: [id, id], chosen }]; sessions: [{ game, agent, lesson, paid, mentor }].
+   * Opens a round. matches: [{ game, agents: [id, id], chosen }]; sessions: [{ game, agent, lesson, paid, skill, mentor }].
    * A lesson is { when, move } by the game's own fact and move names. Everything is on Walrus and pinned on Sui before the seed exists.
    */
   async open({ matches = [], sessions = [] }) {
@@ -418,7 +418,7 @@ export class Server {
           ...(mentor ? { mentor } : {}),
           scar,
           lesson: x.taught?.kept ? { ...old?.lesson, [s.book]: l } : undefined,
-          words: `${x.plan.words} He won ${Math.round(x.wins * x.plan.duels)} of ${x.plan.duels}.${l ? ` You showed him: ${G.manifest.moves[l.move]} when ${G.manifest.facts[l.when]}. ${x.taught.kept ? 'He tried it and kept it.' : 'He tried it, won less, and left it.'}` : ''}${mentor ? (mentor.kept ? ` ${a.name} learned from ${mentor.name}.` : ` ${mentor.name} taught him too, but his own way won more, so he kept that.`) : ''}`,
+          words: `${x.plan.words} He won ${Math.round(x.wins * x.plan.duels)} of ${x.plan.duels}.${s.price === '0' ? '' : ` This was an upgrade of ${G.manifest.skills[s.skill]}.`}${l ? ` You showed him: ${G.manifest.moves[l.move]} when ${G.manifest.facts[l.when]}. ${x.taught.kept ? 'He tried it and kept it.' : 'He tried it, won less, and left it.'}` : ''}${mentor ? (mentor.kept ? ` ${a.name} learned from ${mentor.name}.` : ` ${mentor.name} taught him too, but his own way won more, so he kept that.`) : ''}`,
         });
         jobs.push({ kind: 'session', number, s, g, x, mind, page });
         out.sessions.push({ number, agent: a.name, wins: x.wins, taught: x.taught, ...(mentor ? { mentor } : {}) });

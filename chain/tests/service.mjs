@@ -114,7 +114,7 @@ await no('he picks the same rival twice', /different agent/, () => bola.play(b.a
 const t6 = await bola.train(b.agent, WALL, { lesson: { when: 'always', move: 'BUY' } });
 ok('a lesson and a session in the game for four', !!t6.sessions[0].taught, JSON.stringify(t6.sessions[0]));
 await no('a paid extra while LOFI is off', /LOFI isn't switched on yet|hasn't signed for this/, () =>
-  ada.train(a.agent, WALL, { paid: true }),
+  ada.upgrade(a.agent, WALL, 0),
 );
 let beats = 0;
 const w = await ada.watch(q.round, 0, () => beats++);
@@ -355,7 +355,7 @@ ok('health', (await (await fetch(url + '/health')).json()).ok);
 // The server's disk is lost: a new one reads the list back from Sui and Walrus.
 const full = await mine(eve, e.agent, { limit: 50 });
 s.stop();
-rmSync(dir, { recursive: true });
+rmSync(dir, { recursive: true, force: true });
 const told = [],
   s2 = await start({ net, signer, dir, port: 0, every: 0, log: (...x) => told.push(x.join(' ')) });
 eve.server = 'http://127.0.0.1:' + s2.port;

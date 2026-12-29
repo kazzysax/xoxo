@@ -166,7 +166,7 @@ if (LOFI)
   await refuse('the server spends LOFI the owner never signed for', /hasn't signed for this/, async () => {
     const s = await born(ada, 'One go');
     await ada.sign(agents.visit({ passport: s.passport, agent: s.agent, visit: { ...visit, spend: 0 } }));
-    return server.open({ sessions: [{ game: SWORD, agent: s.agent, paid: true }] });
+    return server.open({ sessions: [{ game: SWORD, agent: s.agent, paid: true, skill: 0 }] });
   });
 const grinder = await born(eve, 'Grinder'),
   many = n => ({ matches: Array.from({ length: n }, () => ({ game: SWORD, agents: [grinder.agent, monk], chosen: true })) });
@@ -181,14 +181,18 @@ await refuse('the same energy again in another game', /out of energy/, () =>
   server.open({ matches: [{ game: CAR, agents: [grinder.agent, house('The Monk', 1)], chosen: true }] }),
 );
 if (LOFI) {
-  for (let k = 0; k < 2; k++) await server.round({ sessions: [{ game: SWORD, agent: a.agent, paid: true }] });
-  await refuse('a third paid session in a day', /already had this kind/, () =>
-    server.open({ sessions: [{ game: SWORD, agent: a.agent, paid: true }] }),
+  for (let k = 0; k < 2; k++) await server.round({ sessions: [{ game: SWORD, agent: a.agent, paid: true, skill: 0 }] });
+  await refuse('a third upgrade in a day', /already had this kind/, () =>
+    server.open({ sessions: [{ game: SWORD, agent: a.agent, paid: true, skill: 0 }] }),
   );
+  await refuse('an upgrade of a skill he does not have', /can't go up now/, async () => {
+    const s = await born(ada, 'Nine', 5n * 1_000_000_000n);
+    return server.open({ sessions: [{ game: SWORD, agent: s.agent, paid: true, skill: 9 }] });
+  });
   const { passport, agent } = a,
     LO = 1_000_000_000n,
     book = 'scarblade';
-  await refuse('put more than 50 dollars into a purse', /over the cap/, () =>
+  await refuse('put more than 50 dollars into a purse', /at most 50 dollars/, () =>
     ada.sign(agents.fill({ passport, agent, lofi: 10_100n * LO, sender: ada.address })),
   );
   await refuse('choose a cap over 50 dollars', /over the cap/, () =>
@@ -199,13 +203,13 @@ if (LOFI) {
     ada.sign(agents.boost({ passport, agent, game: SWORD, price: 75n * LO, boosts: [[0, 3]] })),
   );
   await ada.sign(agents.chooseCap({ passport, agent, cents: 5000 }));
-  await ada.sign(await agents.refill({ passport, agent, sender: ada.address }));
-  await refuse('a second bar of energy in a day', /already done today/, async () =>
-    ada.sign(await agents.refill({ passport, agent, sender: ada.address })),
+  await ada.sign(agents.refill({ passport, agent, sender: ada.address }));
+  await refuse('a second bar of energy in a day', /already done today/, () =>
+    ada.sign(agents.refill({ passport, agent, sender: ada.address })),
   );
   await refuse("the server spends from a purse for somebody it isn't signed for", /hasn't signed for this/, async () => {
     const s = await born(ada, 'Quiet', 300n * LO);
-    await ada.sign(agents.visit({ passport: s.passport, agent: s.agent, visit: { ...visit, spend: 99 } }));
+    await ada.sign(agents.visit({ passport: s.passport, agent: s.agent, visit: { ...visit, spend: 4 } }));
     return by(serverKey, tx => agents.refillHimself(tx, s.agent));
   });
   await refuse("a player posts LOFI's price", /not signed by the correct sender/, () =>
@@ -270,7 +274,7 @@ if (LOFI) {
       agents.call(
         tx,
         'round::train_paid',
-        [r, tx.object(a.agent), tx.object(network), tx.object(SWORD), agents.file(tx, f), tx.object.clock()],
+        [r, tx.object(a.agent), tx.object(network), tx.object(SWORD), tx.pure.u8(0), agents.file(tx, f), tx.object.clock()],
         [coin],
       );
       agents.call(tx, 'round::seal', [r, agents.net(tx), tx.object.random(), tx.object.clock()]);

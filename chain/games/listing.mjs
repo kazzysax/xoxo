@@ -11,14 +11,14 @@ const combos = JSON.parse(read('scarblade.combos.json')),
 const pairs = Object.values(combos.fighters).flatMap(list => list.flatMap(c => c.skills.map(s => SKILLS.indexOf(s))));
 if (pairs.length !== 80 || pairs.includes(-1)) throw new Error('combo-rules.json changed shape');
 /**
- * What LOFI buys inside a game, the same in every game: extra training, which is burned, and boosters, which come back.
- * On top of these the contract caps what anybody can put into one game at 50 dollars in 30 days (move/sources/vault.move).
+ * What LOFI buys inside a game, the same in every game: skill upgrades at 1 LOFI each, which are burned, and boosters, which come back.
+ * The contract fixes the price of an upgrade, and caps an agent's boosters at 50 dollars in one game (move/sources/vault.move).
  * The prices do nothing until the team switches LOFI on.
  */
 const LOFI_RULES = {
   burnMarks: 1,
   burnsADay: 2,
-  burnPrice: 10 * LOFI,
+  burnPrice: 1 * LOFI,
   boostPrice: 75 * LOFI,
   boostMost: 100,
   boostEach: 30,

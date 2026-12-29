@@ -161,7 +161,7 @@ const SessionT = struct('Session', {
   code: hash,
   agent: Address,
   price: u64,
-  cents: u64,
+  skill: u8,
   before: FileT,
   plan: FileT,
   general: vector(u8),
@@ -195,9 +195,9 @@ const BarT = struct('Bar', {
   lifted: bool,
 });
 const PurseT = struct('Purse', { free: u64, held: u64 }),
-  BoostersT = struct('Boosters', { coins: u64, ready_ms: option(u64) }),
+  BoostersT = struct('Boosters', { coins: u64, cents: u64, ready_ms: option(u64) }),
   VaultT = struct('Vault', { id: Address, burned: u64, price: u64, price_ms: u64 }),
-  SpentT = struct('Spent', { from_ms: u64, burned: u64, boosters: u64 });
+  ENERGY_PRICE = 10_000_000_000n; // 10 LOFI, as the contract has it
 const RulesT = struct('Rules', {
   full_energy: u16,
   match_energy: u16,
@@ -309,14 +309,13 @@ export class Agents {
   vault() {
     return this.#read(this.a.vault, VaultT);
   }
-  /** What went into one game in the last 30 days, in cents: { burned, boosters, cap }. `name` is a game's book, or 'energy'. */
-  async spent(id, name, now = Date.now()) {
-    const [s, cap] = await Promise.all([
-      this.#maybe(this.#child(id, 'vault::SpentKey', NameKey, { name }), field(NameKey, SpentT)),
+  /** What stands in boosters in one game, in cents: { boosters, cap }. `book` is the game's book. */
+  async boosted(id, book) {
+    const [b, cap] = await Promise.all([
+      this.boosters(id, book),
       this.#maybe(this.#child(id, 'vault::CapKey', EmptyKey, { dummy: false }), field(EmptyKey, u64)),
     ]);
-    const old = !s || now >= Number(s.from_ms) + 30 * 86_400_000;
-    return { burned: old ? 0 : Number(s.burned), boosters: Number(s?.boosters ?? 0), cap: Number(cap ?? 5000) };
+    return { boosters: Number(b?.cents ?? 0), cap: Number(cap ?? 5000) };
   }
   /** The passports in a wallet, newest number last. */
   async passports(owner) {
@@ -417,29 +416,24 @@ export class Agents {
     if (lofi > 0n) this.#fill(tx, tx.object(passport), tx.object(agent), lofi);
     return tx;
   }
-  /** Puts LOFI into his purse, for what he buys by himself. Never more than the cap is worth. */
+  /** Puts LOFI into his purse, for what he buys by himself. Never more than 50 dollars' worth. */
   fill({ passport, agent, lofi, sender }) {
     const tx = this.tx();
     if (sender) tx.setSender(sender);
     this.#fill(tx, tx.object(passport), tx.object(agent), lofi);
     return tx;
   }
-  /** A lower cap than 50 dollars for each game, or back up to it. In cents. */
+  /** A lower cap on boosters than 50 dollars for each game, or back up to it. In cents. */
   chooseCap({ passport, agent, cents }) {
     const tx = this.tx();
     this.call(tx, 'vault::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
     return tx;
   }
-  /** A full bar of energy, once a day, burned. `most` is the most LOFI he agrees to pay: the price comes out of it and the rest goes back. */
-  async refill({ passport, agent, sender, most }) {
+  /** A full bar of energy, once a day: 10 LOFI, burned. */
+  refill({ passport, agent, sender }) {
     const tx = this.tx();
     tx.setSender(sender);
-    if (!most) {
-      const { price } = await this.vault();
-      // A dollar, and a tenth more in case the price moves before this arrives.
-      most = (1_000_000n * 1_000_000_000n * 11n) / BigInt(price) / 10n;
-    }
-    const money = this.#coins(tx, most);
+    const money = this.#coins(tx, ENERGY_PRICE);
     this.call(
       tx,
       'vault::refill',
@@ -642,7 +636,7 @@ export class Agents {
       this.#coin,
     );
   }
-  /** matches: [{ game, chosen, agents: [id, ...] }], sessions: [{ game, agent, plan, paid, mentor }]. Pins everything, then draws the seed last. */
+  /** matches: [{ game, chosen, agents: [id, ...] }], sessions: [{ game, agent, plan, paid, skill, mentor }]. A paid one is an upgrade of `skill`. Pins everything, then draws the seed last. */
   openRound({ matches = [], sessions = [] }) {
     const tx = this.tx(),
       r = this.call(tx, 'round::begin', [this.key(tx), this.net(tx)]);
@@ -656,7 +650,15 @@ export class Agents {
         ? this.call(
             tx,
             'round::train_paid',
-            [r, tx.object(s.agent), tx.object(this.a.vault), tx.object(s.game), this.file(tx, s.plan), tx.object.clock()],
+            [
+              r,
+              tx.object(s.agent),
+              tx.object(this.a.vault),
+              tx.object(s.game),
+              tx.pure.u8(s.skill),
+              this.file(tx, s.plan),
+              tx.object.clock(),
+            ],
             this.#coin,
           )
         : s.mentor

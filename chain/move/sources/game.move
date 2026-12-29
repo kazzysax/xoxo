@@ -12,6 +12,8 @@ use sui::event;
 const NEW: u8 = 0;
 const REVIEWED: u8 = 1;
 const PAUSED: u8 = 2;
+/// 1 LOFI. The network sets this price, so a skill costs the same to upgrade in every game.
+const UPGRADE_PRICE: u64 = 1_000_000_000;
 
 #[error]
 const EName: vector<u8> = b"A name is 3 to 40 small letters, digits or hyphens";
@@ -101,8 +103,8 @@ public fun own(
     assert!(boost_each <= boost_most && boost_most <= 1000 && boost_wait_ms <= 30 * 86_400_000, ENumbers);
     // Trained marks and boosters together can't pass 100 in one skill.
     assert!(ceiling + boost_each <= 100, ENumbers);
-    // A paid extra or a booster can't be free by mistake.
-    assert!(burns_a_day == 0 || burn_price > 0, ENumbers);
+    // A skill upgrade is one mark for 1 LOFI in every game, and a booster can't be free by mistake.
+    assert!(burns_a_day == 0 || (burn_price == UPGRADE_PRICE && burn_marks == 1), ENumbers);
     assert!(boost_most == 0 || boost_price > 0, ENumbers);
     assert!(unlock_marks.length() == unlock_landed.length() && unlock_marks.length() <= 32, ENumbers);
     Own {
@@ -226,7 +228,6 @@ public(package) fun ceiling(o: &Own): u16 { o.ceiling }
 public(package) fun lead(o: &Own): u16 { o.lead }
 public(package) fun session_marks(o: &Own): u8 { o.session_marks }
 public(package) fun lesson_marks(o: &Own): u8 { o.lesson_marks }
-public(package) fun burn_marks(o: &Own): u8 { o.burn_marks }
 public(package) fun burns_a_day(o: &Own): u8 { o.burns_a_day }
 public(package) fun burn_price(o: &Own): u64 { o.burn_price }
 public(package) fun chosen_marks(o: &Own): u8 { o.chosen_marks }

@@ -99,7 +99,7 @@ $('sure').onchange = async () => {
   if (!$('sure').checked) return;
   try {
     price = (await ask('/lofi')).price;
-    say('say4', `One LOFI is $${price} right now. That is what the 50 dollar limit starts from.`);
+    say('say4', `One LOFI is $${price} right now. That is what the 50 dollar limit on boosters starts from.`);
   } catch (e) {
     say('say4', e.message, false);
   }

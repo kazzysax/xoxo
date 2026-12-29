@@ -34,7 +34,7 @@ public fun s(b: vector<u8>): String { b.to_string() }
 /// Scarblade's own numbers, from sim/v4/mark-rules.json and combo-rules.json.
 public fun sword_rules(kinds: u64): game::Own {
     game::own(
-        50, 15, 3, 1, 1, 2, 10 * one(), vector[6, 9, 12], vector[20, 50], 3, 5, 3, 9,
+        50, 15, 3, 1, 1, 2, one(), vector[6, 9, 12], vector[20, 50], 3, 5, 3, 9,
         75 * one(), 100, 30, 3 * day(), vector[5, 10, 25, 40], vector[10, 10, 20, 30],
         vector::tabulate!(kinds * 8, |i| (i % 7) as u8),
     )
@@ -321,7 +321,7 @@ public fun practise(sc: &mut Scenario, clock: &Clock, key: vector<u8>, who: ID, 
     let r = plan(sc, clock, key, who);
     deliver(sc, clock, key, r, who, mind, credit, vector[], option::none());
 }
-public fun plan_paid(sc: &mut Scenario, clock: &Clock, who: ID): ID {
+public fun plan_paid(sc: &mut Scenario, clock: &Clock, who: ID, skill: u8): ID {
     fresh(sc, clock);
     sc.next_tx(server());
     let sk = sc.take_from_sender<ServerKey>();
@@ -332,7 +332,7 @@ public fun plan_paid(sc: &mut Scenario, clock: &Clock, who: ID): ID {
     let mut a = sc.take_shared_by_id<Agent>(who);
     let mut round = round::begin(&sk, &n, sc.ctx());
     let id = object::id(&round);
-    round.train_paid<TLOFI>(&mut a, &v, &g, f(50), clock);
+    round.train_paid<TLOFI>(&mut a, &v, &g, skill, f(50), clock);
     round.seal_for_testing(&n, &r, clock, sc.ctx());
     ts::return_shared(a);
     ts::return_shared(r);

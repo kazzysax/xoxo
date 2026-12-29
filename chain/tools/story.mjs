@@ -50,7 +50,7 @@ const r3 = await one({ matches: [{ game: SWORD, agents: [kaze, monk] }] }, 'rema
 await show('  after');
 let r4 = null;
 if (LOFI) {
-  r4 = await one({ sessions: [{ game: SWORD, agent: kaze, paid: true }] }, 'paid   ');
+  r4 = await one({ sessions: [{ game: SWORD, agent: kaze, paid: true, skill: 1 }] }, 'paid   ');
   await show('  after');
   const tx = agents.tx();
   agents.refillHimself(tx, kaze);
@@ -59,10 +59,8 @@ if (LOFI) {
   const v = await agents.vault(),
     p = await agents.purse(kaze);
   say(
-    `  LOFI burned so far: ${Number(v.burned) / 1e9} | left in his purse: ${Number(p.free) / 1e9} | cents in the sword game:`,
-    JSON.stringify(await agents.spent(kaze, 'scarblade')),
-    '| on energy:',
-    JSON.stringify(await agents.spent(kaze, 'energy')),
+    `  LOFI burned so far: ${Number(v.burned) / 1e9} | left in his purse: ${Number(p.free) / 1e9} | boosters in the sword game, in cents:`,
+    JSON.stringify(await agents.boosted(kaze, 'scarblade')),
   );
 } else say('paid    left out: LOFI is off in this launch');
 const r5 = await one(

@@ -1,14 +1,14 @@
-/// LOFI: the 50 dollar cap, the price, energy that is bought, and what the agent may buy by himself.
+/// LOFI: the 50 dollar cap on boosters, 1 LOFI for a skill upgrade, 10 LOFI for a bar, energy that is bought, and what the agent may buy by himself.
 #[test_only]
 module agents::lofi_tests;
 
 use agents::agent::{Self, Agent, Passport};
-use agents::network::{Self, Network, ServerKey};
+use agents::network::{Network, ServerKey};
 use agents::vault::{Self, Vault};
 use agents::world::{Self as w, TLOFI, s};
 use std::unit_test::assert_eq;
 use sui::clock::Clock;
-use sui::coin::{Self, Coin};
+use sui::coin::Coin;
 use sui::test_scenario::{Self as ts, Scenario};
 
 const SWORD: vector<u8> = b"scarblade@1.0.0";
@@ -70,13 +70,13 @@ fun sign(sc: &mut Scenario, clock: &Clock, who: ID, spend: u64) {
 }
 
 #[test]
-fun fifty_dollars_is_exactly_enough() {
+fun boosters_count_against_the_cap() {
     let (mut sc, clock) = w::start();
     let kaze = joined(&mut sc, &clock);
     // 60 boosters at 75 coins and half a cent are 22 dollars 50.
     w::boost(&mut sc, &clock, w::ada(), kaze, 0, 30, 2250 * w::one());
     w::boost(&mut sc, &clock, w::ada(), kaze, 1, 30, 2250 * w::one());
-    w::look!(&mut sc, kaze, |a| { let (burned, lent) = vault::spent(a, s(b"scarblade")); assert_eq!(burned, 0); assert_eq!(lent, 2250) });
+    w::look!(&mut sc, kaze, |a| assert_eq!(vault::boosters_cents<TLOFI>(a, s(b"scarblade")), 2250));
     w::end(sc, clock);
 }
 
@@ -99,8 +99,8 @@ fun boosters_stop_at_fifty_dollars() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ECap)]
-fun a_purse_never_holds_more_than_the_cap() {
+#[test, expected_failure(abort_code = vault::EPurse)]
+fun a_purse_never_holds_more_than_fifty_dollars() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
     w::fill(&mut sc, &clock, w::ada(), kaze, 10_000 * w::one()); // 50 dollars
@@ -126,24 +126,77 @@ fun nobody_can_choose_more_than_fifty() {
 }
 
 #[test]
-fun burned_lofi_counts_for_thirty_days_and_goes_where_nobody_can_reach_it() {
-    let (mut sc, mut clock) = w::start();
+fun upgrades_cost_one_lofi_each_and_go_where_nobody_can_reach_them() {
+    let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
-    w::fill(&mut sc, &clock, w::ada(), kaze, 30 * w::one());
+    w::fill(&mut sc, &clock, w::ada(), kaze, 3 * w::one());
     2u8.do!(|i| {
-        let r = w::plan_paid(&mut sc, &clock, kaze);
+        let r = w::plan_paid(&mut sc, &clock, kaze, 4);
         w::deliver_paid(&mut sc, &clock, r, kaze, 60 + i * 2);
     });
-    w::look!(&mut sc, kaze, |a| { let (burned, _) = vault::spent(a, s(b"scarblade")); assert_eq!(burned, 10) }); // 20 coins, ten cents
+    w::look!(&mut sc, kaze, |a| {
+        assert_eq!(a.progress(s(b"scarblade")).marks()[4], 2);
+        assert_eq!(vault::boosters_cents<TLOFI>(a, s(b"scarblade")), 0); // burned LOFI isn't a booster
+        let (free, held) = vault::purse<TLOFI>(a);
+        assert_eq!(free, w::one());
+        assert_eq!(held, 0);
+    });
     sc.next_tx(@0x0);
     assert_eq!(ts::ids_for_address<Coin<TLOFI>>(@0x0).length(), 2);
-    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 20 * w::one()); ts::return_shared(v) };
-    w::pass(&mut clock, 30 * w::day());
-    sign(&mut sc, &clock, kaze, 100);
-    let r = w::plan_paid(&mut sc, &clock, kaze);
-    w::deliver_paid(&mut sc, &clock, r, kaze, 64);
-    w::look!(&mut sc, kaze, |a| { let (burned, _) = vault::spent(a, s(b"scarblade")); assert_eq!(burned, 5) });
+    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 2 * w::one()); ts::return_shared(v) };
     w::end(sc, clock);
+}
+
+/// The price stays 1 LOFI and 10 LOFI when LOFI is worth ten times more, and the owner's limit for boosters doesn't stop them.
+#[test]
+fun prices_in_lofi_never_move_and_the_cap_is_for_boosters_only() {
+    let (mut sc, clock) = w::start();
+    let kaze = w::enlist(&mut sc, &clock, w::ada());
+    choose_cap(&mut sc, kaze, 0);
+    w::fill(&mut sc, &clock, w::ada(), kaze, w::one());
+    w::set_price(&mut sc, &clock, 50_000);
+    let r = w::plan_paid(&mut sc, &clock, kaze, 0);
+    w::deliver_paid(&mut sc, &clock, r, kaze, 60);
+    assert_eq!(refill(&mut sc, &clock, kaze, 10 * w::one()), 0);
+    { sc.next_tx(@0x0); let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 11 * w::one()); ts::return_shared(v) };
+    w::end(sc, clock);
+}
+
+#[test, expected_failure(abort_code = vault::EPrice)]
+fun a_bar_costs_all_of_ten_lofi() {
+    let (mut sc, clock) = w::start();
+    let kaze = w::enlist(&mut sc, &clock, w::ada());
+    refill(&mut sc, &clock, kaze, 10 * w::one() - 1);
+    abort 0
+}
+
+#[test, expected_failure(abort_code = agents::round::ESkill)]
+fun nobody_pays_for_an_upgrade_he_cannot_get() {
+    let (mut sc, mut clock) = w::start();
+    let kaze = w::enlist(&mut sc, &clock, w::ada());
+    w::fill(&mut sc, &clock, w::ada(), kaze, 100 * w::one());
+    // A skill may lead the average of the others by 15 at most. Two upgrades a day reach that in nine days.
+    20u8.do!(|i| {
+        if (i > 0 && i % 2 == 0) { w::pass(&mut clock, w::day()); sign(&mut sc, &clock, kaze, 100) };
+        let r = w::plan_paid(&mut sc, &clock, kaze, 1);
+        w::deliver_paid(&mut sc, &clock, r, kaze, 60 + i * 2);
+    });
+    abort 0
+}
+
+#[test, expected_failure(abort_code = agents::round::ESkill)]
+fun an_upgrade_needs_a_real_skill() {
+    let (mut sc, clock) = w::start();
+    let kaze = w::enlist(&mut sc, &clock, w::ada());
+    w::fill(&mut sc, &clock, w::ada(), kaze, w::one());
+    w::plan_paid(&mut sc, &clock, kaze, 7);
+    abort 0
+}
+
+#[test, expected_failure(abort_code = agents::game::ENumbers)]
+fun no_game_sets_its_own_upgrade_price() {
+    agents::game::own(50, 15, 3, 1, 1, 2, 2 * w::one(), vector[6, 9, 12], vector[20, 50], 3, 5, 3, 9, 0, 0, 0, 0, vector[], vector[], vector[]);
+    abort 0
 }
 
 #[test, expected_failure(abort_code = vault::EOldPrice)]
@@ -187,8 +240,7 @@ fun bought_energy_plays_but_never_moves_the_general_skills() {
     let monk = w::house_id(&mut sc);
     let kaze = w::enlist(&mut sc, &clock, w::ada());
     let bayo = w::enlist(&mut sc, &clock, w::bayo());
-    // One dollar is 200 coins at half a cent.
-    assert_eq!(refill(&mut sc, &clock, kaze, 300 * w::one()), 100 * w::one());
+    assert_eq!(refill(&mut sc, &clock, kaze, 300 * w::one()), 290 * w::one()); // a bar is 10 LOFI
     10u8.do!(|_| { w::play(&mut sc, &clock, SWORD, kaze, monk, vector[10, 0]); });
     let points = w::with!(&mut sc, kaze, |a| a.points());
     let general = w::with!(&mut sc, kaze, |a| a.general());
@@ -216,13 +268,13 @@ fun one_bar_a_day() {
 fun he_buys_for_himself_inside_what_was_signed() {
     let (mut sc, clock) = w::start();
     let kaze = joined(&mut sc, &clock);
-    sign(&mut sc, &clock, kaze, 138); // a bar, and one booster at 38 cents
+    sign(&mut sc, &clock, kaze, 43); // a bar at 5 cents, and one booster at 38
     w::fill(&mut sc, &clock, w::ada(), kaze, 400 * w::one());
     himself(&mut sc, &clock, kaze, 0);
     himself(&mut sc, &clock, kaze, 1);
     w::look!(&mut sc, kaze, |a| {
         let (free, held) = vault::purse<TLOFI>(a);
-        assert_eq!(free, 125 * w::one());
+        assert_eq!(free, 315 * w::one());
         assert_eq!(held, 0);
         assert_eq!(a.progress(s(b"scarblade")).boost()[0], 1);
     });

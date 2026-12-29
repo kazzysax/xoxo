@@ -65,7 +65,7 @@ const a = await me.create({ name: 'Kaze', kind: 0, visit: { spend: 300 }, lofi: 
 let L = await me.lofi(a.agent);
 ok('LOFI is on, and 1,000 went into his purse', L.on && L.purse.free === 1000n * LO, `one LOFI is $${L.price}`);
 ok('the cap is 50 dollars in each game', L.spent.scarblade.cap === 5000 && L.spent['lofi-of-wall-street'].cap === 5000);
-await no('more than 50 dollars in his purse', /over the cap/, () => me.fill({ ...a, lofi: 9_500n * LO }));
+await no('more than 50 dollars in his purse', /at most 50 dollars/, () => me.fill({ ...a, lofi: 9_500n * LO }));
 const r = await me.play(a.agent, SWORD),
   energy = async () => (await (await fetch(me.server + '/agent?id=' + a.agent)).json()).energy;
 ok('a match takes energy', r.matches.length === 1 && (await energy()).left === 90);
@@ -73,7 +73,7 @@ await me.buys(a.agent, 'energy');
 const after = await me.lofi(a.agent);
 ok(
   'he buys a full bar from his own purse, and it is burned',
-  (await energy()).bought === 100 && after.burned - L.burned >= 199n * LO && after.spent.energy.burned === 100,
+  (await energy()).bought === 100 && after.burned - L.burned === 10n * LO,
   `${Number(after.burned - L.burned) / 1e9} LOFI`,
 );
 await no('a second bar that day', /already done today/, () => me.buys(a.agent, 'energy'));
@@ -86,8 +86,26 @@ ok(
 );
 await no('more than his owner signed for', /hasn't signed for this/, () => me.buys(a.agent, { game: SWORD, skill: 2, marks: 9 }));
 await no('nonsense', /Say which skill/, () => me.buys(a.agent, { game: SWORD, skill: 1.5, marks: -3 }));
-const paid = await me.train(a.agent, SWORD, { paid: true });
-ok('extra training burns LOFI', paid.sessions.length === 1 && (await me.lofi(a.agent)).burned > L.burned);
+const marksOf = async () => (await agents.progress(a.agent, 'scarblade')).marks.map(Number),
+  was = await marksOf(),
+  paid = await me.upgrade(a.agent, SWORD, 4),
+  now = await marksOf();
+ok(
+  'an upgrade burns exactly 1 LOFI and raises the skill she chose by one, and no other',
+  paid.sessions.length === 1 &&
+    (await me.lofi(a.agent)).burned - L.burned === LO &&
+    now.every((m, k) => m - was[k] === (k === 4 ? 1 : 0)),
+  `${was.join(' ')} -> ${now.join(' ')}`,
+);
+await no('an upgrade of no skill', /which skill to upgrade/, () => me.upgrade(a.agent, SWORD, 7));
+await me.upgrade(a.agent, SWORD, 0);
+await no('a third upgrade that day', /already had this kind/, () => me.upgrade(a.agent, SWORD, 0));
+const lent = (await me.lofi(a.agent)).spent.scarblade;
+ok(
+  'upgrades and energy never count against the cap on boosters',
+  lent.boosters === L.spent.scarblade.boosters,
+  JSON.stringify(lent),
+);
 await no('a boost in a game he has not played', /he has joined/, () => me.boost({ ...a, game: WALL, boosts: [[0, 1]] }));
 await me.play(a.agent, WALL);
 await me.chooseCap({ ...a, cents: 200 });

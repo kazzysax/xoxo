@@ -578,14 +578,19 @@ public(package) fun roll(p: &mut Progress, day: u32) {
     }
 }
 
-/// One mark, if the ceiling and the lead over his other skills allow it.
-public(package) fun add_mark(p: &mut Progress, o: &game::Own, skill: u8): bool {
+/// Whether the ceiling and the lead over his other skills allow one more mark.
+public(package) fun can_rise(p: &Progress, o: &game::Own, skill: u8): bool {
     let k = skill as u64;
     let n = p.marks.length();
     if (k >= n || p.marks[k] >= o.ceiling()) return false;
     let mut sum = 0u64;
     p.marks.do_ref!(|m| sum = sum + (*m as u64));
-    if ((p.marks[k] as u64) * n >= sum + (o.lead() as u64) * n) return false;
+    (p.marks[k] as u64) * n < sum + (o.lead() as u64) * n
+}
+/// One mark, if it is allowed.
+public(package) fun add_mark(p: &mut Progress, o: &game::Own, skill: u8): bool {
+    if (!p.can_rise(o, skill)) return false;
+    let k = skill as u64;
     *(&mut p.marks[k]) = p.marks[k] + 1;
     true
 }
@@ -707,6 +712,7 @@ public fun boost(p: &Progress): vector<u16> { p.boost }
 public fun unlocks(p: &Progress): u32 { p.unlocks }
 public fun medals(p: &Progress): u32 { p.medals }
 public fun injured_until(p: &Progress): u32 { p.injured_until }
+public(package) fun is_hurt(p: &Progress, day: u32): bool { p.injured_until > 0 && p.injured_until >= day }
 public fun record(p: &Progress): (u32, u32, u32) { (p.wins, p.losses, p.draws) }
 public fun places(p: &Progress): vector<u32> { p.places }
 public fun own_today(p: &Progress): u8 { p.own_today }

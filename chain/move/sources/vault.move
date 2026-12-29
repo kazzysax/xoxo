@@ -1,8 +1,10 @@
-/// LOFI, the currency of the network. Three things cost LOFI: extra training, a bar of energy and boosters.
-/// Extra training and energy are burned: the coins go to address 0x0, where nobody can ever move them. Boosters are lent: they come back.
+/// LOFI, the currency of the network. Three things cost LOFI: upgrading a skill in a game, a bar of energy and boosters.
+/// A skill upgrade is 1 LOFI and a full bar is 10 LOFI. Both are burned: the coins go to address 0x0, where nobody can ever move them.
+/// Boosters are lent: they come back.
 ///
-/// The cap: nobody can put more than 50 dollars of LOFI into one game in 30 days, boosters and extra training together. It is written
-/// into the contract, so it holds whichever wallet the coins come from, and no game, owner, server or team key can raise it.
+/// The cap: an agent never holds more than 50 dollars of boosters in one game. It is written into the contract, so it holds whichever
+/// wallet the coins come from, and no game, owner, server or team key can raise it. Upgrades and energy have no cap in dollars.
+/// They are held back by how often they can be bought: a few upgrades a day in each game, and one bar a day.
 /// Nothing here pays a prize, takes a bet or lets anyone withdraw what isn't theirs.
 module agents::vault;
 
@@ -18,10 +20,9 @@ use sui::event;
 
 /// 50 dollars, in cents.
 const MOST_CENTS: u64 = 5_000;
-const WINDOW_MS: u64 = 2_592_000_000;
-/// One full bar of energy, in cents. Once a day for each agent.
-const ENERGY_CENTS: u64 = 100;
-/// The name under which bought energy is counted. It has a cap of its own, because energy is shared by every game.
+/// One full bar of energy: 10 LOFI, whatever LOFI is worth. Once a day for each agent.
+const ENERGY_PRICE: u64 = 10_000_000_000;
+/// What a burned bar of energy is called in the record.
 const ENERGY: vector<u8> = b"energy";
 /// A price older than this buys nothing, so a server that stops can't leave a wrong price standing.
 const PRICE_LASTS_MS: u64 = 21_600_000;
@@ -37,7 +38,9 @@ const EPrice: vector<u8> = b"Pay exactly the price";
 #[error]
 const ELimit: vector<u8> = b"That is over the limit for boosters";
 #[error]
-const ECap: vector<u8> = b"That is over the cap: at most 50 dollars of LOFI in a game in 30 days, or less if the owner chose less";
+const ECap: vector<u8> = b"That is over the cap: at most 50 dollars of LOFI in boosters in one game, or less if the owner chose less";
+#[error]
+const EPurse: vector<u8> = b"A purse holds at most 50 dollars of LOFI";
 #[error]
 const EReturning: vector<u8> = b"These boosters are already on their way back to you";
 #[error]
@@ -64,16 +67,13 @@ public struct Vault<phantom C> has key {
 public struct Purse<phantom C> has store { free: Balance<C>, held: Balance<C> }
 
 /// The owner's own coins behind his boosters in one game. They come back when asked for.
-public struct Boosters<phantom C> has store { coins: Balance<C>, ready_ms: Option<u64> }
-
-/// What went into one game, in cents: burned since `from_ms`, and standing in boosters now.
-public struct Spent has copy, drop, store { from_ms: u64, burned: u64, boosters: u64 }
+/// `cents` is what they were worth on the day each was lent, and it is what counts against the cap.
+public struct Boosters<phantom C> has store { coins: Balance<C>, cents: u64, ready_ms: Option<u64> }
 
 public struct BoostKey has copy, drop, store { name: String }
-public struct SpentKey has copy, drop, store { name: String }
 public struct CapKey has copy, drop, store {}
 
-public struct Burned<phantom C> has copy, drop { agent: ID, what: String, amount: u64, cents: u64, total: u64 }
+public struct Burned<phantom C> has copy, drop { agent: ID, what: String, amount: u64, total: u64 }
 public struct Boosted<phantom C> has copy, drop { agent: ID, game: String, skill: u8, marks: u16, amount: u64, cents: u64 }
 public struct AskedBack<phantom C> has copy, drop { agent: ID, game: String, amount: u64, ready_ms: u64 }
 public struct PricePosted<phantom C> has copy, drop { price: u64 }
@@ -114,15 +114,10 @@ public fun cents<C>(v: &Vault<C>, amount: u64, clock: &Clock): u64 {
     let whole = ONE * 10_000;
     (((amount as u128) * (v.price as u128) + whole - 1) / whole) as u64
 }
-/// How many coins a full bar of energy costs today.
-public fun energy_price<C>(v: &Vault<C>, clock: &Clock): u64 {
-    assert!(clock.timestamp_ms() <= v.price_ms + PRICE_LASTS_MS, EOldPrice);
-    ((ENERGY_CENTS as u128) * 10_000 * ONE / (v.price as u128)) as u64
-}
 
 // ---- the cap ----
 
-/// The owner may choose a lower cap for his agent, down to nothing, and go back up to 50 dollars. It counts for each game.
+/// The owner may choose a lower cap for his agent's boosters, down to nothing, and go back up to 50 dollars. It counts for each game.
 public fun choose_cap(p: &Passport, a: &mut Agent, cents: u64) {
     p.assert_his(a);
     assert!(cents <= MOST_CENTS, ECap);
@@ -132,47 +127,25 @@ public fun choose_cap(p: &Passport, a: &mut Agent, cents: u64) {
 }
 public fun cap(a: &Agent): u64 { if (df::exists(a.uid(), CapKey {})) *df::borrow(a.uid(), CapKey {}) else MOST_CENTS }
 
-/// Every coin that is spent or lent goes through here first.
-fun count(a: &mut Agent, name: String, burned: u64, boosters: u64, clock: &Clock) {
-    let most = cap(a);
-    let now = clock.timestamp_ms();
-    let key = SpentKey { name };
-    let id = a.uid_mut();
-    if (!df::exists(id, key)) df::add(id, key, Spent { from_ms: now, burned: 0, boosters: 0 });
-    let s: &mut Spent = df::borrow_mut(id, key);
-    if (now >= s.from_ms + WINDOW_MS) { s.from_ms = now; s.burned = 0 };
-    s.burned = s.burned + burned;
-    s.boosters = s.boosters + boosters;
-    assert!(s.burned + s.boosters <= most, ECap);
-}
-/// (burned in this window, in boosters now), in cents.
-public fun spent(a: &Agent, name: String): (u64, u64) {
-    let key = SpentKey { name };
-    if (!df::exists(a.uid(), key)) return (0, 0);
-    let s: &Spent = df::borrow(a.uid(), key);
-    (s.burned, s.boosters)
-}
-
-fun burn<C>(who: ID, v: &mut Vault<C>, money: Balance<C>, what: String, cents: u64, ctx: &mut TxContext) {
+fun burn<C>(who: ID, v: &mut Vault<C>, money: Balance<C>, what: String, ctx: &mut TxContext) {
     let amount = money.value();
     v.burned = v.burned + amount;
-    event::emit(Burned<C> { agent: who, what, amount, cents, total: v.burned });
+    event::emit(Burned<C> { agent: who, what, amount, total: v.burned });
     transfer::public_transfer(coin::from_balance(money, ctx), @0x0);
 }
 
 // ---- the purse ----
 
-/// Asking for the vault proves that this is the network's coin and not a lookalike. A purse never holds more than the cap.
+/// Asking for the vault proves that this is the network's coin and not a lookalike. A purse never holds more than 50 dollars.
 public fun fill<C>(p: &Passport, a: &mut Agent, v: &Vault<C>, money: Coin<C>, clock: &Clock) {
     p.assert_his(a);
     if (money.value() == 0) { money.destroy_zero(); return };
-    let most = cap(a);
     let key = agent::purse_key();
     let id = a.uid_mut();
     if (!df::exists(id, key)) df::add(id, key, Purse<C> { free: balance::zero(), held: balance::zero() });
     let purse: &mut Purse<C> = df::borrow_mut(id, key);
     purse.free.join(money.into_balance());
-    assert!(v.cents(purse.free.value() + purse.held.value(), clock) <= most, ECap);
+    assert!(v.cents(purse.free.value() + purse.held.value(), clock) <= MOST_CENTS, EPurse);
 }
 
 /// Everything that isn't held by a session under way, at any time. It asks for no price, so it always works.
@@ -199,50 +172,42 @@ fun from_purse<C>(a: &mut Agent, amount: u64): Balance<C> {
     assert!(purse.free.value() >= amount, EShort);
     purse.free.split(amount)
 }
-/// For a paid session: counted against the cap now, burned when the training is delivered. Returns the cents.
-public(package) fun hold<C>(a: &mut Agent, v: &Vault<C>, g: &Game, amount: u64, clock: &Clock): u64 {
-    let cents = v.cents(amount, clock);
-    a.use_spend(&g.name(), cents, clock);
-    count(a, g.book(), cents, 0, clock);
+/// For a skill upgrade: set aside now, burned when the training is delivered. It has to fit inside what his owner signed for.
+public(package) fun hold<C>(a: &mut Agent, v: &Vault<C>, g: &Game, amount: u64, clock: &Clock) {
+    a.use_spend(&g.name(), v.cents(amount, clock), clock);
     let money = from_purse<C>(a, amount);
     let purse: &mut Purse<C> = df::borrow_mut(a.uid_mut(), agent::purse_key());
     purse.held.join(money);
-    cents
 }
-public(package) fun burn_held<C>(a: &mut Agent, v: &mut Vault<C>, amount: u64, cents: u64, name: String, ctx: &mut TxContext) {
+public(package) fun burn_held<C>(a: &mut Agent, v: &mut Vault<C>, amount: u64, name: String, ctx: &mut TxContext) {
     let who = object::id(a);
     let purse: &mut Purse<C> = df::borrow_mut(a.uid_mut(), agent::purse_key());
     let money = purse.held.split(amount);
-    burn(who, v, money, name, cents, ctx);
+    burn(who, v, money, name, ctx);
 }
-public(package) fun give_back<C>(a: &mut Agent, amount: u64, cents: u64, name: String) {
-    let id = a.uid_mut();
-    let purse: &mut Purse<C> = df::borrow_mut(id, agent::purse_key());
+public(package) fun give_back<C>(a: &mut Agent, amount: u64) {
+    let purse: &mut Purse<C> = df::borrow_mut(a.uid_mut(), agent::purse_key());
     purse.free.join(purse.held.split(amount));
-    let s: &mut Spent = df::borrow_mut(id, SpentKey { name });
-    s.burned = if (s.burned > cents) s.burned - cents else 0;
 }
 
 // ---- a bar of energy ----
 
-/// Once a day. The owner pays from his own wallet: the price is taken out of `money` and the rest stays his.
+/// Once a day. The owner pays from his own wallet: 10 LOFI are taken out of `money` and the rest stays his.
 public fun refill<C>(p: &Passport, a: &mut Agent, n: &Network, v: &mut Vault<C>, money: &mut Coin<C>, clock: &Clock, ctx: &mut TxContext) {
     p.assert_his(a);
-    let price = v.energy_price(clock);
-    assert!(money.value() >= price, EPrice);
-    pour(a, n, v, money.balance_mut().split(price), clock, ctx);
+    assert!(money.value() >= ENERGY_PRICE, EPrice);
+    pour(a, n, v, money.balance_mut().split(ENERGY_PRICE), clock, ctx);
 }
 /// The same, bought by the agent from his purse, inside what his owner signed for.
 public fun refill_himself<C>(key: &ServerKey, n: &Network, a: &mut Agent, v: &mut Vault<C>, clock: &Clock, ctx: &mut TxContext) {
     n.assert_server(key);
-    a.use_spend_anywhere(ENERGY_CENTS, clock);
-    let money = from_purse<C>(a, v.energy_price(clock));
+    a.use_spend_anywhere(v.cents(ENERGY_PRICE, clock), clock);
+    let money = from_purse<C>(a, ENERGY_PRICE);
     pour(a, n, v, money, clock, ctx);
 }
 fun pour<C>(a: &mut Agent, n: &Network, v: &mut Vault<C>, money: Balance<C>, clock: &Clock, ctx: &mut TxContext) {
-    count(a, ENERGY.to_string(), ENERGY_CENTS, 0, clock);
     a.buy_energy(n.rules(), network::day(clock));
-    burn(object::id(a), v, money, ENERGY.to_string(), ENERGY_CENTS, ctx);
+    burn(object::id(a), v, money, ENERGY.to_string(), ctx);
 }
 
 // ---- boosters ----
@@ -268,7 +233,7 @@ fun lend<C>(a: &mut Agent, v: &Vault<C>, g: &Game, skill: u8, marks: u16, money:
     let amount = money.value();
     assert!(o.boost_price() > 0 && amount == o.boost_price() * (marks as u64), EPrice);
     let cents = v.cents(amount, clock);
-    count(a, name, 0, cents, clock);
+    let most = cap(a);
     let k = skill as u64;
     let b = a.progress_mut(name).boost_mut();
     assert!(k < b.length(), ELimit);
@@ -278,12 +243,14 @@ fun lend<C>(a: &mut Agent, v: &Vault<C>, g: &Game, skill: u8, marks: u16, money:
     assert!(b[k] <= o.boost_each() && total <= (o.boost_most() as u64), ELimit);
     let key = BoostKey { name };
     if (!df::exists(a.uid(), key)) {
-        df::add(a.uid_mut(), key, Boosters<C> { coins: balance::zero(), ready_ms: option::none() });
+        df::add(a.uid_mut(), key, Boosters<C> { coins: balance::zero(), cents: 0, ready_ms: option::none() });
         a.boosted_games(true);
     };
     let who = object::id(a);
     let held: &mut Boosters<C> = df::borrow_mut(a.uid_mut(), key);
     assert!(held.ready_ms.is_none(), EReturning);
+    held.cents = held.cents + cents;
+    assert!(held.cents <= most, ECap);
     held.coins.join(money);
     event::emit(Boosted<C> { agent: who, game: name, skill, marks, amount, cents });
 }
@@ -309,17 +276,23 @@ public fun collect<C>(p: &Passport, a: &mut Agent, game_name: String, clock: &Cl
     p.assert_his(a);
     let key = BoostKey { name: game_name };
     assert!(df::exists(a.uid(), key), ENothing);
-    let Boosters<C> { coins, ready_ms } = df::remove(a.uid_mut(), key);
+    let Boosters<C> { coins, cents: _, ready_ms } = df::remove(a.uid_mut(), key);
     assert!(ready_ms.is_some() && clock.timestamp_ms() >= *ready_ms.borrow(), ENotReady);
     a.boosted_games(false);
-    let s: &mut Spent = df::borrow_mut(a.uid_mut(), SpentKey { name: game_name });
-    s.boosters = 0;
     coin::from_balance(coins, ctx)
 }
 
 // ---- reading ----
 
 public fun most_cents(): u64 { MOST_CENTS }
+public fun energy_price(): u64 { ENERGY_PRICE }
+/// What stands in boosters in one game, in cents.
+public fun boosters_cents<C>(a: &Agent, name: String): u64 {
+    let key = BoostKey { name };
+    if (!df::exists(a.uid(), key)) return 0;
+    let b: &Boosters<C> = df::borrow(a.uid(), key);
+    b.cents
+}
 public fun burned<C>(v: &Vault<C>): u64 { v.burned }
 public fun price<C>(v: &Vault<C>): (u64, u64) { (v.price, v.price_ms) }
 public fun purse<C>(a: &Agent): (u64, u64) {

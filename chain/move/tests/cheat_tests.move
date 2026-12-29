@@ -11,7 +11,6 @@ use agents::rules;
 use agents::vault::{Self, Vault};
 use agents::world::{Self as w, TLOFI, s, f, h};
 use std::unit_test::assert_eq;
-use sui::coin;
 use sui::test_scenario as ts;
 
 const SWORD: vector<u8> = b"scarblade@1.0.0";
@@ -148,7 +147,7 @@ fun a_third_paid_session_in_a_day_is_refused() {
     let kaze = w::enlist(&mut sc, &clock, w::ada());
     w::fill(&mut sc, &clock, w::ada(), kaze, 100 * w::one());
     3u8.do!(|i| {
-        let r = w::plan_paid(&mut sc, &clock, kaze);
+        let r = w::plan_paid(&mut sc, &clock, kaze, 2);
         w::deliver_paid(&mut sc, &clock, r, kaze, 60 + i * 2);
     });
     abort 0
@@ -206,7 +205,7 @@ fun the_server_cannot_buy_more_than_the_owner_signed() {
     ts::return_shared(a);
     ts::return_shared(n);
     sc.return_to_sender(p);
-    w::plan_paid(&mut sc, &clock, kaze);
+    w::plan_paid(&mut sc, &clock, kaze, 2);
     abort 0
 }
 
@@ -484,8 +483,8 @@ fun a_fake_coin_cannot_open_a_second_vault() {
 fun a_paid_session_needs_the_coins_first() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
-    w::fill(&mut sc, &clock, w::ada(), kaze, 10 * w::one() - 1);
-    w::plan_paid(&mut sc, &clock, kaze);
+    w::fill(&mut sc, &clock, w::ada(), kaze, w::one() - 1);
+    w::plan_paid(&mut sc, &clock, kaze, 2);
     abort 0
 }
 
@@ -504,7 +503,7 @@ fun an_unreviewed_game_cannot_take_lofi() {
     let g = w::game(&sc, b"ridge-run@1.0.0", &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
     let mut r = round::begin(&sk, &n, sc.ctx());
-    r.train_paid<TLOFI>(&mut a, &v, &g, f(50), &clock);
+    r.train_paid<TLOFI>(&mut a, &v, &g, 2, f(50), &clock);
     abort 0
 }
 

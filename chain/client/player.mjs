@@ -97,14 +97,14 @@ export class Player {
   }
 
   // ---- LOFI: from the player's own wallet, one signature each. All of it waits until the team switches LOFI on. ----
-  /** What this agent has put into a game and what is left: { on, price, purse, spent: { <game>: { burned, boosters, cap }, energy } }, money in cents. */
+  /** What this agent has put into a game and what is left: { on, price, burned, purse, spent: { <game>: { boosters, cap } } }, boosters and cap in cents. */
   async lofi(agent) {
     if (!this.agents.lofi) return { on: false };
-    const books = [...new Set(Object.keys(this.agents.a.games).map(k => k.split('@')[0])), 'energy'],
+    const books = [...new Set(Object.keys(this.agents.a.games).map(k => k.split('@')[0]))],
       [vault, purse, ...spent] = await Promise.all([
         this.agents.vault(),
         this.agents.purse(agent),
-        ...books.map(b => this.agents.spent(agent, b)),
+        ...books.map(b => this.agents.boosted(agent, b)),
       ]);
     return {
       on: true,
@@ -123,9 +123,9 @@ export class Player {
   async chooseCap({ agent, passport, cents }) {
     await this.#sign(this.agents.chooseCap({ agent, passport, cents }));
   }
-  /** A full bar of energy for a dollar of LOFI, once a day. It is burned. */
+  /** A full bar of energy for 10 LOFI, once a day. It is burned. */
   async buyEnergy({ agent, passport }) {
-    await this.#sign(await this.agents.refill({ agent, passport, sender: this.wallet.address }));
+    await this.#sign(this.agents.refill({ agent, passport, sender: this.wallet.address }));
   }
   /** boosts: [[skill, marks], ...] in one game. The LOFI is lent, not spent: askBack ends the boost, and three days later collect brings it home. */
   async boost({ agent, passport, game, boosts }) {
@@ -155,8 +155,12 @@ export class Player {
     return this.#tell('play', agent, rival ? { game, rival } : { game });
   }
   /** `mentor`: the id of another agent who teaches him in this session, 'house' for the game's own master, or 'best' to let the server choose. */
-  train(agent, game, { lesson = null, paid = false, mentor = null } = {}) {
-    return this.#tell('train', agent, mentor ? { game, lesson, paid, mentor } : { game, lesson, paid });
+  train(agent, game, { lesson = null, paid = false, skill, mentor = null } = {}) {
+    return this.#tell('train', agent, { game, lesson, paid, ...(paid ? { skill } : {}), ...(mentor ? { mentor } : {}) });
+  }
+  /** Raises one of his skills in this game by one, for 1 LOFI from his purse. It is burned. Twice a day in each game, and no signature. */
+  upgrade(agent, game, skill) {
+    return this.train(agent, game, { paid: true, skill });
   }
   /** Who can teach in this game, most trained first. With `agent`, only those who can teach him today, and who the server would choose. */
   mentors(game, agent = null) {
