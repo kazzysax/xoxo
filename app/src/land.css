@@ -1,0 +1,76 @@
+/* The first page, set out one way from top to bottom: the heading and its line stand on the left and stay in view, what they're about is on the right.
+   Colour changes only when the subject does: night for the agent, blue for playing, yellow for LOFI and the kit. */
+#land{--side:max(clamp(24px,4.4vw,72px),calc(50vw - 640px));--gap:clamp(40px,5.6vw,84px)}
+#land .duo,#land .wide,#land .gives{display:block;padding:44px 20px;margin:0}
+#land .night{background:var(--night)}#land .deep{background:var(--deep)}#land .yel{background:var(--yel);color:var(--night)}
+#land .night+.deep,#land .deep+.yel,#land .yel+.night,#land .night+.wide,#land .gives+.duo{padding-top:72px}#land .duo:has(+.deep),#land .duo:has(+.yel),#land .duo:has(+.wide),#land .duo:has(+.end),#land .yel,#land .wide{padding-bottom:72px}
+#land .night+.night{border-top:0}#land .duo:not(:has(+.deep)):not(.yel){padding-bottom:44px}
+#land .duo h2,#land .wide>.head h2,#land .kit>.head h2,#land .gives h2{font-size:clamp(33px,3.5vw,50px);line-height:1.02;font-stretch:90%;max-width:none}
+#land .duo .head,#land .wide .head,#land .kit .head{display:block;max-width:none;width:auto;margin:0;padding:0}#land .head p{font-size:17px;line-height:1.55;margin-top:14px;max-width:34em;color:var(--pale)}#land .yel .head p,#land .kit .head p{color:var(--night)}
+#land .duo .body{display:grid;gap:24px;margin-top:26px;min-width:0}#land .duo .body>*{min-width:0;margin:0}#land .body>h3{font-size:24px;font-weight:900;margin-top:10px}
+#land .body small,#land .soon{font-size:14.5px;line-height:1.45;color:var(--mist)}
+#land .soon{display:inline-block;margin-top:18px;padding:9px 13px;border:2px solid var(--yel);border-radius:12px;color:var(--yel);font:800 15px/1 var(--play)}
+/* three short facts under a picture */
+#land .why5,#land .go3{display:grid;gap:18px}#land .why5 li,#land .go3 li{display:block;border-top:2px solid #ffffff2e;padding-top:13px}#land .go3 li::before{content:none}
+#land .why5 b,#land .go3 b,#land .trio b{display:block;font:800 18px/1.15 var(--play)}#land .why5 span,#land .go3 span{display:block;margin-top:5px;font-size:15.5px;line-height:1.45;color:var(--pale);max-width:none}
+/* what he gets: the whole page in eight lines */
+#land .gives{background:var(--night)}.gives ul{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;margin-top:22px}.gives li{border-top:2px solid #ffffff2e}.gives a{display:block;padding:14px 0 18px;text-decoration:none;height:100%}.gives b{display:block;font:800 18px/1.15 var(--play);color:var(--yel)}.gives span{display:block;margin-top:5px;font-size:15px;line-height:1.4;color:var(--pale)}
+/* the agent */
+#land .self,#land .learnt{border-radius:26px;padding:20px}#land .agent header{margin-bottom:16px}#land #agent header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px;margin-bottom:16px}#land #agent h3{font-size:24px;font-weight:900}#land #agent header em{font:800 13.5px/1 var(--play);font-style:normal;border-radius:999px;padding:8px 12px}
+#land .self header em{background:var(--night);color:var(--yel)}#land .learnt header em{background:var(--sky);color:#fff}#land .pairs{display:grid;gap:10px}#land .learnt article+article{margin:0}#land .learnt>p{font-size:15px}
+#land .self .two{align-items:start}#land .trio{align-content:start;gap:14px}#land .trio span{font-size:15.5px}
+/* the core skills: a table, one skill a row */
+#land #land-five{display:block;border-top:2px solid #ffffff2e}#land #land-five li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 16px;align-items:baseline;background:none;border-radius:0;border-bottom:2px solid #ffffff2e;padding:16px 0;text-align:left}
+#land #land-five em{display:none}#land #land-five h3{font-size:22px;margin:0;grid-row:1;grid-column:1}#land #land-five p{grid-row:2;grid-column:1/-1;margin:0;font-size:15.5px;line-height:1.42}
+#land #land-five .fromto{grid-row:1;grid-column:2;display:flex;align-items:baseline;gap:7px;margin:0;padding:0}#land #land-five .fromto span,#land #land-five .fromto i,#land #land-five .fromto small{display:none}#land #land-five .fromto b{font:600 17px/1 var(--mind);color:var(--mist)}#land #land-five .fromto b.to{font-size:24px;color:var(--yel)}#land #land-five .fromto svg{width:17px;height:17px;align-self:center}
+#land .five-key{display:block;font-size:14.5px;color:var(--mist)}
+/* memory */
+#land #memory .body{color:#fff}#land .ml{min-height:0;padding:22px;background:var(--ink)}#land .loop4{display:grid;grid-template-columns:1fr 1fr;gap:10px}#land .loop4 li{display:block;background:var(--ink);padding:15px 16px;border-radius:18px;color:#fff}#land .loop4 li b{font-size:19px}#land .loop4 li span{font-size:15px;color:var(--pale)}#land .loop4 li.on{background:var(--yel);color:var(--night)}#land .loop4 li.on span{color:var(--night)}
+#land .stairs{height:270px;padding-top:40px}#land .stairs b{font-size:clamp(24px,3.6vw,46px)}
+/* playing */
+#land #away{transition:none}#land .nreel{background:var(--night);border-radius:26px}#land #away.back{background:var(--deep)}#land .deep .tray button{background:var(--ink)}
+#land .match{display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;margin:0}#land .match li{display:grid;grid-template-columns:44px 1fr;column-gap:13px;align-content:start}#land .match i{width:44px;height:44px;border-radius:13px;font-size:20px;grid-row:span 2}#land .match b{font:800 18px/1.15 var(--play);align-self:end}#land .match span{font-size:15px;line-height:1.35;color:var(--pale);align-self:start}
+#land .p-energy{display:grid;gap:18px;background:var(--night);border-radius:24px;padding:22px}#land .p-energy h3{font-size:22px;font-weight:900}#land .p-energy p{margin:7px 0 0;color:var(--pale);font-size:15.5px}#land .ebig{margin:0;height:78px}
+#land #run{min-height:0}#land #run #map{width:calc(100% + 40px);margin:0 -20px;height:104vw;max-height:70svh;background:none}#land .track{margin:0}#land .track b{font-size:17px}#land .track li{background:var(--night)}#land .track li.on{background:var(--yel)}
+#land .pair figure{height:min(84vw,360px)}#land .law{gap:18px}#land .law li{border-top:2px solid #ffffff2e;padding-top:13px}#land .law strong{font-size:34px}#land .law b{font-size:16.5px;margin-top:3px}#land .law span{font-size:14.5px}
+/* LOFI: what it does, one thing to a card */
+#land .uses{gap:12px}.uses article{background:var(--night);color:#fff;border-radius:24px;padding:22px}.uses header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}.uses h3{font-size:24px;font-weight:900}.uses em{font:800 14px/1 var(--play);font-style:normal;background:var(--yel);color:var(--night);border-radius:999px;padding:9px 13px}.uses p{color:var(--pale);margin-top:10px;font-size:16px;line-height:1.5;max-width:40em}
+#land .ring{width:min(70vw,300px);margin:26px auto 0}#land .ring::before{background:var(--night)}#land #voters img{box-shadow:0 0 0 3px var(--night)}
+/* for game makers, and the build */
+#land .dock ul{display:grid;grid-template-columns:1fr;gap:0;margin:0}#land .dock li,#land .dock li:last-child{grid-column:auto;background:none;border-radius:0;border-top:2px solid #ffffff2e;padding:14px 0 16px}#land .dock li b{font-size:18px;color:#fff}#land .dock li.on{background:none}#land .dock li.on b{color:var(--yel)}#land .dock li span{font-size:15.5px;line-height:1.42}
+#land #status .body{color:#fff}#land #status h3{font-size:22px;font-weight:900;display:block;margin:0 0 10px}#land #status li{border-top:2px solid #ffffff2e;padding:11px 0;color:var(--pale)}#land #status .cols>div{background:none;padding:0}
+#land .kit{padding:72px 20px}#land .fh2,#land .fh{font-size:clamp(25px,2.4vw,34px)}#land .wide .big2{margin-top:26px}
+#land .games .acts article,#land .wide .acts article{background:var(--ink)}#land .wide .acts .t-why,#land .wide .acts .t-day{background:var(--ink)!important}
+.lofi-uses{display:grid;gap:12px;margin-top:18px}.lofi-uses li{background:var(--deep);border-radius:18px;padding:15px 16px}.lofi-uses b{display:block;font:800 18px/1.15 var(--play);color:var(--yel)}.lofi-uses span{display:block;margin-top:4px;color:var(--pale)}
+/* login and creation */
+.google{gap:12px}.google svg{width:25px;height:25px;fill:currentColor}.google:disabled{opacity:.55}.login .google+.fine{margin-top:16px!important}
+.make .box p b{color:var(--yel)}
+@media(min-width:760px){
+ #land .gives{padding:72px var(--side) 40px}.gives ul{grid-template-columns:repeat(4,1fr);gap:0 28px}
+ #land .duo,#land .wide,#land .kit{padding-left:var(--side);padding-right:var(--side)}
+ #land .why5,#land .go3{grid-template-columns:repeat(3,1fr);gap:26px}#land .loop4{grid-template-columns:repeat(4,1fr);grid-template-rows:none}#land .match{grid-template-columns:repeat(3,1fr);gap:26px 22px}#land .match i{width:44px;height:44px}
+ #land .pairs{grid-template-columns:1fr 1fr}#land .p-energy{grid-template-columns:1.3fr 1fr;align-items:center;padding:28px}#land .self,#land .learnt{padding:26px}#land .self .two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+ #land .dock ul{grid-template-columns:repeat(3,1fr);gap:0 28px}#land .dock li{padding:16px 0 22px}#land .law{grid-template-columns:repeat(4,1fr);gap:24px}#land #status .cols{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin:26px 0 0}
+ #land .track{grid-template-columns:repeat(3,1fr);gap:10px}#land .track li{padding:15px 16px}#land #run #map{width:100%;margin:0;height:clamp(380px,36vw,500px);border-radius:26px}
+ #land .uses article{padding:28px}#land .ml{padding:30px}#land .stairs{height:340px}
+ #land .wide .head,#land .kit .head{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:var(--gap);align-items:baseline}#land .wide .head p,#land .kit .head p{margin:0}
+}
+@media(min-width:1000px){
+ #land .duo{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:var(--gap);align-items:start;padding-top:64px;padding-bottom:64px}#land .duo .body,#land #status .cols{margin:0}
+ #land .duo>.head{position:sticky;top:104px}
+ #land .night+.deep,#land .deep+.yel,#land .yel+.night,#land .deep+.wide,#land .yel,#land .kit,#land .wide,#land .kit+.duo,#land .gives+.duo{padding-top:112px}#land .duo:has(+.deep):not(.deep),#land .duo:has(+.yel),#land .duo:has(+.wide),#land .duo:has(+.end),#land .yel,#land .wide,#land .kit{padding-bottom:112px}
+ #land .gives{padding-top:88px}
+ #land .duo+.duo.night,#land .duo+.duo.deep{scroll-margin-top:0}
+ #land .nreel{grid-template-columns:minmax(0,1fr) 270px}#land .nreel .view{height:380px}#land .tray{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}#land .tray img,#land .tray .yeti{height:74px}#land .tray span{padding:9px 9px 15px}#land .tray b{font-size:14px}#land .tray time{font-size:13px}#land .talk h3{font-size:27px}#land .talk p{font-size:16px}#land .hour b{font-size:86px}
+ #land .pair figure{height:360px}#land .pair figcaption b{font-size:21px}
+ #land .ring{width:100%;max-width:330px;margin:34px 0 0}
+ #land #land-five li{grid-template-columns:150px minmax(0,1fr) 190px;align-items:center;padding:19px 0}#land #land-five p{grid-row:1;grid-column:2}#land #land-five .fromto{grid-column:3;justify-content:flex-end}
+ #land .loop4 li{padding:18px}
+}
+#land .duo .body,#land #dock{grid-template-columns:minmax(0,1fr)}#land .match,#land .dock ul{width:100%;justify-self:stretch}#land #status .cols{grid-template-columns:minmax(0,1fr)}@media(min-width:760px){#land #status .cols{grid-template-columns:1fr 1fr}}
+#land .p-energy{grid-column:1/-1!important}
+#land .kit>*{max-width:none}#land .kit .feats,#land .kit .plans,#land .kit .bench{max-width:none}
+[data-view=create] #top{background:var(--night)}@media(min-width:760px){[data-view=create] #top{background:none}}
+#best{position:fixed;inset:0;z-index:50;background:#060a3a}#best>div{position:absolute;inset:0;max-width:1100px;margin:auto}
+.make .box .wait4{min-height:0;border-top:2px solid #ffffff2e;padding-top:12px;display:grid;gap:2px}.make .box .wait4 p{min-height:0;font-size:15.5px}.make .wait4 .link{min-height:40px;color:#fff}.make .wait4 b{color:var(--yel)}.make :disabled{opacity:.45}
+.addr{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;background:var(--deep);border-radius:17px;padding:10px 12px 10px 16px;margin:0 0 12px;color:#fff}.addr small{display:block;font-size:13.5px;color:var(--mist);line-height:1.2}.addr b{display:block;font:600 17px/1.2 var(--mind);margin-top:3px;color:#fff!important}.addr em{font:800 14.5px/1 var(--play);font-style:normal;background:var(--yel);color:var(--night);border-radius:11px;padding:11px 14px}.issue .addr{background:var(--night);margin-bottom:16px}.wait4 .addr{margin:10px 0 0}#sheet .addr{margin:14px 0}@media(min-width:1000px){.addr{margin-bottom:14px}}
