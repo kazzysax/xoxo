@@ -14,13 +14,18 @@ const net = network('mainnet'),
   DIGEST = '11111111111111111111111111111111';
 let nonce = 1;
 /** Real transaction bytes that use coin 0xcc…, version 5. Never signed by anyone. */
-async function signed(n, { epoch } = {}) {
+async function signed(n, { epoch, kind = 'Validity', gas } = {}) {
   const tx = new Transaction();
   tx.setSender(id('a'));
   tx.setGasPrice(1000);
   tx.setGasBudget(1_000_000 + nonce++);
-  tx.setGasPayment([{ objectId: id('c'), version: '5', digest: DIGEST }]);
-  if (epoch) tx.setExpiration({ Epoch: epoch });
+  tx.setGasPayment(gas ?? [{ objectId: id('c'), version: '5', digest: DIGEST }]);
+  // `Validity` is what Sui gives the page's own transactions; its digest here only stands for the chain's.
+  const span = { minEpoch: epoch, maxEpoch: epoch, minTimestamp: null, maxTimestamp: null, chain: DIGEST, nonce: 1 };
+  if (epoch)
+    tx.setExpiration(
+      kind === 'Epoch' ? { Epoch: epoch } : { [kind]: kind === 'Validity' ? { ...span, allowedProposers: null } : span },
+    );
   const b = await tx.build();
   return {
     n,
@@ -255,20 +260,64 @@ try {
     l.stop();
   });
 
-  await test('epoch over is certain; the same epoch is not', async () => {
+  await test('never sent and the last epoch ends, any expiry kind: sign again after a minute, one contract', async () => {
+    for (const kind of ['Validity', 'ValidDuring', 'Epoch']) {
+      const { sui, l } = await fresh();
+      sui.mode = 'cutBefore';
+      const s = await signed(1, { epoch: 100, kind });
+      assert.equal(TransactionDataBuilder.fromBytes(Buffer.from(s.bytes, 'base64')).expiration.$kind, kind);
+      await l.call('/signed', s);
+      clock += 120_000;
+      assert.match((await l.call('/resume', {})).pending.note, /could still/);
+      sui.epoch = '101';
+      assert.match((await l.call('/resume', {})).pending.note, /Making sure/);
+      clock += 30_000;
+      assert.match((await l.call('/signed', await signed(1))).no, /was not sent/);
+      clock += 31_000;
+      assert.match((await l.call('/resume', {})).no, /epoch 100/);
+      sui.mode = 'ok';
+      assert.equal((await l.call('/signed', await signed(1))).stage, 1);
+      assert.equal(sui.chain.size, 1);
+      assert.equal(sui.sent.length, 1);
+      l.stop();
+    }
+  });
+
+  await test('paid partly from an address balance: the stand-in ref is skipped, the real coin decides', async () => {
+    for (const real of [true, false]) {
+      const { sui, l } = await fresh();
+      sui.mode = 'cutBefore';
+      const standIn = { objectId: id('d'), version: '0', digest: DIGEST },
+        coin = { objectId: id('c'), version: '5', digest: DIGEST };
+      await l.call('/signed', await signed(1, { epoch: 100, gas: real ? [standIn, coin] : [standIn] }));
+      sui.epoch = '101';
+      await l.call('/resume', {});
+      clock += 61_000;
+      const v = await l.call('/resume', {});
+      // With no real coin or object nothing can ever show it did not run.
+      if (real) assert.match(v.no, /never ran/);
+      else assert.match(v.pending.note, /could still/);
+      l.stop();
+    }
+  });
+
+  await test('epoch over but an object cannot show it did not move: stays pending', async () => {
     const { sui, l } = await fresh();
     sui.mode = 'cutBefore';
     await l.call('/signed', await signed(1, { epoch: 100 }));
-    clock += 120_000;
-    assert.match((await l.call('/resume', {})).pending.note, /could still/);
     sui.epoch = '101';
+    // Only a frozen object was signed with: its version says nothing.
+    sui.client.ledgerService.getObject = async () => ({
+      response: { object: { version: 5n, previousTransaction: 'older', owner: { kind: 4 } } },
+    });
     await l.call('/resume', {});
     clock += 61_000;
-    assert.match((await l.call('/resume', {})).no, /epoch 100/);
+    assert.match((await l.call('/resume', {})).pending.note, /could still/);
     l.stop();
   });
 
   await test('ran, answer lost, not shown for 70 s while the coin reads fine: waits, one contract', async () => {
+    // `later`: its last epoch ends while its digest is hidden.
     for (const later of [false, true]) {
       const { sui, l } = await fresh(),
         s = await signed(1, later ? { epoch: 100 } : {});
@@ -276,8 +325,8 @@ try {
       sui.blind = true;
       sui.other = false;
       sui.coin = '6';
-      if (later) sui.epoch = '101';
       await l.call('/signed', s);
+      if (later) sui.epoch = '101';
       for (const wait of [0, 61_000, 9_000, 25 * 3600_000]) {
         clock += wait;
         const v = await l.call('/resume', {});

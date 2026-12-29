@@ -39,22 +39,23 @@ async function coin(client, objectId, version) {
       {
         objectId,
         ...(version == null ? {} : { version }),
-        readMask: { paths: ['version', 'previous_transaction'] },
+        readMask: { paths: ['version', 'previous_transaction', 'owner'] },
       },
       { abort: signal() },
     ),
     o = response.object;
   if (o?.version == null || !o.previousTransaction) throw new Error('Sui did not say who used it last');
-  return { version: BigInt(o.version), by: o.previousTransaction };
+  // 4 is IMMUTABLE: a frozen object keeps its version however often it is used.
+  return { version: BigInt(o.version), by: o.previousTransaction, frozen: o.owner?.kind === 4 };
 }
 
 /**
  * Who used up version `signed` of this coin? A version can be used once only, so its history answers that.
- * 'ours', 'another', or 'unused'. Throws when it cannot be told.
+ * 'ours', 'another', 'unused', or 'frozen' when its version can never say. Throws when it cannot be told.
  */
 async function usedBy(client, objectId, signed, digest) {
   let at = await coin(client, objectId);
-  if (at.version === signed) return 'unused';
+  if (at.version === signed) return at.frozen ? 'frozen' : 'unused';
   for (let back = 0; back < 500 && at.version > signed; back++) {
     if (at.by === digest) return 'ours';
     const t = await lookUp(client, at.by),
@@ -74,22 +75,35 @@ async function usedBy(client, objectId, signed, digest) {
 export async function whyDead(client, bytes, digest) {
   const d = TransactionDataBuilder.fromBytes(Uint8Array.from(Buffer.from(bytes, 'base64'))),
     x = d.expiration,
-    last = x?.Epoch ?? x?.ValidDuring?.maxEpoch,
-    used = [...(d.gasData.payment ?? []), ...d.inputs.map(i => i.Object?.ImmOrOwnedObject).filter(Boolean)];
+    // Sui gives the page's own transactions the kind `Validity`.
+    last = x?.Epoch ?? x?.ValidDuring?.maxEpoch ?? x?.Validity?.maxEpoch,
+    // Version 0 is no coin: it is the SDK's stand-in for paying out of an address balance, and has no history to ask.
+    used = [...(d.gasData.payment ?? []), ...d.inputs.map(i => i.Object?.ImmOrOwnedObject).filter(Boolean)].filter(
+      o => BigInt(o.version) > 0n,
+    ),
+    // Offered to be received, maybe never taken: moving on proves nothing, but it must not have moved for the epoch rule.
+    offered = d.inputs.map(i => i.Object?.Receiving).filter(Boolean);
   let over = false;
   if (last != null) {
     // Before the coins are read: whatever ran in that epoch is then already in them.
     const { systemState } = await client.core.getCurrentSystemState({ signal: signal() });
     over = BigInt(systemState.epoch) > BigInt(last);
   }
-  let unused = 0;
+  let unused = 0,
+    frozen = 0;
   for (const o of used) {
     const who = await usedBy(client, o.objectId, BigInt(o.version), digest).catch(() => null);
     if (who === 'ours') return { ran: true };
     if (who === 'another') return { dead: 'a coin it was going to use was used by another transaction instead' };
     if (who === 'unused') unused++;
+    if (who === 'frozen') frozen++;
   }
-  return over && used.length && unused === used.length
+  for (const o of offered) {
+    const at = await coin(client, o.objectId).catch(() => null);
+    if (at?.version !== BigInt(o.version)) return null;
+  }
+  // An ended epoch counts only while everything signed with still has its version, and something there could have moved.
+  return over && unused && unused + frozen === used.length
     ? { dead: `it was only good until epoch ${last}, that is over, and its coins were never used` }
     : null;
 }
