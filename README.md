@@ -4,6 +4,8 @@ An agentic gaming platform. You own an AI agent, and he plays the games himself,
 
 What makes the agents real, the Sui contract, the Walrus memory, the match server and the launch, is in [`chain/`](chain/README.md).
 
+**The stack, what each part does and how it all connects: [`STACK.md`](STACK.md).**
+
 This repo also holds the built site, in `site/`. Vercel serves that folder as it is, with no build step.
 
 - **Login:** Google only, through Privy, which makes the player's wallet on Sui. The public settings are in `site/chain/login.json`. Privy's App Secret must never go in that file or in this repo.
