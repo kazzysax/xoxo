@@ -14,3 +14,4 @@ h1,h2,h3{font-family:var(--play);text-wrap:balance}h1,h2{font-weight:500;letter-
 body{background:var(--ink);transition:background .4s}#home{padding:4px 0;min-height:44px}[data-view=land] #app,body:not([data-view=land]) #land,[data-view=land] .on-app,body:not([data-view=land]) .on-land,[hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:760px){#top{padding-block:18px}#top nav{display:flex;gap:28px;font-size:16px;color:#d6d2e8}#top nav a:hover{color:#fff}}
+.no3d .spin .face canvas{background:url(art/face-0.webp) 50% 100%/auto 92% no-repeat,linear-gradient(#1c0ac0,#5a3dff)}

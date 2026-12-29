@@ -115,3 +115,4 @@ img.face{width:58px;height:58px;border-radius:16px;object-fit:cover;flex:none;ba
 #sheet .which svg{display:none}#sheet .which button{padding:0 10px;font-size:14.5px;min-width:0}.app .sheet-head{margin:0 -22px;padding-inline:22px}@media(min-width:760px){.app .sheet-head{margin:0 -32px;padding-inline:32px}}
 .app #replays .news small{color:#e6e1ff}.app #replays .news b{font:780 18px/1.15 var(--play)}
 @media(max-width:759px){#top #myid b{max-width:21vw;overflow:hidden;text-overflow:ellipsis;line-height:1.3}}
+.no3d .shut canvas{background:url(art/face-0-shut.webp) 50% 100%/auto 78% no-repeat}

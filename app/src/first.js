@@ -15,10 +15,11 @@ const THINK = [{ odds: [['DODGE', 58], ['PARRY', 27]], pick: 'DODGE' }, { odds: 
 const start = live.then(({ Display }) => type.then(() => show('hero', new Display($('hero-live'), { who: 'agent-0', mode: slim ? 'stage' : 'hero', pal: 'night', name: plain, thoughts: THINK, quiet: true, tag: slim ? 0.85 : 0.62, rise: slim ? -0.36 : -0.42, zoom: slim ? 1.16 : 1.3 })).ready));
 
 // ---- his ID card ----
+const fan = () => { $$('.ghostcard').forEach((g, i) => { g.innerHTML = `${frame()}<img src="art/face-${i ? 2 : 1}.webp" alt="">`; }); return (lands.cardTurn = idCard($('card'), { name: 'Echo', id: '7f3a91c2', skills: [13, 10, 14, 11, 7] }, { still })); };
+live.catch(fan); // a browser with no 3D still gets the card, with a picture of him on it
 scene($('fan'), ({ Display }) => {
-  const c = idCard($('card'), { name: 'Echo', id: '7f3a91c2', skills: [13, 10, 14, 11, 7] }, { still }); lands.cardTurn = c;
+  const c = fan();
   const d = show('card', new Display(c.canvas, { who: 'agent-0', mode: 'stage', pal: 'day', quiet: true, thoughts: [], zoom: 0.62, rise: 0.02, tip: 0.35 })); d.T = { sense: 1.9, weigh: 1e6 }; d.AT = { sense: 0, weigh: 1.9, end: 2e6 }; d.spin = -0.12;
-  $$('.ghostcard').forEach((g, i) => { g.innerHTML = `${frame()}<img src="art/face-${i ? 2 : 1}.webp" alt="">`; });
 });
 
 scene($('map'), ({ AtlasMap }) => show('map', new AtlasMap($('map'), { who: 'agent-0' })));
