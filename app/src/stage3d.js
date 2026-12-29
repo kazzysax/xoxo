@@ -5,6 +5,8 @@ import { choreograph } from '../../game/src/stage.js';
 import { DuelView } from '../../game/src/duel-view.js';
 import { Hud } from '../../game/src/hud.js';
 import { Sound, eventsOf } from '../../game/src/sound.js';
+import { cleared, redden } from './ground.js';
+import './load.js';
 
 // The models' pictures then load as ordinary images, which every browser allows here.
 try { delete window.createImageBitmap; window.createImageBitmap = undefined; } catch {}
@@ -18,7 +20,7 @@ const renderer = canvas => {
 };
 
 const lin = c => new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace);
-export const MINE = '#ffd60a', THEIRS = '#6f9bff';
+export const MINE = '#ffffff', THEIRS = '#ff6b78';
 export class Watch {
   /** onBeat(b): the beat now on screen, so that the page can show what he was thinking. */
   constructor(box, onEnd, onBeat) { this.box = box; this.onEnd = onEnd; this.onBeat = onBeat; this.snd = new Sound(); this.on = true; }
@@ -37,7 +39,7 @@ export class Watch {
     if (!this.R) {
       this.canvas = box.querySelector('canvas');
       this.R = renderer(this.canvas);
-      this.view = new DuelView(this.R, '');
+      this.view = cleared(() => new DuelView(this.R, '')); redden(this.view.world.group);
       this.hud = new Hud(box.querySelector('.field'));
       requestAnimationFrame(t => this.frame(t));
     }

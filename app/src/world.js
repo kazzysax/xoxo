@@ -6,15 +6,19 @@ import * as THREE from 'three';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 export const fonts = () => Promise.all(['900 20px XOPlay', 'italic 900 20px XOPlay', '600 20px XOPlay', '500 20px XOMind'].map(f => document.fonts.load(f)));
 import { loadFighter, shared } from '../../game/src/fighter.js';
 import { agentBody } from './agents3d.js';
+export { warm, hold } from './load.js';
+/** Where the fighters come from: look/ holds the few moves the first page needs, light/ holds only standing and walking, fighters/ holds everything. */
+export const FILES = { fighters: 'look/' };
+import { ground } from './ground.js';
 
 try { delete window.createImageBitmap; window.createImageBitmap = undefined; } catch {}
 THREE.ColorManagement.enabled = false;
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const YELLOW = '#ffd60a', BLUE = '#1f3dff', NIGHT = '#060a3a';
+// The brand is royal blue with a touch of black. Each picture takes its light from its own palette (PAL), so a game can keep a colour of its own.
+export const INK = '#07060c', PAPER = '#f4f2ff', LILAC = '#b7abff', ROYAL = '#4b32ff', YELLOW = PAPER, BLUE = ROYAL, NIGHT = INK;
 const rgb = c => { const k = new THREE.Color().setStyle(c, THREE.LinearSRGBColorSpace); return new THREE.Vector3(k.r, k.g, k.b); };
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, k) => a + (b - a) * k;
 const sm = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -23,7 +27,7 @@ const out = x => 1 - Math.pow(1 - cl(x), 4), back = x => { x = cl(x); const s = 
 // ---- one renderer, many displays ----
 let R = null; const cells = new Set();
 const sizes = { w: 0, h: 0 };
-function renderer() {
+export function renderer() {
   if (R) return R;
   R = new THREE.WebGLRenderer({ antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
   R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.86; R.setPixelRatio(1); // only Lofi's own materials read these two; everything else writes its colour as it is
@@ -37,7 +41,7 @@ function tick(t) {
   const dt = t - last; last = t;
   if (dt > 45 && dt < 400) slow++; else slow = Math.max(0, slow - 0.5);
   if (slow > 45 && cap > 1) { cap = Math.max(1, cap - 0.35); slow = 0; } // a slow phone gets softer pictures, not fewer moments
-  for (const c of cells) if (c.on && c.seen) c.draw((t - c.t0) / 1000);
+  for (const c of cells) if (c.on && c.seen) try { c.draw((t - c.t0) / 1000); } catch (e) { c.on = false; console.error(e); } // one picture that fails doesn't stop the others
 }
 let ticking = false;
 export function drawAll(t) { for (const c of cells) if (c.on) c.draw(t + (c.shift ?? 0)); }
@@ -61,7 +65,7 @@ void main(){ vec4 w=instanceMatrix*vec4(position,1.); vec2 c=vec2(instanceMatrix
 const BOARDF = `varying vec3 vP,vN; varying float vH; varying vec2 vC; uniform vec3 top,side,far,lit,him; uniform float reach,time,plain;
 float h1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 void main(){ float up=smoothstep(.55,.8,vN.y); float edge=smoothstep(.12,.3,vN.y)*(1.-up); float r=h1(floor(vC*3.)); vec3 t=mix(top,top*1.16+.02,step(.6,r)); t=mix(t,top*.8,step(.86,r));
- vec3 c=mix(mix(side,side*.55,smoothstep(0.,-.55,vP.y)),t,up); c=mix(c,t*1.35+.08,edge); float q=clamp(vH,0.,1.); vec3 hot=mix(vec3(.45,.62,1.),lit*mix(vec3(.80,.62,.5),vec3(1.),up),smoothstep(.38,.55,q)); c=mix(c,hot,smoothstep(.02,.4,q)*mix(.9,1.,up));
+ vec3 c=mix(mix(side,side*.55,smoothstep(0.,-.55,vP.y)),t,up); c=mix(c,t*1.35+.08,edge); float q=clamp(vH,0.,1.); vec3 hot=mix(mix(top,lit,.45),lit*mix(vec3(.62,.56,.86),vec3(1.),up),smoothstep(.38,.55,q)); c=mix(c,hot,smoothstep(.02,.4,q)*mix(.9,1.,up));
  float s=1.-smoothstep(.10,.62,length((vP.xz-him.xy)*vec2(1.,1.25))); c*=1.-.42*s*up;
  float d=distance(vP,cameraPosition); c=mix(c,far,smoothstep(reach*.42,reach,d)); gl_FragColor=vec4(c,1.); }`;
 class Board {
@@ -88,11 +92,11 @@ const SKYF = `varying vec2 q; uniform vec3 a,b,lit; uniform vec2 eye; uniform fl
 void main(){ vec2 p=q*vec2(asp,1.); float y=q.y*.5+.5; vec3 c=mix(b,a,smoothstep(.0,.95,y)); vec2 e=p-eye; float r=length(e)/size, an=atan(e.y,e.x);
  float lidT=open*sqrt(max(0.,1.-pow(e.x/size,2.)*.55)); float in_=1.-smoothstep(.985,1.,r); float slit=1.-smoothstep(lidT-.012,lidT+.012,abs(e.y)/size); float disc=in_*slit*step(.02,open); float pup=(1.-smoothstep(think*.86-.012,think*.86+.012,r))*step(.02,think);
  float ticks=step(.62,fract((an+spin)*36./6.28318))*step(1.06,r)*step(r,mix(1.10,1.17,think))*step(.001,open);
- vec3 y0=lit; float ring=smoothstep(.70,.705,r)-smoothstep(.73,.735,r); float seg=step(.18,fract((an-spin*1.7)*6./6.28318)); y0=mix(y0,lit*vec3(.94,.80,.4),ring*seg*.75*think);
+ vec3 y0=lit; float ring=smoothstep(.70,.705,r)-smoothstep(.73,.735,r); float seg=step(.18,fract((an-spin*1.7)*6./6.28318)); y0=mix(y0,lit*vec3(.74,.70,.96),ring*seg*.75*think);
  c=mix(c,c+vec3(.05,.08,.10)*(1.-smoothstep(.9,2.4,r)),open); vec3 iris=mix(b,a,.55); iris+=lit*.10*step(.5,fract((an+spin*2.)*9./6.28318))*smoothstep(.45,.84,r/max(think,.01)); c=mix(c,y0,disc); c=mix(c,iris,disc*pup); c=mix(c,lit,ticks*.9*open); gl_FragColor=vec4(c,1.); }`;
 
 // ---- his ghosts: each move he weighs, played by a see-through copy of him ----
-const GHOSTF = `uniform vec3 c; uniform float a,time; varying vec3 vN,vP; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); float s=step(.16,fract(vP.y*22.-time*1.4)); float l=dot(normalize(vN),vec3(.45,.65,.6)); vec3 k=c*mix(.80,1.,step(.15,l)); k=mix(k,vec3(1.,.98,.80),smoothstep(.62,.70,f)); gl_FragColor=vec4(k,a*mix(.55,1.,s)); }`;
+const GHOSTF = `uniform vec3 c; uniform float a,time; varying vec3 vN,vP; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); float s=step(.16,fract(vP.y*22.-time*1.4)); float l=dot(normalize(vN),vec3(.45,.65,.6)); vec3 k=c*mix(.80,1.,step(.15,l)); k=mix(k,vec3(1.),smoothstep(.62,.70,f)); gl_FragColor=vec4(k,a*mix(.55,1.,s)); }`;
 const GHOSTV = `#include <common>
 #include <skinning_pars_vertex>
 varying vec3 vN,vP; void main(){
@@ -104,8 +108,8 @@ varying vec3 vN,vP; void main(){
  vec4 w=modelMatrix*vec4(transformed,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*objectNormal); gl_Position=projectionMatrix*viewMatrix*w; }`;
 const HIDE = new THREE.MeshBasicMaterial({ visible: false });
 class Ghost {
-  constructor(body) {
-    this.scene = cloneRig(body.scene); this.u = { c: { value: rgb(YELLOW) }, a: { value: 0 }, time: { value: 0 } };
+  constructor(body, c = LILAC) {
+    this.scene = cloneRig(body.scene); this.u = { c: { value: rgb(c) }, a: { value: 0 }, time: { value: 0 } };
     const front = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: GHOSTV, fragmentShader: GHOSTF, transparent: true, depthWrite: true });
     this.scene.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; o.castShadow = false; const keep = body.agent ? !o.userData.fur : o.material.uniforms ? !!o.material.uniforms.map : !/eye$/.test(o.material.name); o.material = keep ? front : HIDE; o.visible = keep; o.renderOrder = 4; });
     this.mix = new THREE.AnimationMixer(this.scene); this.act = {}; this.clips = body.clips;
@@ -130,19 +134,22 @@ function lids(f, who) {
 
 // ---- who is on the board ----
 const bodies = new Map();
-async function body(who) { // 'agent-3' is one of XOXO's own; any other name is a fighter of Scarblade
+async function body(who, dir = FILES.fighters) { // 'agent-3' is one of XOXO's own; any other name is a fighter of Scarblade
   if (who.startsWith('agent-')) return agentBody(+who.slice(6)); {
-    const f = await loadFighter(`fighters/${who}.glb`, { who }); f.eyes = lids(f, who); f.mix = f.mixer; f.act = {}; f.tall = 1.78; f.eyeY = 1.63; f.head = f.bones.head;
+    const f = await loadFighter(`${dir}${who}.glb`, { who }); f.eyes = lids(f, who); f.mix = f.mixer; f.act = {}; f.tall = 1.78; f.eyeY = 1.63; f.head = f.bones.head;
     return f;
   }
 }
-const get = who => { if (!bodies.has(who)) bodies.set(who, body(who).catch(e => { bodies.delete(who); throw e; })); return bodies.get(who); };
+const get = (who, dir = FILES.fighters) => { const k = who.startsWith('agent-') ? who : dir + who; if (!bodies.has(k)) bodies.set(k, body(who, dir).catch(e => { bodies.delete(k); throw e; })); return bodies.get(k); };
 
 // ---- what each choice looks like ----
 const CLIP = { CUT: 'slash', THRUST: 'thrust', RAISE: 'raise', SMASH: 'slam', FEINT: 'spin', GUARD: 'block', PARRY: 'parry', DODGE: 'dodge', KICK: 'kick', STEP: 'hop', BREATHE: 'breathe', ENERGY: 'skill', BUY: 'deal', BUILD: 'win', SELL: 'pay', SAVE: 'walk' };
-const PAL = {
-  day: { a: '#1a35f2', b: '#3f63ff', top: '#2b4bff', side: '#0a1690', far: '#3356ff', lit: YELLOW },
-  night: { a: '#060a3a', b: '#1a2fd6', top: '#1d38ea', side: '#070d5c', far: '#1529bd', lit: YELLOW },
+export const PAL = {
+  day: { a: '#1c0ac0', b: '#5a3dff', top: '#4b30ff', side: '#120670', far: '#3a1ff0', lit: '#e9e5ff', hi: '#4b32ff', ghost: '#c3b8ff' },
+  night: { a: '#07060c', b: '#2a14b8', top: '#3a22e6', side: '#0a0438', far: '#150a62', lit: '#d9d2ff', hi: '#4b32ff', ghost: '#b7abff' },
+  black: { a: '#07060c', b: '#14101f', top: '#1d1832', side: '#08060f', far: '#0b0912', lit: '#7f6bff', hi: '#4b32ff', ghost: '#b7abff' },
+  red: { a: '#120205', b: '#5c0812', top: '#7d0c18', side: '#1a0306', far: '#3d050c', lit: '#ff2338', hi: '#e8152b', ghost: '#ff8a94', ground: true },
+  yeti: { a: '#0a3f86', b: '#7cc6ff', top: '#58b4ff', side: '#0b3f7a', far: '#6abdff', lit: '#ffffff', hi: '#1f86e8', ghost: '#ffffff' },
 };
 // the length of each part of a turn, in seconds
 export const TURN = { eyes: 1.9, sense: 1.9, weigh: 2.7, pick: 1.7, go: 1.7 };
@@ -155,9 +162,9 @@ export class Display {
     this.canvas = canvas; this.g = canvas.getContext('2d'); this.o = { mode: 'stage', pal: 'day', ...opt }; this.on = true; this.seen = true; this.t0 = performance.now() + (opt.delay ?? 0) * -1000; this.thoughts = opt.thoughts ?? []; this.spin = 0; this.phase = ''; this.big = {};
     this.T = this.o.mode === 'card' ? CARD : this.o.foe ? VERSUS : TURN; this.AT = at(this.T);
     this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(28, 1, 0.05, 90); const P = PAL[this.o.pal]; this.P = P;
-    this.board = new Board(this.sc, P);
-    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: { value: rgb(P.a) }, b: { value: rgb(P.b) }, lit: { value: rgb(YELLOW) }, eye: { value: new THREE.Vector2(0, 0.1) }, open: { value: 0 }, asp: { value: 1 }, size: { value: 0.7 }, time: { value: 0 }, think: { value: 0 }, spin: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: SKYF }));
-    this.sky.frustumCulled = false; this.sky.renderOrder = -50; this.sc.add(this.sky);
+    this.land = P.ground ? ground() : null; this.board = this.land ? null : new Board(this.sc, P);
+    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: { value: rgb(P.a) }, b: { value: rgb(P.b) }, lit: { value: rgb(P.lit) }, eye: { value: new THREE.Vector2(0, 0.1) }, open: { value: 0 }, asp: { value: 1 }, size: { value: 0.7 }, time: { value: 0 }, think: { value: 0 }, spin: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q=position.xy; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: SKYF }));
+    this.sky.frustumCulled = false; this.sky.renderOrder = -50; if (!this.land) this.sc.add(this.sky);
     let x0 = null; if (this.o.drag) { canvas.addEventListener('pointerdown', e => { x0 = e.clientX; }); addEventListener('pointerup', () => { x0 = null; }); canvas.addEventListener('pointermove', e => { if (x0 !== null) { this.spin += (e.clientX - x0) * 0.01; x0 = e.clientX; } }); }
     new IntersectionObserver(es => { this.seen = es.at(-1).isIntersecting; }, { rootMargin: '80px' }).observe(canvas);
     cells.add(this); if (!ticking) { ticking = true; requestAnimationFrame(tick); }
@@ -166,12 +173,12 @@ export class Display {
   async show(who) {
     if (this.who === who) return this.ready; this.who = who; const job = (this.job = (this.job ?? 0) + 1);
     this.ready = (async () => {
-      const src = await get(who); if (job !== this.job) return;
+      const dir = this.o.light ? 'light/' : FILES.fighters, src = await get(who, dir), P = this.P; if (job !== this.job) return;
       if (this.b) { this.sc.remove(this.b.scene); this.ghosts.forEach(x => this.sc.remove(x.scene)); this.b.busy = false; }
       let b = src; if (src.busy) { // the same fighter on two displays: each needs a body of its own
-        b = await body(who); if (job !== this.job) return; } b.busy = true;
+        b = await body(who, dir); if (job !== this.job) return; } b.busy = true;
       if (this.o.foe) await this.against(this.o.foe); if (job !== this.job) { b.busy = false; return; }
-      this.b = b; this.sc.add(b.scene); this.ghosts = this.o.mode === 'face' ? [] : [0, 1, 2].map(() => { const x = new Ghost(b); this.sc.add(x.scene); return x; });
+      this.b = b; this.sc.add(b.scene); this.ghosts = this.o.mode === 'face' ? [] : [0, 1, 2].map(() => { const x = new Ghost(b, P.ghost); this.sc.add(x.scene); return x; });
       this.t0 = performance.now() - (this.o.delay ?? 0) * 1000; this.canvas.classList.add('ready');
     })();
     return this.ready;
@@ -190,9 +197,9 @@ export class Display {
     let ph = 'eyes'; for (const k in TURN) if (u >= AT[k]) ph = k; if (this.demo) ph = 'pick'; if (mode === 'face') ph = 'eyes'; const k = this.demo ? t % 1.9 : u - (AT[ph] ?? 0);
     if (this.phase !== ph + n) { this.phase = ph + n; this.o.onPhase?.(ph, think, n); }
     // ---- where he is: he moves two places a turn
-    const hop = PITCH * 2, g = ph === 'go' ? sm(0.05, 0.95, k / TURN.go) : ph === 'rest' && TURN.go ? 1 : 0, x = foe ? 0 : (n + g) * hop, jump = n % 2 === 1, air = ph === 'go' ? (jump ? Math.sin(Math.PI * sm(0.18, 0.82, k / TURN.go)) * 0.62 : 0) : 0;
+    const hop = PITCH * 2, g = ph === 'go' ? sm(0.05, 0.95, k / TURN.go) : ph === 'rest' && TURN.go ? 1 : 0, x = foe ? 0 : this.land ? ((n % 2 ? 1 - g : g) - 0.5) * hop : (n + g) * hop, jump = n % 2 === 1, air = ph === 'go' ? (jump ? Math.sin(Math.PI * sm(0.18, 0.82, k / TURN.go)) * 0.62 : 0) : 0;
     const act = think ? CLIP[think.pick] ?? 'slash' : 'slash', lean = mode === 'hero' ? 0.42 : 0.3;
-    let yaw = foe ? Math.PI / 2 - 0.42 : lean; const run = sm(0, 0.16, k / TURN.go) * (1 - sm(0.84, 1, k / TURN.go)); if (ph === 'go') yaw = mix(lean, Math.PI / 2, run);
+    let yaw = foe ? Math.PI / 2 - 0.42 : lean; const run = sm(0, 0.16, k / TURN.go) * (1 - sm(0.84, 1, k / TURN.go)); if (ph === 'go') yaw = mix(lean, Math.PI / 2 * (this.land && n % 2 ? -1 : 1), run);
     b.scene.position.set(x, air + (mode === 'face' ? 0 : 0), 0); b.scene.rotation.y = yaw + this.spin;
     // ---- his body
     const idle = ['idle', loopT(b, 'idle', t), 1]; let list = [idle];
@@ -205,10 +212,11 @@ export class Display {
     let lid = ph === 'eyes' && mode !== 'plain' ? sm(0.42, 0.72, k) * (k < 0.9 ? 1 : 1) : blink; if (mode === 'face') lid = this.o.shut ? 0 : Math.min(sm(0.5, 0.85, t), blink);
     const iris = mode === 'face' ? sm(0.8, 1.3, t) : ph === 'eyes' ? sm(0.75, 1.15, k) : ph === 'sense' || ph === 'weigh' ? 1 : ph === 'pick' ? 1 - sm(0.8, 1.5, k) : 0;
     if (b.eyes) { b.eyes.lid.value = lid; b.eyes.iris.value = iris; }
+    if (this.o.down && b.eyes?.look) { const u1 = Math.sin(t * 0.5) * 0.5; b.head.rotation.x += 0.34; b.head.rotation.y = u1 * 0.5; b.eyes.look.value.set(u1, -0.75); } else b.eyes?.look?.value.set(0, 0); // at home he looks down at his games, from one to the other
     // ---- the board lights up where he looks
-    const Bu = this.board.u; Bu.him.value.set(x, 0, 1 - air); const wv = ph === 'sense' ? out(k / 1.7) : 0; Bu.wave.value.set(x, 0, wv * 15, ph === 'sense' ? 1 - sm(0.7, 1, k / 1.7) : 0);
+    const Bu = this.board?.u; if (Bu) { Bu.him.value.set(x, 0, 1 - air); const wv = ph === 'sense' ? out(k / 1.7) : 0; Bu.wave.value.set(x, 0, wv * 15, ph === 'sense' ? 1 - sm(0.7, 1, k / 1.7) : 0); }
     const col = Math.round(x / PITCH), next = (n + 1) * 2;
-    this.board.set(x, 0, (i, j, f) => (j === 0 && i <= col && i > col - 7 && ((i & 1) === 0) ? 0.75 - (col - i) * 0.1 : 0) + (ph === 'go' && j === 0 && i === next ? 0.9 : 0) + (f > 0.94 ? 0.6 * sm(0.2, 0.5, Math.sin(t * 1.3 + f * 900)) : 0));
+    this.board?.set(x, 0, (i, j, f) => (j === 0 && i <= col && i > col - 7 && ((i & 1) === 0) ? 0.75 - (col - i) * 0.1 : 0) + (ph === 'go' && j === 0 && i === next ? 0.9 : 0) + (f > 0.94 ? 0.6 * sm(0.2, 0.5, Math.sin(t * 1.3 + f * 900)) : 0));
     // ---- the ghosts
     const G = this.ghosts, opts = mode === 'card' || this.demo ? [] : think?.odds ?? [], narrow = asp < 1.5, hero = mode === 'hero', spread = narrow ? 1.12 : hero ? 1.5 : 1.85;
     const spots = foe ? [[-1.5, -0.2], [0.25, -2.7], [-1.5, 1.2]] : opts.length === 2 ? [[-spread * 0.82, 0.25], [spread * 0.82, 0.25]] : hero ? [[-1.2, -1.7], [1.35, -1.1], [0.05, -4.4]] : narrow ? [[-spread, -0.35], [spread, -0.35], [0.05, -3.3]] : [[-spread, 0.1], [spread, 0.1], [spread * 1.75, -1.5]];
@@ -220,7 +228,7 @@ export class Display {
       labels.push({ o, did, a: a * (ph === 'pick' && !did ? 1 - fall : 1), p: q.scene.position, k: ph === 'pick' ? 1 : sm(0.35, 1.2, k - i * 0.12) }); });
     // ---- the camera
     const tan = Math.tan((28 * Math.PI) / 360), H2 = b.tall / 1.78;
-    const card = mode === 'card', far = { x: x + (foe ? 0.75 : 0), y: (card ? 1.0 : 0.93) * H2, d: Math.max((mode === 'hero' ? 1.62 : card ? 1.12 : 1.34) * H2 / tan, (foe ? 2.35 : card ? 0.86 : narrow ? 1.02 : 1.9) / (tan * asp)), up: 0.9, side: 0 };
+    const card = mode === 'card', far = { x: x + (foe ? 0.75 : 0), y: (card ? 1.0 : 0.93) * H2, d: Math.max((mode === 'hero' ? 1.62 : card ? 1.12 : 1.34) * H2 / tan, (foe ? 2.35 : card ? 0.86 : narrow ? 1.02 : 1.9) / (tan * asp)), up: this.o.tip ?? 0.9, side: 0 }; far.d *= this.o.zoom ?? 1; far.y += this.o.rise ?? 0;
     const wideD = Math.max(far.d, foe ? 2.75 / (tan * asp) : narrow ? (spread + 0.62) / (tan * asp) : far.d), shot = { ...far };
     const near = b.agent ? 0.46 : 0.2, close = { y: b.eyeY, d: Math.max(near / tan, near / (tan * asp)) };
     if (mode === 'face') Object.assign(shot, { y: close.y - 0.07, d: Math.max((b.agent ? 0.62 : 0.185) / tan, (b.agent ? 0.62 : 0.21) / (tan * asp)), up: 0.02 });
@@ -235,6 +243,7 @@ export class Display {
     // ---- the big eye behind him
     const v = new THREE.Vector3(x, 1.05 * H2, -3).project(this.cam); U.eye.value.set(v.x * asp, v.y + (narrow ? 0.12 : 0.1)); U.asp.value = asp; U.size.value = narrow ? Math.min(0.62, asp * 0.86) : 0.66; U.open.value = mode === 'face' ? (this.o.shut ? 0 : out((t - 0.9) / 0.6)) : eyeing > 0.5 ? 0 : ph === 'eyes' ? out((k - TURN.eyes + 0.5) / 0.5) : ph === 'go' ? 1 - 0.0 : 1; U.think.value = ph === 'sense' ? sm(0, 0.5, k) * 0.5 : ph === 'weigh' && opts.length ? 1 : ph === 'pick' && opts.length ? 1 - out(k / 0.3) : 0; U.spin.value = t * 0.12 + (ph === 'weigh' ? k * 0.35 : 0); U.time.value = t;
     // ---- the picture
+    if (this.land) { this.land.scene(this.sc); this.land.set(t, this.cam); }
     shared.px.value.set(W / 2, H / 2); shared.sun.value.set(0.55, 0.8, 0.75).normalize();
     r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true); r.render(this.sc, this.cam);
     const c = this.g; c.drawImage(r.domElement, 0, sizes.h - H, W, H, 0, 0, W, H);
@@ -245,28 +254,28 @@ export class Display {
   close() { this.on = false; cells.delete(this); for (const b of [this.b, this.f2]) if (b) { this.sc.remove(b.scene); b.busy = false; } this.b = this.f2 = null; this.who = null; this.job = -1; }
   at(p, up) { const v = new THREE.Vector3(p.x, p.y + up, p.z).project(this.cam); return [(v.x + 1) / 2, (1 - v.y) / 2]; }
   words(c, W, H, s, { ph, k, t, think, labels, eyeing, x, n }) {
-    if (this.o.mode === 'face') return; const card = this.o.mode === 'card', N = this.o.name ?? (m => m), f = Math.min(W, H * 0.9) / s;
+    if (this.o.mode === 'face') return; const HI = this.P.hi, card = this.o.mode === 'card', N = this.o.name ?? (m => m), f = Math.min(W, H * 0.9) / s;
     c.textBaseline = 'alphabetic';
     // the two bars of a close shot, like a lid opening
-    if (eyeing > 0) { const o = ph === 'eyes' ? sm(0.05, 0.5, k) : 1, bar = H * (0.5 - 0.36 * o) * eyeing; c.fillStyle = '#1229c9'; if (bar > 0.5 && ph === 'eyes') { c.fillRect(0, 0, W, bar * (1 - 0.7 * sm(0.5, 1.2, k))); c.fillRect(0, H - bar * (1 - 0.7 * sm(0.5, 1.2, k)), W, H); } }
+    if (eyeing > 0) { const o = ph === 'eyes' ? sm(0.05, 0.5, k) : 1, bar = H * (0.5 - 0.36 * o) * eyeing; c.fillStyle = INK; if (bar > 0.5 && ph === 'eyes') { c.fillRect(0, 0, W, bar * (1 - 0.7 * sm(0.5, 1.2, k))); c.fillRect(0, H - bar * (1 - 0.7 * sm(0.5, 1.2, k)), W, H); } }
     if (!think || card) return;
     // the page he wrote flies up into his eye, where he keeps it
-    if (ph === 'go' && this.o.pages?.length) { const q = cl((k - 0.1) / 1.05), a = sm(0, 0.1, q) * (1 - sm(0.86, 1, q)); if (a > 0) { const [u, v] = this.at(this.b.scene.position, 1.2), E = this.sky.material.uniforms.eye.value, ex = (E.x / (W / H) + 1) / 2 * W, ey = (1 - E.y) / 2 * H, e = q * q * (3 - 2 * q), z = mix(1, 0.28, e * e), F = Math.max(13, Math.min(20, W / s / 34)) * s, tx = this.o.pages[n % this.o.pages.length]; c.save(); c.translate(mix(u * W, ex, e), mix(v * H, ey, e) - Math.sin(Math.PI * e) * H * 0.05); c.rotate(-0.12 * e); c.scale(z, z); c.globalAlpha = a; c.font = `500 ${F}px XOMind`; const tw = Math.min(W * 0.8, c.measureText(tx).width + F * 2); c.fillStyle = '#060a3a'; c.beginPath(); c.roundRect(-tw / 2, -F * 1.5, tw, F * 3, F * 0.7); c.fill(); c.fillStyle = '#ffd60a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tx, 0, F * 0.05, tw - F * 1.4); c.restore(); c.textBaseline = 'alphabetic'; } }
+    if (ph === 'go' && this.o.pages?.length) { const q = cl((k - 0.1) / 1.05), a = sm(0, 0.1, q) * (1 - sm(0.86, 1, q)); if (a > 0) { const [u, v] = this.at(this.b.scene.position, 1.2), E = this.sky.material.uniforms.eye.value, ex = (E.x / (W / H) + 1) / 2 * W, ey = (1 - E.y) / 2 * H, e = q * q * (3 - 2 * q), z = mix(1, 0.28, e * e), F = Math.max(13, Math.min(20, W / s / 34)) * s, tx = this.o.pages[n % this.o.pages.length]; c.save(); c.translate(mix(u * W, ex, e), mix(v * H, ey, e) - Math.sin(Math.PI * e) * H * 0.05); c.rotate(-0.12 * e); c.scale(z, z); c.globalAlpha = a; c.font = `500 ${F}px XOMind`; const tw = Math.min(W * 0.8, c.measureText(tx).width + F * 2); c.fillStyle = INK; c.beginPath(); c.roundRect(-tw / 2, -F * 1.5, tw, F * 3, F * 0.7); c.fill(); c.fillStyle = HI; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tx, 0, F * 0.05, tw - F * 1.4); c.restore(); c.textBaseline = 'alphabetic'; } }
     // a percentage over each ghost
-    for (const l of labels) { const [u, v] = this.at(l.p, this.b.agent ? 1.5 : 1.62), big = Math.max(card ? 17 : 24, Math.min(card ? 24 : 54, f * (card ? 0.12 : 0.075))) * s, full = !card || W / s > 230, x = cl(u * W, big * 1.25, W - big * 1.25), y = Math.max(v * H, big * 2.1); c.globalAlpha = l.a; c.textAlign = 'center';
-      { const w = big * 2.35, h = big * (full ? 1.72 : 1.12), won = l.did && k > 1.6 && ph === 'weigh'; c.fillStyle = won ? '#ffd60a' : '#060a3a'; c.beginPath(); c.roundRect(x - w / 2, y - h + big * 0.2, w, h, big * 0.26); c.fill(); c.beginPath(); c.moveTo(x - big * 0.2, y + big * 0.18); c.lineTo(x + big * 0.2, y + big * 0.18); c.lineTo(x, y + big * 0.42); c.fill(); l.won = won; }
-      c.font = `900 ${big}px XOPlay`; c.fillStyle = l.won ? '#060a3a' : '#ffd60a'; c.fillText(Math.round(l.o[1] * l.k) + '%', x, y); if (full) { c.font = `600 ${big * 0.46}px XOPlay`; c.fillStyle = l.won ? '#060a3a' : '#fff'; c.fillText(N(l.o[0]), x, y - big * 0.9); } }
+    for (const l of labels) { const [u, v] = this.at(l.p, this.b.agent ? 1.5 : 1.62), big = Math.max(card ? 17 : 24, Math.min(card ? 24 : 54, f * (card ? 0.12 : 0.075))) * s * (this.o.tag ?? 1), full = !card || W / s > 230, x = cl(u * W, big * 1.25, W - big * 1.25), y = Math.max(v * H, big * 2.1); c.globalAlpha = l.a; c.textAlign = 'center';
+      { const w = big * 2.35, h = big * (full ? 1.72 : 1.12), won = l.did && k > 1.6 && ph === 'weigh'; c.fillStyle = won ? HI : INK; c.beginPath(); c.roundRect(x - w / 2, y - h + big * 0.2, w, h, big * 0.26); c.fill(); c.beginPath(); c.moveTo(x - big * 0.2, y + big * 0.18); c.lineTo(x + big * 0.2, y + big * 0.18); c.lineTo(x, y + big * 0.42); c.fill(); l.won = won; }
+      c.font = `900 ${big}px XOPlay`; c.fillStyle = '#fff'; c.fillText(Math.round(l.o[1] * l.k) + '%', x, y); if (full) { c.font = `600 ${big * 0.46}px XOPlay`; c.fillStyle = l.won ? '#fff' : LILAC; c.fillText(N(l.o[0]), x, y - big * 0.9); } }
     c.globalAlpha = 1;
     // the move he picked, thrown across the picture
     if (ph === 'pick' && !this.o.quiet && !this.demo) { const a = sm(0.05, 0.16, k) * (1 - sm(1.15, 1.45, k)), z = 1 + (1 - out((k - 0.05) / 0.3)) * 0.8; if (a > 0.01) { const name = N(think.pick); let z0 = Math.min(card ? 44 : 150, f * (card ? 0.24 : 0.26)) * s; c.font = `italic 900 ${z0}px XOPlay`; const w = c.measureText(name).width; if (w > W * 0.88) z0 *= (W * 0.88) / w; const cx = W * (0.5 + (this.o.off ?? 0) * 0.5);
-      c.save(); c.globalAlpha = a; c.translate(cx, H * (this.o.pickY ?? 0.9)); c.transform(z, 0, 0, z, 0, 0); c.font = `italic 900 ${z0}px XOPlay`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = z0 * 0.16; c.strokeStyle = '#060a3a'; c.strokeText(name, 0, 0); c.fillStyle = '#ffd60a'; c.fillText(name, 0, 0); c.restore(); } }
+      c.save(); c.globalAlpha = a; c.translate(cx, H * (this.o.pickY ?? 0.9)); c.transform(z, 0, 0, z, 0, 0); c.font = `italic 900 ${z0}px XOPlay`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = z0 * 0.16; c.strokeStyle = INK; c.strokeText(name, 0, 0); c.fillStyle = '#fff'; c.fillText(name, 0, 0); c.restore(); } }
   }
 }
 
 // ---- a small board of streets: dice, pawns, towers. It is what Lofi of Wall Street shows until its own characters are here ----
 const FLATV = 'varying vec3 n,c; void main(){ n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal); c=instanceColor; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }';
 const FLATF = 'varying vec3 n,c; void main(){ float k=n.y>.6?1.:n.z>.45?.78:n.x>.4?.62:.5; gl_FragColor=vec4(c*mix(vec3(.62,.66,1.),vec3(1.),smoothstep(.45,1.,k))*mix(.72,1.,k),1.); }';
-const HUES = ['#2b4bff', '#5f86ff', '#ffd60a', '#ffffff', '#060a3a', '#ff5a3c'].map(rgb), hash = x => { const v = Math.sin(x * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
+const HUES = ['#4b32ff', '#8f7dff', '#ffffff', '#cfc7ff', '#0c0920', '#58b4ff'].map(rgb), hash = x => { const v = Math.sin(x * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 class Lot { // many of one shape
   constructor(g, n, parent) { this.m = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ vertexShader: FLATV, fragmentShader: FLATF }), n); this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); this.m.frustumCulled = false; parent.add(this.m); this.n = 0; this.o = new THREE.Object3D(); }
   put(x, y, z, sx, sy, sz, hue, rx = 0, ry = 0, rz = 0) { const o = this.o, c = HUES[hue]; o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); o.updateMatrix(); this.m.setMatrixAt(this.n, o.matrix); this.m.instanceColor.setXYZ(this.n++, c.x, c.y, c.z); }
@@ -274,7 +283,7 @@ class Lot { // many of one shape
 }
 // the four yetis, small, for the board on the map (the game's own light models)
 let yetis = null;
-const loadYetis = () => (yetis ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('wall/yetis.glb').then(g => [0, 1, 2, 3].map(i => {
+const loadYetis = () => (yetis ??= new GLTFLoader().loadAsync('look/yetis.glb').then(g => [0, 1, 2, 3].map(i => {
   const o = cloneRig(g.scene), mats = new Map(); o.traverse(m => { if (!m.isMesh) return; m.frustumCulled = false; m.material = mats.get(m.material) ?? (() => { const n = m.material.name, x = /glint/.test(n) ? new THREE.MeshBasicMaterial({ color: '#fff' }) : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); mats.set(m.material, x); return x; })(); });
   o.children.concat(...o.children.map(c => c.children)).forEach(c => { const y = /^Yeti(\d)$/.exec(c.name); if (y) c.visible = +y[1] === i; });
   const box = new THREE.Box3().setFromObject(o), root = new THREE.Group(); o.scale.multiplyScalar(1 / Math.max(0.01, box.max.y - box.min.y)); root.add(o); const mix = new THREE.AnimationMixer(o), act = Object.fromEntries(['idle', 'hop', 'win'].map(n => { const a = mix.clipAction(THREE.AnimationClip.findByName(g.animations, n)); a.play(); a.setEffectiveWeight(0); return [n, a]; }));
@@ -307,7 +316,7 @@ const PLAYERS = [ // to swap the art: a new art/lofi-players.jpg (2000 x 760) an
 let players = null;
 export class PlayerShow {
   constructor(canvas, opt = {}) {
-    this.canvas = canvas; this.g = canvas.getContext('2d'); this.o = opt; this.on = true; this.seen = true; this.t0 = performance.now(); players ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'art/lofi-players.jpg'; });
+    this.canvas = canvas; this.g = canvas.getContext('2d'); this.o = opt; this.on = true; this.seen = true; this.t0 = performance.now(); players ??= new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'art/lofi-players.webp'; });
     new IntersectionObserver(es => { this.seen = es.at(-1).isIntersecting; }, { rootMargin: '80px' }).observe(canvas); cells.add(this); if (!ticking) { ticking = true; requestAnimationFrame(tick); }
     this.ready = players.then(i => { this.b = i; this.t0 = performance.now(); canvas.classList.add('ready'); });
   }
@@ -325,7 +334,7 @@ export class PlayerShow {
 }
 
 // ---- the map: one agent, one ID, walking between the games. O's stack up for memory, X's for checks ----
-const FLOORF = `varying vec3 vP; uniform vec3 a,b,lit; uniform vec4 pulse; void main(){ vec2 g=vP.xz/1.1; vec2 id=floor(g), f=fract(g)-.5; float o=mod(id.x+id.y,2.); float l=length(f); float ring=smoothstep(.028,.012,abs(l-.115)); vec2 q=abs(vec2(f.x+f.y,f.x-f.y))*.7071; float x=smoothstep(.030,.014,min(q.x,q.y))*step(max(q.x,q.y),.15); float m=mix(ring,x,o); float d=length(vP.xz-vec2(0.,-2.)); float w=exp(-pow((distance(vP.xz,pulse.xy)-pulse.z)*.9,2.))*pulse.w; vec3 c=mix(b,a,smoothstep(3.,19.,d)); c+=m*mix(vec3(.10,.15,.55),lit,w)*smoothstep(20.,8.,d); gl_FragColor=vec4(c,1.); }`;
+const FLOORF = `varying vec3 vP; uniform vec3 a,b,lit; uniform vec4 pulse; void main(){ vec2 g=vP.xz/1.1; vec2 id=floor(g), f=fract(g)-.5; float o=mod(id.x+id.y,2.); float l=length(f); float ring=smoothstep(.028,.012,abs(l-.115)); vec2 q=abs(vec2(f.x+f.y,f.x-f.y))*.7071; float x=smoothstep(.030,.014,min(q.x,q.y))*step(max(q.x,q.y),.15); float m=mix(ring,x,o); float d=length(vP.xz-vec2(0.,-2.)); float w=exp(-pow((distance(vP.xz,pulse.xy)-pulse.z)*.9,2.))*pulse.w; vec3 c=mix(b,a,smoothstep(3.,19.,d)); c+=m*mix(vec3(.12,.08,.42),lit,w)*smoothstep(20.,8.,d); gl_FragColor=vec4(c,1.); }`;
 export const STOPS = { hub: [0, 2.4], scar: [-5.6, -1.9], wall: [5.6, -1.9], yours: [0, -6.6], walrus: [-4.6, 4.1], sui: [4.6, 4.1] };
 export const STEPS = [['id', 2.6, 'hub'], ['go', 1.9, 'hub', 'scar'], ['read', 1.5, 'scar'], ['play', 3.0, 'scar'], ['save', 2.4, 'scar'], ['go', 3.4, 'scar', 'wall'], ['read', 1.6, 'wall'], ['play', 2.8, 'wall'], ['go', 3.2, 'wall', 'yours'], ['plug', 3.4, 'yours'], ['go', 2.2, 'yours', 'hub']];
 const LOOP = STEPS.reduce((t, s) => t + s[1], 0);
@@ -335,8 +344,8 @@ const path = (a, b, k) => { // from stop to stop, by way of the hub
 export class AtlasMap {
   constructor(canvas, opt = {}) {
     this.canvas = canvas; this.g = canvas.getContext('2d'); this.o = opt; this.on = true; this.seen = true; this.t0 = performance.now(); this.step = -1;
-    this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(26, 1, 0.1, 90); const P = { top: '#2b4bff', side: '#0a1690', far: '#0b1262', lit: YELLOW };
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.ShaderMaterial({ uniforms: { a: { value: rgb(NIGHT) }, b: { value: rgb('#101c8c') }, lit: { value: rgb(YELLOW) }, pulse: { value: new THREE.Vector4() } }, vertexShader: 'varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: FLOORF })); this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -0.55; this.sc.add(this.floor);
+    this.sc = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(26, 1, 0.1, 90); const P = { top: '#3a22e6', side: '#0a0438', far: '#07060c', lit: '#e9e5ff' };
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 60), new THREE.ShaderMaterial({ uniforms: { a: { value: rgb(NIGHT) }, b: { value: rgb('#150b52') }, lit: { value: rgb(YELLOW) }, pulse: { value: new THREE.Vector4() } }, vertexShader: 'varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: FLOORF })); this.floor.rotation.x = -Math.PI / 2; this.floor.position.y = -0.55; this.sc.add(this.floor);
     this.board = new Board(this.sc, P); this.board.u.reach.value = 60; this.M = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.eul = new THREE.Euler();
     const way = []; const lay = (a, b, n) => { for (let i = 1; i < n; i++) way.push([mix(a[0], b[0], i / n), mix(a[1], b[1], i / n)]); }; const J = [0, -1.6]; lay(STOPS.hub, J, 3); way.push(J); for (const k of ['scar', 'wall', 'yours']) lay(J, STOPS[k], 5); this.way = way;
     new IntersectionObserver(es => { this.seen = es.at(-1).isIntersecting; }).observe(canvas); cells.add(this); if (!ticking) { ticking = true; requestAnimationFrame(tick); }
@@ -377,7 +386,7 @@ export class AtlasMap {
     shared.px.value.set(W / 2, H / 2); shared.sun.value.set(0.55, 0.8, 0.75).normalize(); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true); r.render(this.sc, this.cam); const c = this.g; c.drawImage(r.domElement, 0, sizes.h - H, W, H, 0, 0, W, H);
     // names on the map
     const s = dpr, z = Math.max(13, Math.min(20, cw / 62)) * s; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const put = [], plate = (x, y, zz, big, small, hot) => { const [ux, uy] = this.at(x, y, zz); let px = ux * W, py = uy * H; c.font = `800 ${z}px XOPlay`; const w1 = c.measureText(big).width; c.font = `500 ${z * 0.84}px XOMind`; const w2 = small ? c.measureText(small).width : 0, w = Math.max(w1, w2) + z * 1.3, h = small ? z * 2.75 : z * 1.8; if (px < -w * 0.1 || px > W + w * 0.1) return; px = cl(px, w / 2 + 4 * s, W - w / 2 - 4 * s); py = cl(py, h / 2 + 4 * s, H - h / 2 - 4 * s); if (put.some(q => Math.abs(q[0] - px) < (q[2] + w) / 2 && Math.abs(q[1] - py) < (q[3] + h) / 2)) return; put.push([px, py, w, h]); c.fillStyle = hot ? '#ffd60a' : '#060a3a'; c.beginPath(); c.roundRect(px - w / 2, py - h / 2, w, h, z * 0.5); c.fill(); c.fillStyle = hot ? '#060a3a' : '#fff'; c.font = `800 ${z}px XOPlay`; c.fillText(big, px, py - (small ? z * 0.52 : 0)); if (small) { c.fillStyle = hot ? '#060a3a' : '#ffd60a'; c.font = `500 ${z * 0.84}px XOMind`; c.fillText(small, px, py + z * 0.62); } };
+    const put = [], plate = (x, y, zz, big, small, hot) => { const [ux, uy] = this.at(x, y, zz); let px = ux * W, py = uy * H; c.font = `800 ${z}px XOPlay`; const w1 = c.measureText(big).width; c.font = `500 ${z * 0.84}px XOMind`; const w2 = small ? c.measureText(small).width : 0, w = Math.max(w1, w2) + z * 1.3, h = small ? z * 2.75 : z * 1.8; if (px < -w * 0.1 || px > W + w * 0.1) return; px = cl(px, w / 2 + 4 * s, W - w / 2 - 4 * s); py = cl(py, h / 2 + 4 * s, H - h / 2 - 4 * s); if (put.some(q => Math.abs(q[0] - px) < (q[2] + w) / 2 && Math.abs(q[1] - py) < (q[3] + h) / 2)) return; put.push([px, py, w, h]); c.fillStyle = hot ? ROYAL : INK; c.beginPath(); c.roundRect(px - w / 2, py - h / 2, w, h, z * 0.5); c.fill(); c.fillStyle = '#fff'; c.font = `800 ${z}px XOPlay`; c.fillText(big, px, py - (small ? z * 0.52 : 0)); if (small) { c.fillStyle = hot ? '#fff' : LILAC; c.font = `500 ${z * 0.84}px XOMind`; c.fillText(small, px, py + z * 0.62); } };
     const on = q => kind !== 'go' && a === q, line = q => (on(q) ? { read: a === 'wall' ? 'knows him already, no login' : 'ID accepted', play: 'he plays for himself', save: 'result and memory saved', plug: 'every agent can already play', id: 'one login' }[kind] : null);
     plate(STOPS.scar[0], 3.9, STOPS.scar[1], 'Scarblade', line('scar') ?? 'game 1', on('scar')); plate(STOPS.wall[0], 3.9, STOPS.wall[1], 'Lofi of Wall Street', line('wall') ?? 'game 2', on('wall')); plate(STOPS.yours[0], 3.7, STOPS.yours[1], 'Your game', line('yours') ?? 'plug in here', on('yours'));
     plate(STOPS.walrus[0], -0.4, STOPS.walrus[1] + 1.25, 'Walrus', 'his memory', kind === 'save' && k > 0.55); plate(STOPS.sui[0], -0.4, STOPS.sui[1] + 1.25, 'Sui', 'every result, checkable', kind === 'save' && k > 0.55);
@@ -402,9 +411,9 @@ export async function poster(kind, w, h, look = {}) {
 // ---- the LOFI coin. Its face is one picture, art/lofi-coin.jpg (square): put the official logo there when the Lofi team allows it ----
 let coinage = null;
 const mintCoin = () => (coinage ??= (async () => {
-  const face = await new THREE.TextureLoader().loadAsync('art/lofi-coin.jpg'); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
+  const face = await new THREE.TextureLoader().loadAsync('art/lofi-coin.webp'); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
   const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer()); sc.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; pm.dispose(); if (sizes.w) renderer().setSize(sizes.w, sizes.h, false);
-  const gold = new THREE.MeshStandardMaterial({ color: new THREE.Color('#ffc21a').convertSRGBToLinear(), metalness: 1, roughness: 0.24, envMapIntensity: 1.5 }), enamel = new THREE.MeshStandardMaterial({ map: face, metalness: 0.25, roughness: 0.32, envMapIntensity: 1.1 });
+  const gold = new THREE.MeshStandardMaterial({ color: new THREE.Color('#cdc6ff').convertSRGBToLinear(), metalness: 1, roughness: 0.24, envMapIntensity: 1.5 }), enamel = new THREE.MeshStandardMaterial({ map: face, metalness: 0.25, roughness: 0.32, envMapIntensity: 1.1 });
   const g = new THREE.Group(), N = 88, sh = new THREE.Shape(); for (let i = 0; i <= N * 4; i++) { const a = i / (N * 4) * Math.PI * 2, r = 1 + [0.012, 0.012, -0.012, -0.012][i % 4]; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
   const edge = new THREE.ExtrudeGeometry(sh, { depth: 0.15, bevelEnabled: false }); edge.translate(0, 0, -0.075); g.add(new THREE.Mesh(edge, gold));
   const ring = new THREE.LatheGeometry([[0.8, 0.07], [0.815, 0.115], [0.835, 0.128], [0.935, 0.128], [0.965, 0.115], [0.99, 0.072]].map(p => new THREE.Vector2(...p)), 120); gold.side = THREE.DoubleSide;
@@ -414,7 +423,7 @@ const mintCoin = () => (coinage ??= (async () => {
 })());
 const strike = (c, W, bg) => { const r = renderer(); if (sizes.w < W || sizes.h < W) { sizes.w = Math.max(sizes.w, W); sizes.h = Math.max(sizes.h, W); r.setSize(sizes.w, sizes.h, false); } r.setViewport(0, 0, W, W); r.setScissor(0, 0, W, W); r.setScissorTest(true); r.setClearColor(bg, 1); r.clear(); r.render(c.sc, c.cam); r.setScissorTest(false); return [r.domElement, 0, sizes.h - W, W, W]; };
 export class CoinShow {
-  constructor(canvas, bg = '#1229c9') {
+  constructor(canvas, bg = ROYAL) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.bg = bg; this.on = true; this.seen = true; this.t0 = performance.now(); new IntersectionObserver(es => { this.seen = es.at(-1).isIntersecting; }, { rootMargin: '80px' }).observe(canvas); cells.add(this); if (!ticking) { ticking = true; requestAnimationFrame(tick); }
     this.ready = mintCoin().then(c => { this.b = c; canvas.classList.add('ready'); });
   }

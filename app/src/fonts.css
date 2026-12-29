@@ -1,5 +1,5 @@
-@font-face{font-family:XOPlay;src:url(fonts/play.woff2) format('woff2');font-weight:100 900;font-stretch:50% 150%;font-style:normal;font-display:block}
-@font-face{font-family:XOPlay;src:url(fonts/play-italic.woff2) format('woff2');font-weight:100 900;font-stretch:50% 150%;font-style:italic;font-display:block}
+@font-face{font-family:XOPlay;src:url(fonts/play.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:block}
+@font-face{font-family:XOPlay;src:url(fonts/play-italic.woff2) format('woff2');font-weight:100 900;font-style:italic;font-display:block}
 @font-face{font-family:XOMind;src:url(fonts/mind.woff2) format('woff2');font-weight:100 900;font-display:block}
 @font-face{font-family:XOText;src:url(fonts/text.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:XOPlay;src:url(fonts/text.woff2) format('woff2');font-weight:100 900;unicode-range:U+2B,U+2212}

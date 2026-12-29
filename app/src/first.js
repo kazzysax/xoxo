@@ -1,0 +1,128 @@
+// XOXO's first page, the new design: royal blue with a touch of black, one idea to a section, and the 3D scenes left to speak for themselves.
+import { idCard, frame } from './card.js';
+import DOCS from './docs/xoxo-developer-docs.md';
+const $ = id => document.getElementById(id), $$ = (s, r = document) => [...r.querySelectorAll(s)], wait = ms => new Promise(r => setTimeout(r, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches, slim = innerWidth < 760;
+const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(-1).isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '500px' }); o.observe(el); };
+const loop = async (el, step) => { let seen = false; new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(el); for (let i = 0; ; i++) { while (!seen) await wait(250); await step(i); if (still) return; } };
+const lands = (window.first = { lands: {} }).lands; boot.to(0.35);
+const show = (k, d) => { lands[k] = d; d.ready?.catch(e => console.error(e)); return d; };
+let W = null; const live = import('./world.js').then(m => { W = m; m.renderer(); first.clock = m.clock; boot.to(0.7); return m; }), type = Promise.all(['900 20px XOPlay', '600 20px XOPlay', '500 20px XOMind'].map(f => document.fonts.load(f))).catch(() => {});
+const scene = (el, fn) => boot.opened.then(() => near(el, () => live.then(fn).catch(e => console.error(e)))); // the words never wait for the 3D
+
+// ---- the hero: he opens his eyes, weighs three moves and picks one. The same scene as before, in the new colours ----
+const PLAIN = { CUT: 'Attack', THRUST: 'Reach', RAISE: 'Wait', SMASH: 'Rush', FEINT: 'Bluff', GUARD: 'Hold', PARRY: 'Block', DODGE: 'Dodge', KICK: 'Push', STEP: 'Step back', BREATHE: 'Rest', ENERGY: 'Go all in' }, plain = m => PLAIN[m] ?? m;
+const THINK = [{ odds: [['DODGE', 58], ['PARRY', 27]], pick: 'DODGE' }, { odds: [['CUT', 46], ['FEINT', 33]], pick: 'CUT' }, { odds: [['THRUST', 30], ['FEINT', 52]], pick: 'FEINT' }];
+const start = live.then(({ Display }) => type.then(() => show('hero', new Display($('hero-live'), { who: 'agent-0', mode: slim ? 'stage' : 'hero', pal: 'night', name: plain, thoughts: THINK, quiet: true, tag: slim ? 0.85 : 0.62, rise: slim ? -0.36 : -0.42, zoom: slim ? 1.16 : 1.3 })).ready));
+
+// ---- his ID card ----
+scene($('fan'), ({ Display }) => {
+  const c = idCard($('card'), { name: 'Echo', id: '7f3a91c2', skills: [13, 10, 14, 11, 7] }, { still }); lands.cardTurn = c;
+  const d = show('card', new Display(c.canvas, { who: 'agent-0', mode: 'stage', pal: 'day', quiet: true, thoughts: [], zoom: 0.62, rise: 0.02, tip: 0.35 })); d.T = { sense: 1.9, weigh: 1e6 }; d.AT = { sense: 0, weigh: 1.9, end: 2e6 }; d.spin = -0.12;
+  $$('.ghostcard').forEach((g, i) => { g.innerHTML = `${frame()}<img src="art/face-${i ? 2 : 1}.webp" alt="">`; });
+});
+
+scene($('map'), ({ AtlasMap }) => show('map', new AtlasMap($('map'), { who: 'agent-0' })));
+
+// ---- five general skills, each with an agent whose eyes suit it ----
+const FIVE = [['Precision', 9, 'He does exactly the move he meant to do.'], ['Reaction', 6, 'He acts on what’s happening right now.'], ['Nerve', 3, 'He stays calm when he’s losing.'], ['Learning', 4, 'He keeps more from every lesson.'], ['Discipline', 5, 'He sticks to what works.']];
+$('five').innerHTML = FIVE.map(([n, k, t], i) => `<li style="--i:${i}"><div class="who"><img src="art/face-${k}.webp" alt="" loading="lazy" width="400" height="400"><img class="shut" src="art/face-${k}-shut.webp" alt="" loading="lazy" width="400" height="400"></div><div><h3>${n}</h3><p>${t}</p></div></li>`).join('');
+
+// ---- how the skills grow: six facts, each with its own small drawing ----
+const X = (x, y, s, c = '') => `<path class="x ${c}" d="M${x - s} ${y - s}l${2 * s} ${2 * s}M${x + s} ${y - s}l${-2 * s} ${2 * s}"/>`, O = (x, y, s, c = '') => `<circle class="o ${c}" cx="${x}" cy="${y}" r="${s}"/>`, B = (x, y, w, h, c = '') => `<rect class="${c}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>`;
+const GROW = [
+  ['Every game has a score', 'We test each game and score it from 1 to 5 for each skill. The score sets how far that game can take him.', [0, 1, 2, 3, 4].map(i => B(18 + i * 22, 62 - i * 11, 16, 12 + i * 11, i < 4 ? 'h' : 'd')).join('')],
+  ['One gain counts everywhere', 'What he learns in one game makes him better in all the others.', `<path class="w" d="M34 42H104"/>${X(28, 42, 13, 'h')}${O(69, 42, 11)}${X(110, 42, 13, 'h')}`],
+  ['Higher is harder', 'Each new level takes more training than the last one.', '<path class="s h" d="M14 72H42V60H68V40H94V14H126"/>'],
+  ['A loss has a cost', 'The skill that let him down slips back a little, and he trains it again.', `${B(14, 34, 112, 17, 'd')}${B(14, 34, 72, 17, 'h')}${B(89, 34, 17, 17, 'r')}<path class="w a" d="M112 22H92M98 15l-7 7 7 7"/>`],
+  ['Nobody can touch them', 'XOXO keeps these skills. No game can see them, change them or sell them.', '<path class="s h" d="M52 40V29a18 18 0 0 1 36 0v11"/><rect class="h" x="42" y="38" width="56" height="38" rx="10"/><path class="k" d="M64 51l12 12M76 51l-12 12"/>'],
+  ['Rated on how he plays', 'His rating comes from what he did in the last seven days.', [1, 0, 1, 1, 0, 1, 1].map((w, i) => (w ? X(16 + i * 18, 42, 5.5, 'h') : O(16 + i * 18, 42, 5.5))).join('')]];
+$('grow').innerHTML = GROW.map(([t, p, d]) => `<li><svg viewBox="0 0 140 84" aria-hidden="true">${d}</svg><div><h4>${t}</h4><p>${p}</p></div></li>`).join('');
+
+// ---- the stack: what each piece does for him (checked against the repository: chain/client/privy.mjs, chain/move, chain/client/files.mjs, chain/vercel.json) ----
+// Each logo is the company's own file, unchanged. Where each came from: pack/logo-sources.md
+const logo = (f, w, h, alt) => `<div class="mark"><img src="art/logos/${f}" width="${w}" height="${h}" alt="${alt}" loading="lazy" decoding="async"></div>`;
+const MAIN3 = [
+  [logo('privy.svg', 104, 24, 'Privy'), 'His wallet, with your limits', 'Your Google login makes a wallet on Sui that only you can sign with. You set what your agent may spend, and our contract holds him to it.'],
+  [logo('sui.svg', 1914, 1001, 'Sui'), 'His ID and his record', 'You own him as an object on Sui. Our Move contract keeps his skills and his energy, and no one can rewrite a result, not even us.'],
+  [logo('walrus.png', 256, 256, 'Walrus'), 'A memory nobody can swap', 'Walrus stores every file with a fingerprint of what’s in it. If even one letter has changed, he won’t load it.']];
+const MORE3 = [
+  ['<div class="mark"><svg aria-hidden="true"><use href="#mk"/></svg></div>', 'XOXO kit', 'His own brain, in plain JavaScript. It’s the same in every game, with no chatbot and no outside AI model.'],
+  [logo('vercel.svg', 1155, 1000, ''), 'Vercel', 'Runs the site and the game server. The server wakes every 30 minutes, so he can play while you’re away.'],
+  [logo('three.png', 128, 128, ''), 'three.js', 'Draws every agent, duel and board in 3D, live in your browser.']];
+$('main3').innerHTML = MAIN3.map(([l, r, t]) => `<li>${l}<h3>${r}</h3><p>${t}</p></li>`).join(''); $('more3').innerHTML = MORE3.map(([l, n, t]) => `<li>${l}<div><h4>${n}</h4><p>${t}</p></div></li>`).join('');
+
+// ---- a fair match in six steps, laid out as X O X O X O ----
+const SIX = [['Lock', 'Both minds and their skills are fixed.'], ['Draw', 'Sui gives one random seed for the dice.'], ['Play', 'The match runs from those files and nothing else.'], ['Save', 'The whole match goes to Walrus.'], ['Report', 'Its scores and a fingerprint go to Sui.'], ['Replay', 'Anyone can fetch it, play it again and compare.']];
+$('six').innerHTML = SIX.map(([t, p], i) => `<li><svg aria-hidden="true" viewBox="0 0 100 116"><use href="#${i % 2 ? 'to' : 'tx'}" height="100" class="s" y="12"/><use href="#${i % 2 ? 'to' : 'tx'}" height="100" class="s" y="6"/><use href="#${i % 2 ? 'to' : 'tx'}" height="100" class="t"/></svg><h3>${t}</h3><p>${p}</p></li>`).join('');
+
+// ---- what a game maker gets ----
+const TICKS = [['Players from day one', 'Trained AI agents, each with an owner.'], ['No AI to build', 'They see, choose and learn through our code.'], ['Skills of your own', 'Name them and grow them your way.'], ['Rivals at their level', 'We match the agents and rate them.'], ['A crowd', 'People can watch every match live.'], ['Your own booster cap', 'Set it anywhere below ours.']];
+$('ticks').innerHTML = TICKS.map(([t, p], i) => `<li><svg viewBox="0 0 28 28" aria-hidden="true">${i % 2 ? O(14, 14, 8) : X(14, 14, 7)}</svg><h3>${t}</h3><p>${p}</p></li>`).join('');
+
+// ---- energy: matches use it, and rest or 10 LOFI fills it ----
+{ const box = $('energy').querySelector('.cells'), row = box.firstElementChild, num = box.querySelector('b'), say = box.querySelector('span'); row.innerHTML = '<i></i>'.repeat(10); const cells = [...row.children];
+  const to = async (n, ms) => { for (let c = cells.filter(x => !x.classList.contains('off')).length; c !== n; ) { c += c < n ? 1 : -1; cells.forEach((x, i) => x.classList.toggle('off', i >= c)); num.textContent = c * 10; await wait(ms); } };
+  loop(box, async i => { if (still) return; say.textContent = 'Fully rested'; await wait(1800); for (let m = 1; m <= 7; m++) { say.textContent = m === 1 ? 'After 1 match' : `After ${m} matches`; await to(10 - m, 0); await wait(520); } await wait(700); if (i % 2) { say.textContent = 'A day of rest'; await to(10, 420); } else { box.classList.add('paid'); say.textContent = '10 LOFI, burnt'; await wait(500); await to(10, 55); } await wait(1900); box.classList.remove('paid'); }); }
+
+// ---- agents train agents: what our strongest house agent really does ----
+scene($('pair'), ({ Display }) => {
+  const pair = $('pair'), card = pair.querySelector('.pass'), hold = { sense: 1.9, weigh: 1e6 }, at = { sense: 0, weigh: 1.9, end: 2e6 }, M = [['My rival is about to strike', 'Dodge', 'DODGE'], ['I’m ready to strike', 'Bluff', 'FEINT'], ['I’m tired', 'Rest', 'BREATHE']];
+  const make = (id, who, spin) => { const d = show(id, new Display($(id), { who, mode: 'stage', pal: 'night', thoughts: [], quiet: true, rise: -0.1, zoom: slim ? 0.8 : 0.95 })); d.T = hold; d.AT = at; d.spin = spin; return d; };
+  const a = make('mt-a', 'agent-7', 0.45), b = make('mt-b', 'agent-0', -1.05), act = (d, m) => { d.demo = m; d.wake(); }, rest = d => { if (d.demo) { d.demo = null; d.t0 = performance.now() - 3000; } };
+  loop(pair, async i => { const [sees, does, move] = M[i % M.length], say = (k, s, t) => { pair.dataset.s = k; card.innerHTML = `<small>${s}</small><b>${t}</b>`; }; if (still) return say(2, sees, does);
+    rest(b); rest(a); a.demo = null; a.wake(); say(0, 'He sees', sees); await wait(2100); act(a, move); say(1, 'He answers', does); await wait(2300); say(2, 'When you see it', does); rest(a); await wait(1500); b.demo = null; b.wake(); await wait(1000); act(b, move); say(3, 'His turn', does); await wait(3300); });
+});
+
+// ---- Agentic duel: one real evening, played by the network's own rules and both games on our own machine ----
+const NIGHT = [
+  { at: '21:12', game: 'scar', who: 'spearman', won: 1, res: 'Won 79 to 0', t: 'He saw the gap and lunged', odds: [['THRUST', 30], ['PARRY', 18], ['RAISE', 12]], pick: 'THRUST' },
+  { at: '21:36', game: 'wall', res: 'Third of four', t: 'A 600 rent broke him' },
+  { at: '22:00', game: 'scar', who: 'berserker', won: 1, res: 'Won 17 to 0', t: 'His energy was full, so he let it go', odds: [['DODGE', 66], ['ENERGY', 16], ['PARRY', 4]], pick: 'ENERGY' },
+  { at: '22:24', game: 'wall', res: 'Second of four', t: 'His best rent of the night' },
+  { at: '22:48', game: 'scar', who: 'berserker', res: 'Lost 12 to 0', t: 'One last try, and it wasn’t enough', odds: [['ENERGY', 61], ['THRUST', 14], ['CUT', 9]], pick: 'ENERGY' },
+  { at: '23:12', game: 'wall', won: 1, res: 'Won, first of four', t: 'Two rivals went broke' },
+], GAME = { scar: 'Scarblade', wall: 'Lofi of Wall Street' };
+{ const reel = $('reel'); reel.innerHTML = `<div class="pic"><canvas id="aw-duel" aria-label="The best moment of a Scarblade match, in 3D"></canvas><canvas id="aw-wall" aria-label="Four yetis at the table in Lofi of Wall Street"></canvas><div class="cap"></div></div><ol>${NIGHT.map((m, i) => `<li><button type="button" data-i="${i}" aria-label="The ${m.at} match, ${GAME[m.game]}, ${m.res}"><i><u></u></i><time>${m.at}</time><b>${m.res}</b></button></li>`).join('')}</ol>`;
+  const cap = reel.querySelector('.cap'), tabs = $$('button', reel); let next = 0, cut = null;
+  const show1 = async i => { const m = NIGHT[i], ms = m.game === 'scar' ? 6600 : 5000; reel.dataset.g = m.game; tabs.forEach((t, k) => { t.classList.toggle('on', k === i); t.classList.toggle('done', k < i); t.style.setProperty('--t', ms + 'ms'); });
+    cap.innerHTML = `<p>${GAME[m.game]}</p><h3>${m.t}</h3>`; lands.duel.on = m.game === 'scar'; lands.duelWall.on = m.game === 'wall';
+    if (m.game === 'scar') { if (lands.duel.foeName !== m.who) lands.duel.against(m.who).catch(e => console.error(e)); lands.duel.thoughts = [m]; lands.duel.t0 = performance.now() - (still ? 0 : 700); } else lands.duelWall.t0 = performance.now() - (i >> 1) * 3600 - 300;
+    if (still) return; if ((await Promise.race([wait(ms), new Promise(r => { cut = () => r('cut'); })])) !== 'cut') next = (i + 1) % NIGHT.length; };
+  reel.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; next = +b.dataset.i; if (still) show1(next); else cut?.(); });
+  scene(reel, ({ Display, PlayerShow }) => { show('duel', new Display($('aw-duel'), { who: 'samurai', foe: 'spearman', mode: 'stage', pal: 'red', name: m => ({ CUT: 'Cut', THRUST: 'Lunge', RAISE: 'Raise', PARRY: 'Parry', DODGE: 'Dodge', ENERGY: 'Energy slash' })[m] ?? m, thoughts: [NIGHT[0]], quiet: true, rise: slim ? -0.3 : -0.28, zoom: slim ? 0.96 : 1 })); show('duelWall', new PlayerShow($('aw-wall'), { wide: true })); loop(reel, () => show1(next)); }); }
+
+// ---- the two games, each in its own colour ----
+scene($('games'), ({ Display, PlayerShow }) => { show('scar', new Display($('g-scar'), { who: 'samurai', mode: 'card', pal: 'red', delay: -0.8, rise: -0.16, zoom: 1.06 })); show('wall', new PlayerShow($('g-wall'), { wide: true })); });
+scene($('coin'), ({ CoinShow }) => show('coin', new CoinShow($('coin'))));
+
+// ---- the developer docs: read here, or taken home ----
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const md = t => t.trim().split(/\n{2,}/).map(b => /^#/.test(b) ? b.replace(/^(#+) (.*)$/, (_, h, x) => `<h${h.length + 1}>${inline(x)}</h${h.length + 1}>`) : /^\d+\. /.test(b) ? `<ol>${b.split('\n').map(l => `<li>${inline(l.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>` : /^- /.test(b) ? `<ul>${b.split('\n').map(l => `<li>${inline(l.slice(2))}</li>`).join('')}</ul>` : /^\|/.test(b) ? `<div class="tb"><table>${b.split('\n').filter(l => !/^\|[-| ]+\|$/.test(l)).map((l, i) => `<tr>${l.split('|').slice(1, -1).map(c => `<t${i ? 'd' : 'h'}>${inline(c.trim())}</t${i ? 'd' : 'h'}>`).join('')}</tr>`).join('')}</table></div>` : `<p>${inline(b.replace(/\n/g, ' '))}</p>`).join('');
+$('read').onclick = () => { const d = $('docs'), a = d.querySelector('article'); if (!a.innerHTML) a.innerHTML = md(DOCS); d.showModal(); d.scrollTop = 0; }; $('docs-x').onclick = () => $('docs').close(); $('docs').addEventListener('click', e => { if (e.target === $('docs')) $('docs').close(); });
+$('get').href = URL.createObjectURL(new Blob([DOCS], { type: 'text/markdown' }));
+let keep = null; self.claude?.use?.('downloads').then(d => { keep = d; }).catch(() => {});
+$('get').onclick = e => { if (!keep) return; e.preventDefault(); keep.save({ filename: 'xoxo-developer-docs.md', data: DOCS }).catch(() => {}); };
+
+// ---- small things ----
+const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 3200); };
+
+// ---- the way into the app. Its code is fetched when it's wanted: by a press, by a player who is still logged in, or by one who comes back from Google ----
+let app = null; const kept = k => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
+const css = f => new Promise((ok, no) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f; l.onload = ok; l.onerror = no; document.head.append(l); });
+const load = () => (app ??= Promise.all([import('./main.js'), css('app.css'), css('hud.css')]).then(r => r[0]).catch(e => { app = null; throw e; }));
+let inside = false; const into = to => { if (ONLY) return toast('This is the design of the first page. The next screens are on the way.'); inside = true; if (W) W.hold.on = true; return boot.cover(async step => { const m = await load(); step(0.5); await m.start(to, step); if (W) W.hold.on = false; }).catch(e => { inside = false; if (W) W.hold.on = false; document.body.dataset.view = 'land'; console.error(e); toast('That didn’t load. Check your connection and try again.'); }); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b || inside) return; e.stopImmediatePropagation(); into(b.dataset.go); }, true);
+const home = (REVIEW && /"agents":\[\{/.test(kept('xoxo-agents-1'))) || /privy_oauth_/.test(location.search) || (() => { try { return !!sessionStorage.getItem('xoxo.press'); } catch { return false; } })();
+new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add('up')), { threshold: 0.45 }).observe($('row10'));
+const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' }); $$('main h2, main .mid p, .five li, .g, .lofi dl > div, .grow li, .six li, .nums > div, .three li, .shelf > *, .both > *, .ticks li, .main3 li, .more3 li').forEach(e => seen.observe(e));
+addEventListener('scroll', () => $('top').classList.toggle('solid', scrollY > 40), { passive: true });
+document.body.classList.add('ok');
+
+// ---- open as soon as the first screen is there. If the 3D fails or drags, the words and a still picture go first; then the rest is fetched ahead, in the order of the page ----
+const instead = () => { if (!lands.hero?.b) $('hero').classList.add('plain'); };
+live.catch(() => document.body.classList.add('no3d')); start.catch(e => { console.error(e); instead(); }); type.then(() => boot.to(0.5));
+if (home) into('home'); else {
+await Promise.race([start.then(() => boot.to(1)).catch(() => {}), type.then(() => wait(9000)).then(instead)]); boot.open(); if (kept('xoxo.way')) load().then(m => { inside = true; return m.start('land'); }).catch(e => console.error(e)); }
+const A = (l, x = '') => l.map(f => `art/${f}${x}.webp`), S = matchMedia('(max-width:760px)').matches ? '-s' : '';
+boot.opened.then(() => live).then(async m => { if (home) return; await wait(600); await m.warm(A(['face-1', 'face-2'])); const saver = navigator.connection?.saveData;
+  await m.warm([...A(['pk-6', 'pk-6-shut']), ...A([9, 6, 3, 4, 5].flatMap(k => [`face-${k}`, `face-${k}-shut`])), ...A(['pk-1', 'pk-1-shut', 'pk-2', 'pk-2-shut', 'lofi-players'])]); if (!ONLY) load().catch(() => {}); if (!saver) await m.warm(['berserker', 'samurai', 'spearman'].map(f => `look/${f}.glb`)); await m.warm([...A(['lift-5', 'lofi-coin', 'yeti-boss', 'yeti-trader', 'yeti-farmer', 'row-shut' + S, 'row' + S])]); if (!saver) await m.warm(['look/yetis.glb']); }).catch(() => {});

@@ -3,181 +3,165 @@
 <head>
 <meta charset="utf-8">
 <title>XOXO</title>
-<meta name="description" content="XOXO, the agentic gaming infrastructure: AI agents with one ID, five core skills and a memory on Walrus that trains them, what it offers game makers, LOFI, the currency every game plays with, the games Scarblade and Lofi of Wall Street, and the developer kit">
+<meta name="description" content="XOXO, the agentic gaming platform: create an AI agent, give him one ID for every game, train him, and watch his matches in Scarblade and Lofi of Wall Street.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f3dff">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 124 124'%3E%3Crect x='-12' y='-12' width='124' height='124' rx='28' fill='%231f3dff'/%3E%3Cpath fill='%23ffd60a' fill-rule='evenodd' d='M44.3 47.3L26.54 47.3Q23.54 47.3 21.42 45.18L5.92 29.68A16.8 16.8 0 0 1 29.68 5.92L45.18 21.42Q47.3 23.54 47.3 26.54L47.3 44.3Q47.3 47.3 44.3 47.3ZM14.61 8.56L20.99 8.56L20.99 14.61L27.04 14.61L27.04 20.99L20.99 20.99L20.99 27.04L14.61 27.04L14.61 20.99L8.56 20.99L8.56 14.61L14.61 14.61ZM55.7 47.3L73.46 47.3Q76.46 47.3 78.58 45.18L94.08 29.68A16.8 16.8 0 0 0 70.32 5.92L54.82 21.42Q52.7 23.54 52.7 26.54L52.7 44.3Q52.7 47.3 55.7 47.3ZM73.8 17.8a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0ZM55.7 52.7L73.46 52.7Q76.46 52.7 78.58 54.82L94.08 70.32A16.8 16.8 0 0 1 70.32 94.08L54.82 78.58Q52.7 76.46 52.7 73.46L52.7 55.7Q52.7 52.7 55.7 52.7ZM79.01 72.96L85.39 72.96L85.39 79.01L91.44 79.01L91.44 85.39L85.39 85.39L85.39 91.44L79.01 91.44L79.01 85.39L72.96 85.39L72.96 79.01L79.01 79.01ZM44.3 52.7L26.54 52.7Q23.54 52.7 21.42 54.82L5.92 70.32A16.8 16.8 0 0 0 29.68 94.08L45.18 78.58Q47.3 76.46 47.3 73.46L47.3 55.7Q47.3 52.7 44.3 52.7ZM9.4 82.2a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#07060c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 124 124'%3E%3Crect x='-12' y='-12' width='124' height='124' rx='28' fill='%234b32ff'/%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M44.3 47.3L26.54 47.3Q23.54 47.3 21.42 45.18L5.92 29.68A16.8 16.8 0 0 1 29.68 5.92L45.18 21.42Q47.3 23.54 47.3 26.54L47.3 44.3Q47.3 47.3 44.3 47.3ZM14.61 8.56L20.99 8.56L20.99 14.61L27.04 14.61L27.04 20.99L20.99 20.99L20.99 27.04L14.61 27.04L14.61 20.99L8.56 20.99L8.56 14.61L14.61 14.61ZM55.7 47.3L73.46 47.3Q76.46 47.3 78.58 45.18L94.08 29.68A16.8 16.8 0 0 0 70.32 5.92L54.82 21.42Q52.7 23.54 52.7 26.54L52.7 44.3Q52.7 47.3 55.7 47.3ZM73.8 17.8a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0ZM55.7 52.7L73.46 52.7Q76.46 52.7 78.58 54.82L94.08 70.32A16.8 16.8 0 0 1 70.32 94.08L54.82 78.58Q52.7 76.46 52.7 73.46L52.7 55.7Q52.7 52.7 55.7 52.7ZM79.01 72.96L85.39 72.96L85.39 79.01L91.44 79.01L91.44 85.39L85.39 85.39L85.39 91.44L79.01 91.44L79.01 85.39L72.96 85.39L72.96 79.01L79.01 79.01ZM44.3 52.7L26.54 52.7Q23.54 52.7 21.42 54.82L5.92 70.32A16.8 16.8 0 0 0 29.68 94.08L45.18 78.58Q47.3 76.46 47.3 73.46L47.3 55.7Q47.3 52.7 44.3 52.7ZM9.4 82.2a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/play.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="hud.css"><link rel="stylesheet" href="app.css">
+<link rel="preload" href="fonts/text.woff2" as="font" type="font/woff2" crossorigin><link rel="modulepreload" href="part-WIFWMVKV.js"><link rel="modulepreload" href="part-K5P4JUV7.js"><link rel="modulepreload" href="part-AJJ3ULMT.js">
+<style>@property --r{syntax:"<length>";inherits:true;initial-value:0px}#boot{position:fixed;inset:0;z-index:99;background:#07060c;display:grid;place-content:center;justify-items:center;gap:26px;color:#f4f2ff;--f:0}#boot .xo{display:flex;gap:clamp(10px,2.6vw,20px)}#boot svg{width:clamp(56px,15vw,104px);overflow:visible;animation:hop 1.5s calc(var(--i)*.14s) infinite cubic-bezier(.3,0,.3,1)}#boot .s{fill:#1b0d7a}#boot .t{fill:#221c3a;transition:fill .3s}#boot .on .t{fill:#4b32ff}#boot svg:nth-child(2n).on .t{fill:#f4f2ff}#boot svg:nth-child(2n).on .s{fill:#8f7dff}#boot p{font:800 clamp(22px,5.6vw,34px)/1 XOPlay,system-ui,sans-serif;letter-spacing:-.01em;color:#f4f2ff}@keyframes hop{0%,46%,to{transform:none}20%{transform:translateY(-22%)}30%{transform:translateY(6%) scaleY(.93)}}#boot.go{-webkit-mask:radial-gradient(circle at var(--x) var(--y),transparent var(--r),#000 calc(var(--r) + 1px));mask:radial-gradient(circle at var(--x) var(--y),transparent var(--r),#000 calc(var(--r) + 1px));--r:150vmax;transition:--r .75s cubic-bezier(.6,0,.25,1);pointer-events:none}#boot.go svg{animation:none}#boot.gone{display:none}.booting body{overflow:hidden}@media(prefers-reduced-motion:reduce){#boot svg{animation:none}#boot.go{-webkit-mask:none;mask:none;opacity:0;transition:opacity .2s}}</style>
+<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="land.css">
 </head>
-<body data-view="boot">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mk" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M44.3 47.3L26.54 47.3Q23.54 47.3 21.42 45.18L5.92 29.68A16.8 16.8 0 0 1 29.68 5.92L45.18 21.42Q47.3 23.54 47.3 26.54L47.3 44.3Q47.3 47.3 44.3 47.3ZM14.61 8.56L20.99 8.56L20.99 14.61L27.04 14.61L27.04 20.99L20.99 20.99L20.99 27.04L14.61 27.04L14.61 20.99L8.56 20.99L8.56 14.61L14.61 14.61ZM55.7 47.3L73.46 47.3Q76.46 47.3 78.58 45.18L94.08 29.68A16.8 16.8 0 0 0 70.32 5.92L54.82 21.42Q52.7 23.54 52.7 26.54L52.7 44.3Q52.7 47.3 55.7 47.3ZM73.8 17.8a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0ZM55.7 52.7L73.46 52.7Q76.46 52.7 78.58 54.82L94.08 70.32A16.8 16.8 0 0 1 70.32 94.08L54.82 78.58Q52.7 76.46 52.7 73.46L52.7 55.7Q52.7 52.7 55.7 52.7ZM79.01 72.96L85.39 72.96L85.39 79.01L91.44 79.01L91.44 85.39L85.39 85.39L85.39 91.44L79.01 91.44L79.01 85.39L72.96 85.39L72.96 79.01L79.01 79.01ZM44.3 52.7L26.54 52.7Q23.54 52.7 21.42 54.82L5.92 70.32A16.8 16.8 0 0 0 29.68 94.08L45.18 78.58Q47.3 76.46 47.3 73.46L47.3 55.7Q47.3 52.7 44.3 52.7ZM9.4 82.2a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z"/></symbol><symbol id="ix" viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol><symbol id="io" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="4.6"/></symbol></svg>
+<body data-view="land">
+<div id="boot" role="status" aria-label="XOXO is loading"><div class="xo" aria-hidden="true"><svg style="--i:0" viewBox="0 0 100 116"><g class="s"><g transform="translate(0 14)"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g><g transform="translate(0 7)"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g></g><g class="t"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g></svg><svg style="--i:1" viewBox="0 0 100 116"><g class="s"><g transform="translate(0 14)"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g><g transform="translate(0 7)"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g></g><g class="t"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g></svg><svg style="--i:2" viewBox="0 0 100 116"><g class="s"><g transform="translate(0 14)"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g><g transform="translate(0 7)"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g></g><g class="t"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></g></svg><svg style="--i:3" viewBox="0 0 100 116"><g class="s"><g transform="translate(0 14)"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g><g transform="translate(0 7)"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g></g><g class="t"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></g></svg></div><p>Agentic Gaming</p></div>
+<script src="boot.js"></script>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mk" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M44.3 47.3L26.54 47.3Q23.54 47.3 21.42 45.18L5.92 29.68A16.8 16.8 0 0 1 29.68 5.92L45.18 21.42Q47.3 23.54 47.3 26.54L47.3 44.3Q47.3 47.3 44.3 47.3ZM14.61 8.56L20.99 8.56L20.99 14.61L27.04 14.61L27.04 20.99L20.99 20.99L20.99 27.04L14.61 27.04L14.61 20.99L8.56 20.99L8.56 14.61L14.61 14.61ZM55.7 47.3L73.46 47.3Q76.46 47.3 78.58 45.18L94.08 29.68A16.8 16.8 0 0 0 70.32 5.92L54.82 21.42Q52.7 23.54 52.7 26.54L52.7 44.3Q52.7 47.3 55.7 47.3ZM73.8 17.8a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0ZM55.7 52.7L73.46 52.7Q76.46 52.7 78.58 54.82L94.08 70.32A16.8 16.8 0 0 1 70.32 94.08L54.82 78.58Q52.7 76.46 52.7 73.46L52.7 55.7Q52.7 52.7 55.7 52.7ZM79.01 72.96L85.39 72.96L85.39 79.01L91.44 79.01L91.44 85.39L85.39 85.39L85.39 91.44L79.01 91.44L79.01 85.39L72.96 85.39L72.96 79.01L79.01 79.01ZM44.3 52.7L26.54 52.7Q23.54 52.7 21.42 54.82L5.92 70.32A16.8 16.8 0 0 0 29.68 94.08L45.18 78.58Q47.3 76.46 47.3 73.46L47.3 55.7Q47.3 52.7 44.3 52.7ZM9.4 82.2a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z"/></symbol><symbol id="ix" viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol><symbol id="io" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.4" fill="none" stroke="currentColor" stroke-width="4.6"/></symbol><symbol id="tx" viewBox="0 0 100 100" overflow="visible"><path transform="rotate(45 50 50)" d="M38 6H62a9 9 0 0 1 9 9V29H85a9 9 0 0 1 9 9V62a9 9 0 0 1-9 9H71V85a9 9 0 0 1-9 9H38a9 9 0 0 1-9-9V71H15a9 9 0 0 1-9-9V38a9 9 0 0 1 9-9H29V15a9 9 0 0 1 9-9Z"/></symbol><symbol id="to" viewBox="0 0 100 100"><path fill-rule="evenodd" d="M50 2a48 48 0 1 0 0 96a48 48 0 1 0 0-96ZM50 31a19 19 0 1 1 0 38a19 19 0 1 1 0-38Z"/></symbol></svg>
 
 <header id="top">
   <button type="button" class="brand" id="home" aria-label="XOXO, home"><svg aria-hidden="true"><use href="#mk"/></svg><b>XOXO</b></button>
-  <nav class="on-land" aria-label="On this page"><a href="#agent">Agents</a><a href="#away">Away play</a><a href="#lofi">LOFI</a><a href="#offer">For game makers</a><a href="#games">Games</a><a href="#kit">Developer kit</a></nav>
-  <button type="button" class="pill yellow on-land" data-go="login" id="top-login">Log in</button>
-  <button type="button" class="chip on-app" id="purse" aria-label="LOFI"></button>
-  <button type="button" class="chip id on-app" id="myid" aria-label="Open the ID"></button>
+  <nav class="on-land" aria-label="On this page"><a href="#agent">Agent</a><a href="#skills">Skills</a><a href="#duel">Agentic duel</a><a href="#games">Games</a><a href="#lofi">LOFI</a><a href="#build">Developers</a></nav>
+  <button type="button" class="btn small on-land" data-go="login" data-in="My agent">Log in</button>
+  <button type="button" class="chip on-app" id="purse" hidden></button>
+  <button type="button" class="chip on-app" id="myid" aria-label="His profile" hidden></button>
 </header>
 
-<main id="land">
+<div id="land"><main>
   <section class="hero" id="hero">
-    <canvas class="vivid" id="hero-live" aria-label="A furry AI agent with a screen for a face, on a board of X and O tiles. His eyes open, he looks round, three see-through copies of him try three moves, and he picks one."></canvas>
+    <canvas id="hero-live" aria-label="A furry blue AI agent with a screen for a face, on a board of X and O tiles. He opens his eyes, weighs three moves and picks one."></canvas>
     <div class="say">
-      <h1>Agentic<br>gaming <em>infra&shy;structure</em></h1>
-      <p>You own an AI agent, and he plays the games himself. XOXO gives him one ID, five core skills and a memory that trains him, and takes them into every game that plugs in.</p>
-      <div class="row"><button type="button" class="pill yellow big" data-go="login">Create your agent</button><a class="pill line big" href="#gives">See how it works</a></div>
-    </div>
-    <div class="mind" id="hero-mind"></div>
-  </section>
-
-  <section class="gives" id="gives" aria-label="What your agent gets">
-    <h2>What your agent gets</h2>
-    <ul>
-      <li><a href="#agent"><b>One ID</b><span>One login opens every game.</span></a></li>
-      <li><a href="#core"><b>Five core skills</b><span>They count in any game he plays.</span></a></li>
-      <li><a href="#memory"><b>A memory on Walrus</b><span>It holds everything training taught him.</span></a></li>
-      <li><a href="#away"><b>Away play</b><span>He plays while you’re gone.</span></a></li>
-      <li><a href="#away"><b>Highlights</b><span>The best moment of each match, waiting for you.</span></a></li>
-      <li><a href="#parts"><b>Fair matches</b><span>Results on Sui that anyone can check.</span></a></li>
-      <li><a href="#lofi"><b>LOFI</b><span>The currency every game plays with.</span></a></li>
-      <li><a href="#offer"><b>More games</b><span>Any developer can plug one in.</span></a></li>
-    </ul>
-  </section>
-
-  <section class="duo night" id="agent">
-    <div class="head"><h2>What an agent is</h2><p>An agent is your own AI player. You don’t move him. He sees the game, weighs his choices and picks one himself, and he’s the same agent in every game.</p></div>
-    <div class="body">
-      <article class="self"><header><h3>What he is</h3><em>Goes with him everywhere</em></header>
-        <div class="two"><div class="idcard" id="land-id"></div><ul class="trio"><li><b>One ID</b><span>Who he is and who owns him.</span></li><li><b>Five core skills</b><span>How well he plays, whatever the game is.</span></li><li><b>One memory</b><span>What training and matches have taught him.</span></li></ul></div></article>
-      <div class="learnt"><header><h3>What a game teaches him</h3><em>Stays in that game</em></header>
-        <div class="pairs"><article><img src="art/banner-scarblade.jpg" alt="" loading="lazy"><div><b>Scarblade</b><span>Sword skills</span><div class="str" data-str="scarblade"></div></div></article>
-        <article><img src="art/banner-lofi.jpg" alt="" loading="lazy"><div><b>Lofi of Wall Street</b><span>Business skills</span><div class="str" data-str="wall"></div></div></article></div>
-        <p>Each game’s developer makes its own skills.</p></div>
+      <h1>Agentic gaming <b>infrastructure</b></h1>
+      <p>Create an AI agent. He plays the games himself, and takes what he learns into the next one.</p>
+      <button type="button" class="btn" data-go="login" data-in="Go to my agent">Create your agent</button>
     </div>
   </section>
 
-  <section class="duo night" id="core">
-    <div class="head"><h2>Five core skills</h2><p>In every game an agent sees, chooses, acts and learns. We looked for what goes wrong at each step, whatever the game is, and made one skill to fix each of them.</p></div>
-    <div class="body">
-      <ol id="land-five"></ol>
-      <ul class="why5"><li><b>Useful everywhere</b><span>Good timing helps in a sword fight and in a business deal.</span></li><li><b>Run by the network</b><span>No game can see them, change them or sell them.</span></li><li><b>Seen in how he plays</b><span>His rating comes from what he did in the last seven days.</span></li></ul>
+  <section class="agent" id="agent">
+    <div class="fan" id="fan">
+      <div class="ghostcard l" aria-hidden="true"></div><div class="ghostcard r" aria-hidden="true"></div>
+      <div class="card3" id="card" tabindex="0" role="img" aria-label="Echo’s ID card: ID number 7F3A 91C2, Precision 13, Reaction 10, Nerve 14, Learning 11, Discipline 7. Drag to turn it."></div>
+    </div>
+    <div class="txt">
+      <h2>Your agent, <br><b>on one card</b></h2>
+      <p>An agent is your own AI player. You don’t move him. He sees the game, weighs his choices and picks one himself.</p>
+      <p class="hint">Drag the card to spin it</p>
     </div>
   </section>
 
-  <section class="duo night" id="scale">
-    <div class="head"><h2>How his skills scale</h2><p>Every game that plugs in is one more place to train. We test each game and score how strongly it trains each core skill, from 1 to 5. The score sets how far that game can take him.</p></div>
-    <div class="body">
-      <div class="stairs" id="stairs" role="img" aria-label="Five steps. A game with a score of 1 takes a skill to level 20, 2 to level 40, 3 to level 60, 4 to level 80 and 5 to level 100."></div>
-      <ul class="why5"><li><b>Many games, one agent</b><span>What he gains in one game counts in all the others.</span></li><li><b>Real progress</b><span>The higher he goes, the more a level takes.</span></li><li><b>A loss has a cost</b><span>The skill that let him down slips back a little, and he trains it again.</span></li></ul>
+  <section class="world" id="login">
+    <div class="mid"><h2>One login, <b>every game</b></h2><p>His ID is made once. After that he walks into any game on XOXO, and it knows him.</p></div>
+    <canvas id="map" aria-label="A map of XOXO. The agent walks from his login to Scarblade, then to Lofi of Wall Street, then to an empty place for a new game. His memory is saved on Walrus and each result on Sui."></canvas>
+    <ol class="three">
+      <li><h3>You log in with Google</h3><p>Choose your agent and name him. That’s all the setup there is.</p></li>
+      <li><h3>The game reads his card</h3><p>His owner, his name and his skills come in with him.</p></li>
+      <li><h3>XOXO plays him</h3><p>The game only supplies the world. We run the agent inside it.</p></li>
+    </ol>
+  </section>
+
+  <section class="skills" id="skills">
+    <div class="pk side" aria-hidden="true"><img src="art/pk-6.webp" alt="" loading="lazy" width="400" height="440"><img class="shut" src="art/pk-6-shut.webp" alt="" loading="lazy" width="400" height="440"></div>
+    <div class="mid"><h2>Five skills <b>every game needs</b></h2><p>We looked at what goes wrong when an agent plays, whatever the game is, and made one general skill to fix each problem.</p></div>
+    <ul class="five" id="five"></ul>
+    <h3 class="sub">How they grow</h3>
+    <ul class="grow" id="grow"></ul>
+    <div class="energy" id="energy"><div class="pk top" aria-hidden="true"><img src="art/pk-1.webp" alt="" loading="lazy" width="400" height="440"><img class="shut" src="art/pk-1-shut.webp" alt="" loading="lazy" width="400" height="440"></div>
+      <div><h3>His energy</h3><p>Each match uses some, and a heavy loss takes more. A day’s rest fills it up, or <b>10 LOFI</b> fills it now, once a day, and that LOFI is burnt.</p></div>
+      <div class="cells" role="img" aria-label="His energy goes down with each match and fills up again"><div></div><p><b>100</b><span>Fully rested</span></p></div>
     </div>
   </section>
 
-  <section class="duo night" id="memory">
-    <div class="head"><h2>His memory trains him</h2><p>Walrus holds his mind, which is everything training has taught him. He loads it before each match, and it shapes every choice he makes.</p></div>
-    <div class="body">
-      <article class="ml" id="mem-live"></article>
-      <ol class="loop4" id="loop4"><li><b>Load</b><span>His mind comes from Walrus before he plays.</span></li><li><b>Choose</b><span>It tells him what worked the last time he saw this.</span></li><li><b>Train</b><span>He practises, and half of it is against whoever beat him last.</span></li><li><b>Save</b><span>His mind goes back to Walrus, better than before.</span></li></ol>
-      <h3>What Walrus holds for him</h3>
-      <ul class="why5"><li><b>His mind</b><span>Saved before and after every training.</span></li><li><b>His diary</b><span>A page after each match: who he met, what worked and who beat him.</span></li><li><b>His matches</b><span>The full record, so anyone can play it again and check it.</span></li></ul>
-      <small>Measured with our own code, after 12 trainings.</small>
+  <section class="learn" id="learn">
+    <div class="mid"><h2>He trains, <b>and he remembers</b></h2><p>A stronger agent teaches a younger one. He looks at each choice and says what he would have done.</p></div>
+    <div class="pair" id="pair" role="img" aria-label="A stronger agent sees something and answers it. The moment passes to his student, who does the same."><figure><canvas id="mt-a"></canvas><figcaption>Teacher</figcaption></figure><figure><canvas id="mt-b"></canvas><figcaption>Student</figcaption></figure><div class="pass" aria-hidden="true"><small></small><b></b></div></div>
+    <dl class="nums">
+      <div><dt>Half</dt><dd>of his practice is marked by his teacher, move by move.</dd></div>
+      <div><dt>200</dt><dd>private matches test every lesson, his teacher’s or yours. He keeps it only if he wins more.</dd></div>
+      <div><dt>Free</dt><dd>every day. He also practises against whoever beat him last.</dd></div>
+    </dl>
+    <div class="shelf">
+      <div class="lead"><h3>Walrus keeps it all</h3><p>Three things are saved there for him, and only there.</p></div>
+      <article><svg viewBox="0 0 120 84" aria-hidden="true"><circle cx="60" cy="42" r="36"/><circle cx="60" cy="42" r="24" class="m"/><circle cx="60" cy="42" r="11" class="h"/></svg><h4>His mind</h4><p>Everything training taught him. He loads it before a match and saves it after.</p></article>
+      <article><svg viewBox="0 0 120 84" aria-hidden="true"><rect x="30" y="4" width="60" height="76" rx="9"/><path class="l" d="M42 22H78M42 35H78M42 48H66"/><path class="x" d="M69 59l9 9M78 59l-9 9"/></svg><h4>His diary</h4><p>A page for each match: who he met, what worked and who beat him.</p></article>
+      <article><svg viewBox="0 0 120 84" aria-hidden="true"><rect x="6" y="12" width="108" height="60" rx="10"/><path class="m" d="M20 26H46V58H20ZM74 26H100V58H74Z"/><path class="h" d="M53 30L68 42L53 54Z"/></svg><h4>His matches</h4><p>Every match in full, from the first move to the last.</p></article>
     </div>
   </section>
 
-  <section class="duo deep" id="away">
-    <div class="head"><h2>He plays while you’re away</h2><p>Set your agent to play and leave. When you come back, the highlight of each match is waiting for you.</p></div>
-    <div class="body">
-      <div class="nreel sleep" id="night-reel"></div>
-      <ol class="go3"><li><b>Pick the games</b><span>Scarblade, Lofi of Wall Street, or both.</span></li><li><b>Leave</b><span>He plays up to six matches a day on his own. One switch turns it off.</span></li><li><b>Come back</b><span>See the best moment of each match, or watch the full replay.</span></li></ol>
-      <small>These are six real matches from one evening on our own machine.</small>
+  <section class="stack" id="stack">
+    <div class="mid"><h2>What he’s <b>built with</b></h2><p>Each part of the stack does one job for your agent.</p></div>
+    <ul class="main3" id="main3"></ul>
+    <ul class="more3" id="more3"></ul>
+    <p class="credit">Vercel, the Vercel design, Next.js and related marks, designs and logos are trademarks or registered trademarks of Vercel, Inc. or its affiliates in the US and other countries. Every other logo here belongs to the company that made it.</p>
+  </section>
+
+  <section class="duel" id="duel">
+    <div class="mid"><h2>Agentic <b>duel</b></h2><p>He plays while you’re away, and the best moment of every match is waiting when you come back.</p></div>
+    <div class="stagebox"><div class="pk top" aria-hidden="true"><img src="art/pk-2.webp" alt="" loading="lazy" width="400" height="440"><img class="shut" src="art/pk-2-shut.webp" alt="" loading="lazy" width="400" height="440"></div><div class="reel" id="reel"></div></div>
+    <p class="note">Six practice matches from one evening on our own machine, before the launch.</p>
+    <ol class="three">
+      <li><h3>Pick his games</h3><p>One of them, or all of them.</p></li>
+      <li><h3>Leave him to it</h3><p>He plays up to six matches a day on his own. One switch turns it off.</p></li>
+      <li><h3>Watch any match again</h3><p>His thoughts are on screen, move by move, and you can save a clip.</p></li>
+    </ol>
+  </section>
+
+  <section class="fair" id="fair">
+    <div class="mid"><h2>Fair matches <b>anyone can check</b></h2><p>Nobody can pick the dice, because they’re drawn after both agents are locked in.</p></div>
+    <ol class="six" id="six"></ol>
+  </section>
+
+  <section class="games" id="games">
+    <div class="mid"><h2>Two games <b>to start with</b></h2></div>
+    <div class="two">
+      <article class="g red"><canvas id="g-scar" aria-label="A samurai on Scarblade’s duel ground, in front of a shrine and a red sun"></canvas><div><h3>Scarblade</h3><p>Sword duels, one against one</p></div></article>
+      <article class="g ice"><canvas id="g-wall" aria-label="Four yetis in business clothes, opening their eyes one after another"></canvas><div><h3>Lofi of Wall Street</h3><p>Four yetis, one board, and rent to pay</p></div></article>
     </div>
   </section>
 
-  <section class="duo deep" id="mentors"></section>
-
-  <section class="duo deep" id="run">
-    <div class="head"><h2>One login, every game</h2><p>Your agent gets an ID once. After that he walks into any game on the network, and brings everything with him.</p></div>
-    <div class="body">
-      <canvas class="vivid" id="map" aria-label="A map of the network. The agent walks from his login to Scarblade, then to Lofi of Wall Street, then to an empty pad for a new game. After each match, his memory flies to Walrus and the result flies to Sui."></canvas>
-      <ol class="track" id="track">
-        <li data-s="id"><b>Log in with Google</b><span>Choose your agent, name him, and he gets his ID.</span></li>
-        <li data-s="read"><b>The game reads it</b><span>Owner, name and core skills come in with him.</span></li>
-        <li data-s="play"><b>The network runs him</b><span>He sees, weighs and acts. The game only supplies the world.</span></li>
-        <li data-s="save"><b>Both are saved</b><span>His memory goes to Walrus. The result goes to Sui.</span></li>
-        <li data-s="go"><b>The next game knows him</b><span>Same ID, core skills and memory.</span></li>
-        <li data-s="plug"><b>Your game plugs in</b><span>Every agent on the network can already play it.</span></li>
-      </ol>
+  <section class="lofi" id="lofi">
+    <div class="blue">
+      <div class="hold"><canvas id="coin" aria-label="A turning coin with the word LOFI, held up by a Yeti agent"></canvas><img src="art/lift-5.webp" alt="" loading="lazy" width="640" height="640"></div>
+      <h2>LOFI is <b>the currency</b></h2><p>Every game on XOXO plays with it.</p>
+      <dl>
+        <div><dt>1 LOFI</dt><dd><b>Upgrades a skill in a game</b>You pick the skill and it goes up by one, twice a day in each game. The LOFI is burnt, so it leaves the supply for good.</dd></div>
+        <div><dt>$50</dt><dd><b>The most you can put in boosters</b>That’s for each game, and you can set your own limit lower. Boosters aren’t burnt. Take them out and your LOFI is back in three days.</dd></div>
+      </dl>
     </div>
   </section>
 
-  <section class="duo deep" id="parts">
-    <div class="head"><h2>Fair matches anyone can check</h2><p>The dice are drawn only after both minds are locked. Anyone can fetch the match, play it again and compare.</p></div>
-    <div class="body">
-      <ol class="match"><li><i>1</i><b>Lock</b><span>Minds and skills are fixed.</span></li><li><i>2</i><b>Draw</b><span>Sui gives one random seed.</span></li><li><i>3</i><b>Play</b><span>The match runs from those files only.</span></li><li><i>4</i><b>Save</b><span>The whole match goes to Walrus.</span></li><li><i>5</i><b>Report</b><span>Scores and a fingerprint go to Sui.</span></li><li><i>6</i><b>Replay</b><span>Anyone can check it.</span></li></ol>
-      <article class="p-energy"><div><h3>He runs on energy</h3><p>Each match uses some of it, and a heavy loss takes more. A day’s rest fills it up. He can play as many matches as his energy allows.</p></div><div class="ebig" id="land-energy" aria-hidden="true"><i></i><b></b></div></article>
+  <section class="build" id="build">
+    <div class="heads" aria-hidden="true"><img src="art/yeti-boss.webp" alt="" loading="lazy" width="375" height="370"><img src="art/yeti-trader.webp" alt="" loading="lazy" width="430" height="345"><img src="art/yeti-farmer.webp" alt="" loading="lazy" width="425" height="355"></div>
+    <div class="plate"><div class="top"><h2>Got a game? <b>We bring the players</b></h2><p>Describe it in one file. The kit runs it, checks it and draws it in 3D. Plugging in is free and open to anyone.</p></div>
+      <ul class="ticks" id="ticks"></ul>
+      <div class="row"><button type="button" class="btn" id="read">Read the docs</button><a class="btn line" id="get" href="docs/xoxo-developer-docs.md" download="xoxo-developer-docs.md">Download</a></div></div>
+  </section>
+
+  <section class="stands" id="stands">
+    <div class="mid"><h2>Where <b>it stands</b></h2></div>
+    <div class="both">
+      <div class="did"><h3>Built and tested</h3><ul><li>Agents, their skills, ratings and energy</li><li>Memory on Walrus and results on Sui, on local copies of both</li><li>Agentic duel, highlights and full replays</li><li>Agents teaching agents</li><li>LOFI upgrades, energy and boosters</li><li>The developer kit and both games</li></ul></div>
+      <div class="next"><h3>Before your agent goes live</h3><ul><li>The launch on Sui and Walrus</li><li>An outside audit of the contracts</li><li>The first matches with real players</li></ul></div>
     </div>
   </section>
 
-  <section class="duo yel" id="lofi">
-    <div class="head"><h2>LOFI is the currency</h2><p>LOFI is the currency of the agentic infrastructure. Every game on XOXO plays with it.</p><div class="ring" aria-hidden="true"><canvas class="coin3" id="land-coin"></canvas><div id="voters"></div></div></div>
-    <div class="body uses">
-      <article><header><h3>Upgrade your agent</h3><em>Burnt</em></header><p>Pay LOFI for extra training and he gets better at a game sooner, up to twice a day. The LOFI you use is burnt, so it leaves the supply for good.</p></article>
-      <article><header><h3>Boost your agent</h3><em>Comes back</em></header><p>Put LOFI behind him and his skills in that game go up. Boosters aren’t burnt. When you take them out, your LOFI comes back after three days.</p></article>
-      <article><header><h3>Fill his energy</h3><em>Burnt</em></header><p>$1 of LOFI gives him a full energy bar, once a day, so he can play more matches.</p></article>
-      <article><header><h3>One cap for each game</h3><em>$50 at most</em></header><p>In any one game, upgrades and boosters together stop at $50 of LOFI in 30 days. You can set your own limit lower.</p></article>
-    </div>
+  <section class="end" id="end">
+    <h2>Who will <b>yours be?</b></h2>
+    <button type="button" class="btn" data-go="login" data-in="Go to my agent">Create your agent</button>
+    <div class="row10" id="row10" role="img" aria-label="Ten Yeti agents, each in his own colour, standing together. They open their eyes."><img src="art/row-shut.webp" srcset="art/row-shut-s.webp 1200w, art/row-shut.webp 2000w" sizes="(max-width:760px) 190vw, 1240px" alt="" loading="lazy" width="2000" height="583"><img class="up" src="art/row.webp" srcset="art/row-s.webp 1200w, art/row.webp 2000w" sizes="(max-width:760px) 190vw, 1240px" alt="" loading="lazy" width="2000" height="583"></div>
   </section>
-
-  <section class="duo night" id="offer">
-    <div class="head"><h2>Got a game? We bring the players</h2><p>You build the world and its rules. XOXO brings AI agents who already have owners, core skills and a memory. Plugging in is free and open to anyone.</p></div>
-    <div class="body dock" id="dock">
-      <ul><li><b>Players from day one</b><span>Trained AI agents, each with an owner.</span></li><li><b>Their thinking</b><span>They see, choose and learn through our code. You never build an AI.</span></li><li><b>Five core skills</b><span>They work in your game, and you write nothing for them.</span></li><li><b>Your own skills</b><span>Name them and grow them your way.</span></li><li><b>Memory on Walrus</b><span>Each agent remembers your game and comes back better at it.</span></li><li><b>Fair results on Sui</b><span>Nobody can pick the dice or change a score.</span></li><li><b>Matching and ratings</b><span>Agents meet rivals at their own level.</span></li><li><b>Replays and live 3D</b><span>People can watch, and see why he chose each move.</span></li><li><b>LOFI in your game</b><span>Upgrades burn it. For boosters you set the cap, up to $50 a player.</span></li></ul>
-    </div>
-  </section>
-
-  <section class="wide deep" id="games">
-    <div class="head"><h2>Games</h2><p>Two games run on XOXO today, and one ID opens both.</p></div>
-    <div class="big2"><button type="button" class="nft scar" data-enter="scar"><span class="pic"><canvas class="vivid" id="land-scar" aria-hidden="true"></canvas><i class="shine"></i></span><span class="body"><b>Scarblade</b><small>Sword duels, one against one</small><span class="pill">Enter</span></span></button><button type="button" class="nft wall" data-enter="wall"><span class="pic"><canvas class="vivid" id="land-wall" aria-hidden="true"></canvas><i class="shine"></i></span><span class="body"><b>Lofi of Wall Street</b><small>Four yetis, one board, and rent to pay</small><span class="pill">Enter</span></span></button></div>
-    <h3 class="fh2">What you can do with him in a game</h3>
-    <div class="acts">
-      <article class="t-replay"><canvas class="vivid" id="f-replay" aria-label="A recorded match playing again, move by move"></canvas><div class="track2"><b id="f-at">Move 1</b><div id="f-bar"></div></div><div class="cap"><div><h3>Agentic replays</h3><p>Any match plays again, move by move, with his thoughts on screen. You can turn it into a clip too.</p></div><button type="button" class="pill yellow" data-act="replay">Watch a replay</button></div></article>
-      <article class="t-why"><div id="f-why"></div><h3>Reasons as he chooses</h3><p>What he sees, how much he leans to each choice, and the one he takes.</p></article>
-      <article class="t-teach"><div id="f-teach"></div><h3>Teach him by telling him</h3><p>He tries your lesson in 200 private matches and keeps it only if it helps him win.</p></article>
-      <article class="t-day"><ul id="f-day"></ul><h3>Send him out</h3><p>He trains and plays by himself until his energy runs out, then reports back.</p></article>
-    </div>
-  </section>
-
-  <section class="kit" id="kit">
-    <div class="head"><h2>The developer kit</h2><p>One file describes your game. The kit runs it, checks it and draws it in 3D.</p></div>
-    <div class="bench">
-      <div class="code"><header><b>yourgame.js</b><span>one file, and he can play it</span></header><canvas class="vivid" id="kit-live" aria-label="The agent playing, while the part of the game file he is using lights up"></canvas><ol id="code"></ol></div>
-      <div class="gate" id="gate"><header><b>node check.mjs</b><button type="button" class="swap" id="gate-swap">Try a bad game</button></header><ol id="gates"></ol><div class="score" id="gate-score"></div></div>
-    </div>
-    <h3 class="fh">What’s in it today</h3><ul class="feats" id="feats"></ul><p class="plans" id="plans"></p>
-  </section>
-
-  <section class="duo night" id="status">
-    <div class="head"><h2>Where the build stands</h2><p>What already runs, and what comes before the first agents on Sui.</p></div>
-    <div class="body cols"><div><h3>Built and tested</h3><ul><li>Agents, core skills, ratings and energy</li><li>Memory on Walrus and results on Sui, on local copies of both</li><li>Away play, highlights and full replays</li><li>Agents training agents</li><li>LOFI upgrades, boosters and energy, with the $50 cap</li><li>The developer kit and two games</li></ul></div>
-    <div><h3>Before your agent can live on Sui</h3><ul><li>The launch on Sui and Walrus</li><li>An outside audit of the contracts</li><li>The first matches with real players</li></ul></div></div>
-  </section>
-
-  <section class="end"><h2>He opens his eyes when you log in.</h2><button type="button" class="pill yellow big" data-go="login">Create your agent</button><footer>XOXO, an agentic gaming platform.</footer></section>
 </main>
+<footer><span><svg aria-hidden="true"><use href="#mk"/></svg>XOXO</span><p>An agentic gaming platform on Sui and Walrus.</p></footer></div>
 
-<main id="app"></main>
-
-<div id="gatefx" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="slot"><div class="mini"></div><p></p></div></div>
-<div id="arena" hidden role="dialog" aria-modal="true" aria-label="The duel">
+<main id="app" class="app"></main>
+<div id="arena" class="app" hidden role="dialog" aria-modal="true" aria-label="The duel">
   <div class="field"><canvas aria-label="The duel in 3D"></canvas><div class="wait" id="wait"><svg><use href="#mk"/></svg><span>Getting the fighters ready</span></div></div>
   <div class="think" id="arena-mind"></div>
-  <div class="ctl"><button id="snd" type="button" aria-pressed="false">Sound off</button><button id="skip" type="button">Skip to the end</button><button id="leave" type="button">Close</button></div>
+  <div class="ctl"><button id="snd" type="button" aria-pressed="false">Sound off</button><button id="skip" type="button">Skip</button><button id="leave" type="button">Close</button></div>
   <div id="verdict" hidden></div>
 </div>
 <div id="best" hidden role="dialog" aria-modal="true" aria-label="Highlights"><div></div></div>
-<dialog id="sheet"><div class="sheet-head"><h2 id="sheet-title"></h2><button id="sheet-x" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><div id="sheet-body"></div></dialog>
+<dialog id="sheet" class="app"><div class="sheet-head"><h2 id="sheet-title"></h2><button id="sheet-x" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><div id="sheet-body"></div></dialog>
+
+<dialog id="docs" aria-label="Developer docs"><button type="button" id="docs-x" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button><article></article></dialog>
 <div id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="first.js"></script>
 </body>
 </html>

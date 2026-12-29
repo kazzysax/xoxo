@@ -70,6 +70,7 @@ export function houses() {
 const KEY = 'xoxo-agents-1';
 const blank = () => ({ v: 1, lofi: 0, agents: [], current: null });
 export function load() {
+  if (typeof REVIEW !== 'undefined' && !REVIEW) return blank(); // the live site never opens a practice agent an old test version left in this browser
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s?.v === 1 && Array.isArray(s.agents)) return s; } catch {}
   return blank();
 }
@@ -82,7 +83,7 @@ export const tapeOf = (seats, seed) => ({ seats: seats.map(pack), seed });
 export const state = load();
 export let kept = true;
 export function save() {
-  if (live) return;
+  if (live || (typeof REVIEW !== 'undefined' && !REVIEW)) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); kept = true; }
   catch { kept = false; }
 }
@@ -125,7 +126,7 @@ export function left(a) {
   roll(a);
   return {
     session: Math.max(0, 1 - a.p.ownToday),
-    extra: live ? 0 : Math.max(0, OWN.burnsADay - a.p.burnsToday), // paid with LOFI, which is burnt
+    extra: 0,
   };
 }
 
@@ -479,4 +480,19 @@ export const MOVE_SAY = { CUT: 'cut', THRUST: 'lunge', RAISE: 'wind up a big one
 export function muse(a) {
   const H = houses(), h = H[a.diary.length % H.length], seed = kit.seedFrom('muse', a.id, a.diary.length);
   return film([seatOf(a), { kind: h.kind, mind: Buffer.from(h.mind), marks: [...h.marks], boost: [...h.boost], unlocks: h.unlocks, gen: [...h.general] }], seed);
+}
+
+// ---- upgrades: 1 LOFI raises one of his skills in this game by one, twice a day, and that LOFI is burnt ----
+const UPS = 2;
+export const upsLeft = a => Math.max(0, UPS - (a.p.upDay === today() ? a.p.ups ?? 0 : 0));
+export function upgrade(a, k) {
+  if (!upsLeft(a)) throw new Error('He’s had both of today’s upgrades here.'); if (state.lofi < 1) throw new Error('Not enough LOFI. An upgrade costs 1.'); if (a.p.marks[k] >= OWN.ceiling) throw new Error('That skill is as high as it goes.');
+  a.p.ups = (a.p.upDay === today() ? a.p.ups ?? 0 : 0) + 1; a.p.upDay = today(); a.p.marks[k]++; state.lofi -= 1; save();
+}
+
+// ---- energy: 10 LOFI fills the bar, once a day, and that LOFI is burnt ----
+export const FILL = 10, filled = a => a.filled === today();
+export function fill(a) {
+  if (filled(a)) throw new Error('His energy was already filled today.'); if (energy(a) >= ENERGY.full) throw new Error('He’s fully rested.'); if (state.lofi < FILL) throw new Error('Not enough LOFI. A full bar costs 10.');
+  a.filled = today(); a.energy = { left: ENERGY.full, at: now() }; state.lofi -= FILL; save();
 }

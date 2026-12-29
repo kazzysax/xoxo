@@ -1,10 +1,12 @@
-// XOXO: the page about the infrastructure, the login that makes an ID, and the app (games, agent, duels, a live round).
+// The app behind the first page: the login that makes an ID, his home, the games, duels and past matches. It's fetched when somebody heads for it (first.js).
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
-import { Display, PlayerShow, AtlasMap, CoinShow, coinStrip, clock, fonts, calm } from './world.js';
+import { Display, PlayerShow, coinStrip, clock, calm, FILES } from './world.js';
+import { helpOthers, warm, hold } from './load.js';
+import { FACE, SCAR, ME, WALL } from './tiny.js';
+import { idCard, frame } from './card.js';
 import * as L from './live.js'; // the real network, once it's up
 import { door, onDoor, openDoor, expected, press, pressed, words as doorWords } from './login.js';
-import { landAway } from './land-away.js'; // the first page: he plays while you're away, and agents training agents
 import SHOW from './show.json';
 import KIT from './kit.json';
 
@@ -28,21 +30,25 @@ let lastLesson = null, dayReport = null, busy = false, again = false, boosting =
 function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4200); }
 const tryIt = fn => { try { return fn(); } catch (e) { console.error(e); toast(e.message); return null; } };
 const breathe = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
-const face = (kind, cls = '') => `<img class="face ${cls}" src="faces/${N.WHO[kind]}.jpg" alt="" width="84" height="67">`;
-const mugOf = (kind, cls = '') => `<img class="face ${cls}" src="faces/${agentOf(kind)}.jpg" alt="" width="84" height="67">`; // the agent himself, outside any game
+const face = (kind, cls = '') => `<img class="face ${cls}" src="faces/${N.WHO[kind]}.webp" loading="lazy" alt="" width="84" height="67">`;
+const mugOf = (kind, cls = '') => `<img class="face ${cls}" style="background-image:url(${FACE[kind % 10]})" src="faces/${agentOf(kind)}.webp" loading="lazy" alt="" width="84" height="67">`; // the agent himself, outside any game
 const xo = i => `<svg aria-hidden="true"><use href="#${i ? 'io' : 'ix'}"/></svg>`;
 const backIn = a => Math.max(1, a.p.injuredUntil - N.today() + 1);
 
 // ---- his ID ----
-const idOf = a => { const h = a.id.toUpperCase(); return `XO ${h.slice(0, 4)} ${h.slice(4, 8)}`; };
+const idOf = a => { const h = a.id.toUpperCase(); return `${h.slice(0, 4)} ${h.slice(4, 8)}`; };
 /** A pattern of X's and O's that belongs to this ID alone, mirrored like a crest. */
 const crest = id => { const bits = parseInt(id.slice(8, 16), 16); let o = ''; for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) { const c = x > 2 ? 4 - x : x, k = y * 3 + c, v = (bits >>> (k * 2 % 30)) & 3; o += `<i class="${v === 0 ? 'x' : v === 1 ? 'o' : v === 2 ? 'x dim' : 'o dim'}" style="--d:${y + x}">${xo(v & 1)}</i>`; } return `<span class="crest" aria-hidden="true">${o}</span>`; };
 const pips = (n, of = 5) => `<span class="pp" aria-label="${n} of ${of}">${Array.from({ length: of }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
-function idCard(a, { mint = false } = {}) {
-  return `<div class="idc ${mint ? 'mint' : ''}"><div class="notch"></div><div class="shot"><canvas data-face="${agentOf(a.kind)}" aria-label="${esc(a.name)} opens his eyes"></canvas></div>
-    <div class="who"><b>${esc(a.name)}</b><span>${AGENTS[a.kind][0]}, level ${N.level(a)}</span></div>${crest(a.id)}<p class="no">${idOf(a)}</p>
-    <p class="cs">Core skills</p><ul>${N.GENERAL.map((g, i) => `<li><span>${g}</span><b>${a.rating[i]}</b></li>`).join('')}</ul><div class="opens"><span>Opens</span><b>Scarblade</b><b>Lofi of Wall Street</b><b class="next">the next game</b></div><i class="shine"></i></div>`;
+/** His card in 3D, the same one as on the first page. It turns by itself and spins when it's dragged. */
+function card(a, id = 'card3') {
+  const e = $(id); if (!e) return; const c = idCard(e, { name: esc(a.name), id: a.id.slice(0, 8), skills: [...a.rating] }, { still }); e.setAttribute('aria-label', `${a.name}\u2019s ID card. ${N.GENERAL.map((g, i) => `${g} ${a.rating[i]}`).join(', ')}. Drag to turn it.`);
+  shows[id]?.close(); const d = (shows[id] = new Display(c.canvas, { who: agentOf(a.kind), mode: 'stage', pal: 'day', quiet: true, thoughts: [], zoom: 0.62, rise: 0.02, tip: 0.35 })); still1(d); d.spin = -0.12; d.ready.catch(e => console.error(e));
 }
+const still1 = d => { d.T = { sense: 1.9, weigh: 1e6 }; d.AT = { sense: 0, weigh: 1.9, end: 2e6 }; }; // he stands and breathes
+const cardBox = id => `<div class="holder"><div class="card3" id="${id}" tabindex="0" role="img"></div></div>`;
+/** The fighter he sends into Scarblade: the player's own choice, or the one that suits him. */
+const fighter = a => a.look ?? a.kind, dress = (a, rec) => { rec.who = [N.WHO[fighter(a)], rec.who[1]]; return rec; };
 
 // ---- what goes through his mind ----
 const HUSH = new Set(['always', 'again']);
@@ -75,7 +81,8 @@ const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(
 const WAY_ICON = { google: '<path d="M20.5 12.2H12v3.4h4.9c-.5 2.3-2.4 3.7-4.9 3.7a5.3 5.3 0 1 1 3.5-9.3l2.5-2.5A8.8 8.8 0 1 0 12 20.8c5 0 8.7-3.5 8.5-8.6z" class="f"/>' };
 function vLogin() {
   const w = doorWords();
-  return `<section class="login"><div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div><div class="box"><h1>Log in once</h1><p>Continue with Google, then create your agent and name him. That one login opens every game on XOXO.</p><button type="button" class="pill yellow big wide google" data-act="google" aria-busy="${w.busy}"><svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON.google}</svg><span>${w.label}</span></button><p class="fine${w.bad ? ' bad' : ''}" id="way-note" role="status">${esc(w.note)}</p></div></section>`;
+  const side = (k, c) => `<div class="ghostcard ${c}" aria-hidden="true">${frame()}<img src="art/face-${k}.webp" alt=""></div>`;
+  return `<section class="login"><div class="fan">${side(1, 'l')}${side(2, 'r')}<div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div></div><div class="box"><h1>Log in <b>once</b></h1><p>Then create your agent and name him. That’s every game on XOXO opened.</p><button type="button" class="btn google" data-act="google" aria-busy="${w.busy}"><svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON.google}</svg><span>${w.label}</span></button><p class="fine${w.bad ? ' bad' : ''}" id="way-note" role="status">${esc(w.note)}</p></div></section>`;
 }
 onDoor(() => { if (view === 'login') { if (door.me && !N.current()) return void letIn(); const b = document.querySelector('.google'), w = doorWords(); if (b) { b.setAttribute('aria-busy', w.busy); b.querySelector('span').textContent = w.label; $('way-note').textContent = w.note; $('way-note').classList.toggle('bad', !!w.bad); } } else if (view === 'create' && !door.review && !door.me) go('login'); });
 /** The way in. For real, the whole page leaves for Google and comes back to where it was. */
@@ -102,12 +109,12 @@ const draft = () => { try { return JSON.parse(localStorage.getItem(SETUP))?.[doo
 const keepDraft = d => { try { localStorage.setItem(SETUP, JSON.stringify({ [door.me.address]: d })); return true; } catch { return false; } };
 const waitWords = () => { const d = draft(); return d ? `<b>${esc(d.name)} is saved in this browser.</b> He isn’t on Sui yet. When XOXO launches there, log in here and create him with one tap.` : '<b>You’re logged in.</b> Choose your agent and name him now. He’s created on Sui when XOXO launches there.'; };
 function vCreate() {
-  return `<section class="make"><canvas class="vivid" id="pick-live" aria-label="${AGENTS[pick][0]}, in 3D"></canvas><button type="button" class="arrow prev" data-step="-1" aria-label="Previous agent"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-step="1" aria-label="Next agent"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
-    <div class="box"><h1>Create your agent</h1><p id="pd"></p><div class="faces" role="group" aria-label="Choose your agent">${AGENTS.map(([n], i) => `<button type="button" data-pick="${i}" aria-pressed="${i === pick}" aria-label="${n}">${mugOf(i)}</button>`).join('')}</div><form id="make"><label for="nm" class="sr">Name your agent</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Name him" value="${esc(draft()?.name ?? '')}"><button class="pill yellow" type="submit">${waiting() ? 'Save him' : 'Create him'}</button></form>${waiting() ? `<div class="wait4"><p id="w4">${waitWords()}</p>${addressRow()}<button type="button" class="link" data-act="logout">Log out</button></div>` : door.first?.allows && !door.review ? `<div class="sign"><p>${esc(door.first.never[0])} For ${door.first.days} days he may play and train for you, also while you’re away.</p><details><summary>What you agree to</summary><ul>${[...door.first.allows, ...door.first.never, ...door.first.stop, door.first.after].map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>` : ''}</div></section>`;
+  return `<section class="make"><canvas class="vivid" id="pick-live" aria-label="An agent to choose, in 3D. Drag to turn him"></canvas><button type="button" class="arrow prev" data-step="-1" aria-label="Previous agent"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-step="1" aria-label="Next agent"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+    <div class="box"><p class="hint">Drag to turn him round</p><h1>Create <b>your agent</b></h1><p id="pd"></p><div class="faces" role="group" aria-label="Choose your agent">${AGENTS.map(([, t], i) => `<button type="button" data-pick="${i}" aria-pressed="${i === pick}" aria-label="${esc(t)}">${mugOf(i)}</button>`).join('')}</div><form id="make"><label for="nm" class="sr">Name your agent</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Name him" value="${esc(draft()?.name ?? '')}"><button class="btn" type="submit">${waiting() ? 'Save him' : 'Create him'}</button></form>${waiting() ? `<div class="wait4"><p id="w4">${waitWords()}</p>${addressRow()}<button type="button" class="link" data-act="logout">Log out</button></div>` : door.first?.allows && !door.review ? `<div class="sign"><p>${esc(door.first.never[0])} For ${door.first.days} days he may play and train for you, also while you’re away.</p><details><summary>What you agree to</summary><ul>${[...door.first.allows, ...door.first.never, ...door.first.stop, door.first.after].map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>` : ''}</div></section>`;
 }
-const pickWords = () => `<b>${AGENTS[pick][0]}.</b> ${AGENTS[pick][1]}`;
+const pickWords = () => AGENTS[pick][1];
 function vIssue(a) {
-  return `<section class="issue"><div class="idcard">${idCard(a, { mint: true })}</div><div class="box"><h1>${esc(a.name)} has his ID</h1><p>He walks into every game with this. You won’t log in again.</p>${addressRow()}<button type="button" class="pill yellow big wide" data-go="home">Open his dashboard</button></div></section>`;
+  return `<section class="issue">${cardBox('card3')}<div class="box"><h1>${esc(a.name)} <b>has his card</b></h1><p>He walks into every game with it. Drag it to turn it round.</p><button type="button" class="btn" data-go="home">Take him home</button>${addressRow()}</div></section>`;
 }
 
 // ---- home: him on top, the games as living cards ----
@@ -120,26 +127,35 @@ function idle(a) {
 }
 const say = line => { words = { id: N.current()?.id, line }; const e = $('line'); if (e) { e.textContent = line; e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); } };
 function mainButton(a) {
-  const l = N.left(a), hurt = N.injured(a), turns = l.session || N.canPlay(a);
-  return turns ? '<button type="button" class="pill yellow big" data-act="own">Send him out</button>' : false ? '<button type="button" class="pill yellow big" data-act="heal">Heal him, 1 medal</button>' : `<button type="button" class="pill yellow big" disabled>Resting</button>`;
+  return N.left(a).session || N.canPlay(a) ? '<button type="button" class="btn" data-act="own">Send him out</button>' : '<button type="button" class="btn" disabled>Resting</button>';
 }
 /** Time to rest, in words. */
 const hrs = h => { const m = Math.max(1, Math.ceil(h * 60 - 0.01)); return m < 60 ? `${m} min` : m < 300 && m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.ceil(m / 60)} h`; };
 /** His energy: the only thing that limits how many matches he plays. */
-const energyBar = a => { const e = Math.floor(N.energy(a)), full = N.ENERGY.full; return `<div class="energy ${N.canPlay(a) ? '' : 'low'}" role="img" aria-label="Energy, ${e} of ${full}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2L4 14h6.5L9 22l10-13h-6.6z"/></svg><i><u style="width:${e / full * 100}%"></u></i><b>${e}</b><span>${e >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}`}</span></div>`; };
+const energyBar = a => { const e = Math.floor(N.energy(a)), full = N.ENERGY.full, n = Math.round(e / full * 10); return `<div class="power ${N.canPlay(a) ? '' : 'low'}" role="img" aria-label="Energy, ${e} of ${full}"><i>${Array.from({ length: 10 }, (_, i) => `<u class="${i < n ? '' : 'off'}"></u>`).join('')}</i><p><b>${e}</b><span>${e >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}`}</span></p></div>`; };
 const coin = '<i class="lc" aria-hidden="true"></i>';
-const ICON = { replay: '<path d="M4 12a8 8 0 1 0 2.6-5.9M4 3v5h5"/><path d="M10 8.6v6.8l5.4-3.4z" class="f"/>', memory: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/>', core: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3" class="f"/>' };
-const quick = a => [['replay', 'Replays', (n => n ? `${n} past match${n === 1 ? '' : 'es'}` : 'None yet')(N.matches(a).length), 'data-go="away"'], ['memory', 'Memory', a.diary.length ? `${a.diary.length} page${a.diary.length === 1 ? '' : 's'}` : 'No pages yet', 'data-open="memory"'], ['core', 'Core skills', `Level ${N.level(a)}`, 'data-open="about"']].map(([k, t, n, d]) => `<button type="button" ${d}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg><b>${t}</b><small>${n}</small></button>`).join('');
-const gameCard = (a, id) => { const sc = id === 'scar', l = N.left(a), w = N.forGame(a, 'lofi-of-wall-street'); return `<button type="button" class="nft ${id}" data-enter="${id}"><span class="pic"><canvas class="vivid" id="live-${id}" aria-hidden="true"></canvas><i class="shine"></i></span><span class="tag">${idOf(a).slice(0, 7)}</span><span class="body"><b>${sc ? 'Scarblade' : 'Lofi of Wall Street'}</b><small>${sc ? (a.p.wins + a.p.losses + a.p.draws ? `${a.p.wins + a.p.losses + a.p.draws} match${a.p.wins + a.p.losses + a.p.draws === 1 ? '' : 'es'} played` : 'New to this game') : w ? `${w.played} match${w.played === 1 ? '' : 'es'} played` : 'New to this game'}</small><span class="stat">${sc ? `<em>${a.p.wins}<i>won</i></em><em>${a.p.medals}<i>medal${a.p.medals === 1 ? '' : 's'}</i></em>` : `<em>${w?.wins ?? 0}<i>won</i></em>${w ? `<em>${w.sessions}<i>trained</i></em>` : ''}`}</span></span></button>`; };
+const GO = '<svg class="to" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const line1 = (t, n, d) => `<button type="button" ${d}><b>${t}</b><small>${n}</small>${GO}</button>`;
+/** The first pictures of home. A tiny copy is in this file, the sharp one is a small file, and the 3D takes over when it's ready. */
+const wideMe = matchMedia('(min-width:760px)'), end = () => (wideMe.matches ? '-w' : '') + '.webp';
+const PIC = { me: a => `stills/me-${a.kind}${end()}`, scar: a => `stills/scar-${N.WHO[fighter(a)]}${end()}`, wall: () => `stills/wall${end()}` };
+const poster = (url, tiny) => `<i class="still" style="background-image:url(${url}),url(${tiny})"></i>`;
+const pictures = to => { const a = N.current(); return to !== 'home' || !a ? null : Promise.race([Promise.all(Object.values(PIC).map(f => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = f(a); }))), new Promise(r => setTimeout(r, 6000))]); };
+const gameCard = (a, id) => { const sc = id === 'scar', w = N.forGame(a, 'lofi-of-wall-street'), n = sc ? a.p.wins + a.p.losses + a.p.draws : w?.played ?? 0, won = sc ? a.p.wins : w?.wins ?? 0; return `<button type="button" class="g ${sc ? 'red' : 'ice'}" data-enter="${id}">${sc ? poster(PIC.scar(a), SCAR[fighter(a)]) : poster(PIC.wall(), WALL)}<canvas class="vivid" id="live-${id}" aria-hidden="true"></canvas><span><b>${GAMES[id]}</b><small>${n ? `${won} won of ${n}` : 'New to him'}</small></span></button>`; };
 // ---- playing while his owner is away ----
 const GAMES = { scar: 'Scarblade', wall: 'Lofi of Wall Street' };
 const GI = { scar: '<path d="M5 19l3-3M4 15l5 5M8 16L20 4v4L11 18"/>', wall: '<path d="M4 20h16M6 20v-7h3v7M11 20V8h3v12M16 20V4h3v16"/>' };
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('ch') ? 'es' : 's'}`;
-/** The switch, his two games, and what he has to tell. */
-function awayBox(a) {
-  const w = N.awayOf(a), n = N.unseen(a).length;
+/** Home keeps his replays: what is new since his owner left, and every past match. */
+function replays(a) {
+  const n = N.unseen(a).length, all = N.matches(a).length;
   const news = telling ? `<p class="news tell" role="status"><svg aria-hidden="true"><use href="#mk"/></svg><b>He’s telling you about it</b></p>` : n ? `<button type="button" class="news" data-go="away"><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span><b>${many(n, 'match')} while you were away</b><small>${esc(N.unseen(a)[0].hl?.title ?? 'See how he did')}. Watch the highlights</small></span></button>` : '';
-  return `<div class="awaybox ${w.on ? 'on' : ''}">${news}<button type="button" class="sw" role="switch" aria-checked="${w.on}" data-act="away"><span><b>Play while I’m away</b><small>${w.on ? 'He plays up to 6 matches a day on his own' : 'He waits for you when you leave'}</small></span><i><u></u></i></button><div class="which" role="group" aria-label="The games he plays alone">${Object.entries(GAMES).map(([k, t]) => `<button type="button" data-away="${k}" aria-pressed="${w.games[k]}" ${w.on ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>${t}</button>`).join('')}</div></div>`;
+  return `<div class="quick" id="replays">${news}${line1('Past matches', all ? `${all} to watch` : 'None yet', 'data-go="away"')}</div>`;
+}
+/** Agentic duel, in his profile: the switch and the games he plays alone. */
+function awayBox(a) {
+  const w = N.awayOf(a);
+  return `<div class="awaybox ${w.on ? 'on' : ''}"><button type="button" class="sw" role="switch" aria-checked="${w.on}" data-act="away"><span><b>Agentic duel</b><small>${w.on ? 'He plays while you’re away, up to 6 matches a day' : 'Off. He waits for you when you leave'}</small></span><i><u></u></i></button><div class="which" role="group" aria-label="The games he plays alone">${Object.entries(GAMES).map(([k, t]) => `<button type="button" data-away="${k}" aria-pressed="${w.games[k]}" ${w.on ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true">${GI[k]}</svg>${t}</button>`).join('')}</div></div>`;
 }
 /** The other game's module, for the matches he plays there alone. Null if it can't play without its screen. */
 const alone = async () => {
@@ -152,7 +168,7 @@ async function comeBack() {
   if (N.live) return tellNews();
   const a = N.current(); if (!a?.leftAt || telling) return;
   if (busy || view === 'wall' || !$('arena').hidden) return void N.returned(a); // not in the middle of a match: he tells it when you're done
-  const box = () => { const e = document.querySelector('.awaybox'); if (e && view === 'home') e.outerHTML = awayBox(a); };
+  const box = () => { const e = $('replays'); if (e) e.outerHTML = replays(a); };
   telling = a.id; busy = true; let list = []; const slow = setTimeout(box, 60);
   try { list = await N.catchUp(a, { wall: alone, breathe }); } catch (e) { console.error(e); } finally { clearTimeout(slow); telling = null; busy = false; }
   if (N.current()?.id !== a.id) return;
@@ -192,16 +208,16 @@ function vAway(a) {
   const unread = N.sawAll(a); unread.forEach(m => fresh.add(m.id)); if (N.live && unread.length) L.seen(a); const all = N.matches(a), news = all.filter(m => fresh.has(m.id)), l = news.length ? news : all, won = l.filter(m => m.result === 'won').length, h = hero(a), list = shown(a), n = g => (g === 'all' ? all.length : all.filter(m => m.game === g).length);
   return `<section class="away"><div class="ahead"><button type="button" class="backb" data-go="home" aria-label="Back to home"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1>${news.length ? 'While you were away' : 'Past matches'}</h1></div>
     <div class="acols"><div class="lead">${all.length ? `<div class="sum"><div><b>${l.length}</b><span>${l.length === 1 ? 'match' : 'matches'}</span></div><div><b>${won}</b><span>won</span></div><div><b>${Math.floor(N.energy(a))}</b><span>energy now</span></div></div>` : ''}
-    ${h ? `<button type="button" class="hreel ${h.game}" data-hl="${h.id}"><canvas class="vivid" id="reel" aria-hidden="true"></canvas><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span class="cap3"><small>${GAMES[h.game]}. ${outcome(h)}</small><b>${esc(h.hl.title)}</b><span>${esc(h.hl.line)}</span></span></button>` : ''}
-    ${all.length ? '' : `<div class="none"><h2>He hasn’t played yet</h2><p>Send him out, or close the page and he plays on his own. Every match lands here, and you can watch how it went.</p><button type="button" class="pill yellow big wide" data-go="home">Back to ${esc(a.name)}</button></div>`}</div>
+    ${h ? `<button type="button" class="hreel ${h.game}" data-hl="${h.id}"><canvas class="vivid" id="best-now" aria-hidden="true"></canvas><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span class="cap3"><small>${GAMES[h.game]}. ${outcome(h)}</small><b>${esc(h.hl.title)}</b><span>${esc(h.hl.line)}</span></span></button>` : ''}
+    ${all.length ? '' : `<div class="none"><h2>He hasn’t played yet</h2><p>Send him out, or close the page and he plays on his own. Every match lands here, and you can watch how it went.</p><button type="button" class="btn" data-go="home">Back to ${esc(a.name)}</button></div>`}</div>
     ${all.length ? `<div class="alist"><div class="which filt" role="group" aria-label="Show">${[['all', 'All'], ...Object.entries(GAMES)].map(([k, t]) => `<button type="button" data-only="${k}" aria-pressed="${only === k}">${t} <small>${n(k)}</small></button>`).join('')}</div>${list.length ? rows(list) : `<p class="empty">No matches at ${GAMES[only]} yet.</p>`}</div>` : ''}</div></section>`;
 }
 /** The picture behind the big play button: the real choices of the moment it plays. */
 function reelShow(a) {
-  const h = hero(a); if (!h || !$('reel')) return;
-  if (h.game === 'wall') { shows.reel = new PlayerShow($('reel'), { wide: true }); shows.reel.ready.catch(e => console.error(e)); return; }
+  const h = hero(a); if (!h || !$('best-now')) return;
+  if (h.game === 'wall') { shows.reel = new PlayerShow($('best-now'), { wide: true }); shows.reel.ready.catch(e => console.error(e)); return; }
   let t = []; if (!h.chain) try { const rec = N.replay(a, h); t = rec.beats.slice(h.hl.from, h.hl.to + 1).filter(b => b.odds[0]).map(b => thoughtOf(b)).filter(x => x.odds.length > 1); } catch (e) { console.error(e); }
-  live('reel', { who: N.WHO[a.kind], foe: N.WHO[h.rivals[0].kind], mode: 'stage', pal: 'night', quiet: true, lift: 0.2, thoughts: t.length ? t : thoughts(a) });
+  live('best-now', { who: N.WHO[fighter(a)], foe: N.WHO[h.rivals[0].kind], mode: 'stage', pal: 'red', quiet: true, lift: 0.2, thoughts: t.length ? t : thoughts(a) });
 }
 /** Watch a past match: only its highlight, or all of it. */
 function openMatch(id, full = false) {
@@ -220,28 +236,38 @@ async function showChain(a, m, full) {
   if (full && m.game === 'scar' && m.chain.seat === 0) { const rec = await working('Fetching the match from Walrus', async () => { await L.tape(m); return N.replay(a, m); }); if (rec) return openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m }); }
   await working('Fetching the match from Walrus', async () => { const { fromChain } = await bestPlayer(); const rec = await L.record(a, m, fromChain); if (!$('arena').hidden) shutArena(); $('best').hidden = false; clock.paused = true; try { await films.open(rec, { full }); } catch (e) { closeBest(); throw e; } });
 }
-async function bestPlayer() { const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); films ??= code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); return code; }
+async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); films ??= code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); return code; }
 let films = null;
 function closeBest() { films?.close(); $('best').hidden = true; clock.paused = false; }
 async function best3(a, m, rec) {
   await bestPlayer();
   $('best').hidden = false; clock.paused = true;
-  await films.open({ game: 'Scarblade', seats: [{ name: a.name, mine: true }, { name: m.rivals[0].name }], rec });
+  await films.open({ game: 'Scarblade', seats: [{ name: a.name, mine: true }, { name: m.rivals[0].name }], rec: dress(a, rec) });
 }
 function vHome(a) {
-  return `<section class="stage"><canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. Drag to turn him."></canvas><div class="under"><div class="mind" id="me-mind"></div><div class="do"><div class="name"><h1>${esc(a.name)}</h1><button type="button" class="lv" data-open="about"><b>Level ${N.level(a)}</b><span>${AGENTS[a.kind][0]}</span></button></div>${mainButton(a)}</div>${energyBar(a)}<p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : '')}</p></div></section>
-    <section class="shelf">${addressRow()}${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : 'He keeps everything he learned.'}</p><button type="button" class="pill yellow" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${awayBox(a)}<div class="quick">${quick(a)}</div><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div></section>`;
+  return `<section class="mine">${poster(PIC.me(a), ME[a.kind])}<canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. He blinks and looks down at his games. Drag to turn him."></canvas><div class="under"><h1>${esc(a.name)}</h1><p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : idle(a))}</p>${mainButton(a)}${energyBar(a)}${N.live || N.energy(a) >= N.ENERGY.full - 1 ? '' : '<button type="button" class="link" data-act="fill">Fill it for 10 LOFI</button>'}</div></section>
+    <section class="rooms"><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div>${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : 'He keeps everything he learned.'}</p><button type="button" class="btn" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${replays(a)}</section>`;
 }
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
-const inside = (a, title, id, as = '') => `<header class="ghead"><canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1><p class="acc">${crest(a.id)}<span><b>${esc(a.name)}</b>${as ? ` fights as the ${esc(as)}` : ' is in'}</span></p></div><div class="mind" id="g-mind"></div></header>`;
+const inside = (a, title, id, as = '') => `<header class="ghead"><canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
+/** Which fighter he sends in: ten to choose from, each turned round with a finger. */
+let trying = 0;
+const fightWords = () => `The <b>${N.KINDS[trying]}</b>`;
+function vFighter(a) {
+  return `<section class="make fighter"><canvas class="vivid" id="fight-live" aria-label="The ${N.KINDS[trying]}, in 3D. Drag to turn him."></canvas><button type="button" class="backb" data-go="${a.look === undefined ? 'home' : 'scar'}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow prev" data-fstep="-1" aria-label="Previous fighter"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-fstep="1" aria-label="Next fighter"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+    <div class="box"><p class="hint" id="fh">Drag to turn him round</p><h1 id="fd">${fightWords()}</h1><div class="faces" role="group" aria-label="Choose his fighter">${N.WHO.map((_, i) => `<button type="button" data-fight="${i}" aria-pressed="${i === trying}" aria-label="${N.KINDS[i]}">${face(i)}</button>`).join('')}</div><button type="button" class="btn" data-act="fightas">Fight as him</button></div></section>`;
+}
+/** While he's looking at one, all of that fighter's moves are fetched, and the rival's, so the duel opens sooner. */
+const ahead = () => { const now = trying; setTimeout(() => { if (view === 'fighter' && now === trying) warm([N.WHO[now], foeOf(N.current())].map(w => `fighters/${w}.glb`)).catch(() => {}); }, 900); };
+function tryOn(i) { trying = (i + N.WHO.length) % N.WHO.length; $('fd').innerHTML = fightWords(); $$('.fighter .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === trying)); $$('.fighter .faces button')[trying].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); const now = trying, late = setTimeout(() => { if ($('fh')) $('fh').textContent = 'He’s on his way'; }, 250); shows['fight-live']?.show(N.WHO[trying]).catch(e => { console.error(e); toast('He didn’t load. Check your connection.'); }).finally(() => { clearTimeout(late); if (now === trying && $('fh')) { $('fh').textContent = 'Drag to turn him round'; ahead(); } }); }
 function vScar(a) {
-  return `${inside(a, 'Scarblade', 'versus', N.KINDS[a.kind])}<div class="gbody"><div class="tabs five" role="tablist">${PANELS.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}">${t}</button>`).join('')}</div><div id="panel">${panel(side)}</div></div>`;
+  return `${inside(a, 'Scarblade', 'versus', N.KINDS[fighter(a)])}<div class="gbody"><div class="tabs five" role="tablist">${PANELS.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}">${t}</button>`).join('')}</div><div id="panel">${panel(side)}</div></div>`;
 }
 /** Lofi of Wall Street on the network: the server seats him with three others, and the table is played again here. */
 function vTable(a) {
   const w = a.games['lofi-of-wall-street'], list = N.matches(a).filter(m => m.game === 'wall'), can = N.canPlay(a), trained = w?.today >= 1;
-  return `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${energyBar(a)}<button type="button" class="pill yellow big wide" data-act="table" ${can ? '' : 'disabled'}>Take a seat</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn wide" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button><h3>His matches here</h3>${list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>'}</div>`;
+  return `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${energyBar(a)}<button type="button" class="btn" data-act="table" ${can ? '' : 'disabled'}>Take a seat</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn line" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button><h3>His matches here</h3>${list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>'}</div>`;
 }
 const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
@@ -267,7 +293,7 @@ function panelPlay(a) {
   const l = N.left(a), hurt = N.injured(a), H = N.houses(), can = N.canPlay(a), fair = N.rivalFor(a, null);
   const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, N.level(h) >= 40 ? 'Tough' : 'Even', h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
   return `${energyBar(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
-    <button type="button" class="pill yellow big wide" data-act="watch" ${can ? '' : 'disabled'}>Start the duel</button>
+    <button type="button" class="btn" data-act="watch" ${can ? '' : 'disabled'}>Start the duel</button>
     <p class="recall">${N.live && !rival ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
     <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(rival ?? '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>`;
 }
@@ -283,14 +309,14 @@ function panelDay(a) {
   }).join('');
   const best = fights.find(r => r.won);
   return `<ol class="day ${dayReport.fresh ? 'fresh' : ''}">${rows}</ol>
-    ${best ? `<button type="button" class="pill yellow big wide" data-full="${best.entry.id}">Watch his win</button>` : `<button type="button" class="pill yellow big wide" data-open="teach">Teach him an answer</button>`}
+    ${best ? `<button type="button" class="btn" data-full="${best.entry.id}">Watch his win</button>` : `<button type="button" class="btn" data-open="teach">Teach him an answer</button>`}
     <p class="fine">${fights.length ? `He won ${wins} of ${fights.length} duels. ` : ''}It’s all in his diary.</p>`;
 }
 function panelSkills(a) {
   const p = a.p;
   const bars = N.SKILLS.map((s, k) => {
     const m = p.marks[k], b = p.boost[k];
-    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / N.OWN.ceiling)};--b:${b / N.OWN.ceiling};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}</em>${boosting ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${p.returning ? 'disabled' : ''}>+</button>` : ''}</li>`;
+    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / N.OWN.ceiling)};--b:${b / N.OWN.ceiling};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}</em>${N.live ? '' : boosting ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${p.returning ? 'disabled' : ''}>Boost</button>` : `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>`}</li>`;
   }).join('');
   const list = N.combosOf(a.kind).map((c, t) => {
     const own = (p.unlocks >> t) & 1, [x, y] = N.pairOf(a.kind, t), need = N.OWN.unlockMarks[t], land = N.OWN.unlockLanded[t];
@@ -304,11 +330,11 @@ function panelSkills(a) {
     ? `<li class="next"><div><b>Next: ${esc(q.c.name)}</b><span>${moves(q.c)}</span></div><dl>${q.parts.map(([n, v, of]) => `<dt>${n}</dt><dd><i style="--v:${v / of}"><u></u></i></dd><dd>${v}/${of}</dd>`).join('')}</dl></li>`
     : `<li class="${q.own ? 'own' : 'locked'}"><div><b>${esc(q.c.name)}</b><span>${moves(q.c)}</span></div>${q.own ? '<em>Owned</em>' : `<i style="--v:${q.done}" aria-label="Locked, ${Math.round(q.done * 100)}% there"><u></u></i>`}</li>`).join('');
   const boosted = p.boost.reduce((x, y) => x + y, 0), ret = p.returning;
-  return `<h3>Scarblade skills <small>they stay in this game</small></h3>
+  return `<h3>His skills here</h3><p class="fine">They stay in Scarblade.${N.live ? '' : ` Raise one by one for 1 LOFI, which is burnt. ${N.upsLeft(a) ? `${N.upsLeft(a)} left today.` : 'No more today.'}`}</p>
     <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>
-    ${N.live ? '' : `<button type="button" class="btn wide" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>`}
+    ${N.live ? '' : `<button type="button" class="btn line" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>`}
     <p class="fine">${boosting ? `${boosted} of ${N.OWN.boostMost} boosters in Scarblade. Each adds one mark for ${N.PRICE.boost} LOFI, and never unlocks a combo.` : ''}${boosted ? ` <button type="button" class="link" data-act="back">Take all ${boosted} back</button>, returned after 3 days.` : ''}</p>
-    ${ret ? `<button type="button" class="btn wide" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
+    ${ret ? `<button type="button" class="btn line" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
     <h3>His combos</h3><ul class="combos">${combos}</ul>`;
 }
 function panelRecord(a) {
@@ -329,18 +355,18 @@ const DO = ['PARRY', 'GUARD', 'DODGE', 'CUT', 'THRUST', 'RAISE', 'SMASH', 'FEINT
 
 const dial = (k, l, t) => `<div class="dial"><button type="button" data-dial="${k}" data-by="-1" aria-label="${l}: the one before"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><p aria-live="polite"><small>${l}</small><b>${esc(t)}</b></p><button type="button" data-dial="${k}" data-by="1" aria-label="${l}: the next one"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button></div>`;
 function panelTeach(a) {
-  const l = N.left(a), free = l.session > 0, can = free || (l.extra > 0 && N.state.lofi >= N.PRICE.extra), price = free ? '' : ` for ${N.PRICE.extra} LOFI`;
+  const l = N.left(a), free = l.session > 0, can = free || false, price = '';
   const r = lastLesson?.id === a.id ? lastLesson.r : null, t = r?.taught;
   if (t && !again) {
     const marks = Object.entries([...r.marked, ...(r.lessonMark !== null ? [r.lessonMark] : [])].reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {}));
     const l2 = N.left(a), out = N.canPlay(a);
     return `<div class="report ${t.kept ? 'good' : 'bad'}"><p class="order">When ${esc(ORDER[N.FACTS[r.lesson.when]])}, I ${esc(N.MOVE_SAY[N.MOVES[r.lesson.move]])}.</p><h3>${t.kept ? 'He kept it' : 'He tried it and left it'}</h3><p class="delta">${Math.round(t.before)}%<svg viewBox="0 0 24 24" aria-label="to"><path d="M3 12h17M13 5l7 7-7 7"/></svg><b>${Math.round(t.after)}%</b></p><p class="fine">His wins in 200 private duels, before and with your move. He keeps a move only if he wins at least as often.</p><div class="gains">${marks.map(([k, n]) => `<b>+${n} ${N.SKILLS[k]}</b>`).join('')}</div></div>
-      ${out ? '<button type="button" class="pill yellow big wide" data-act="own">Send him out</button>' : ''}
-      <button type="button" class="link" data-act="again" ${can ? '' : 'disabled'}>${can ? (free ? 'Teach another move' : `Teach another for ${N.PRICE.extra} LOFI`) : (l2.extra > 0 ? `The next session is an upgrade: ${N.PRICE.extra} LOFI, burnt` : 'No more lessons today')}</button>`;
+      ${out ? '<button type="button" class="btn" data-act="own">Send him out</button>' : ''}
+      <button type="button" class="link" data-act="again" ${can ? '' : 'disabled'}>${can ? 'Teach another move' : 'No more lessons today'}</button>`;
   }
   return `<div class="lesson">${dial('when', 'When', ORDER[when])}${dial('move', 'I', N.MOVE_SAY[move])}</div>
-    <button type="button" class="pill yellow big wide" data-act="teach" ${can ? '' : 'disabled'}>${can ? `Teach him${price}` : l.extra > 0 ? `Upgrade session, ${N.PRICE.extra} LOFI` : 'No more lessons today'}</button>
-    <p class="fine">He tries your move in 200 private duels and keeps it only if he wins at least as often. ${free ? 'This uses today’s free training.' : l.extra > 0 ? `He’s had today’s free training. An upgrade session costs ${N.PRICE.extra} LOFI, which is burnt.${can ? '' : ' You have ' + (N.state.lofi || 'none') + '.'}` : 'He’s had all of today’s training. The next one is tomorrow.'}</p>
+    <button type="button" class="btn" data-act="teach" ${can ? '' : 'disabled'}>${can ? 'Teach him' : 'No more lessons today'}</button>
+    <p class="fine">He tries your move in 200 private duels and keeps it only if he wins at least as often. ${free ? 'This uses today’s training.' : 'He’s had today’s training. The next one is tomorrow.'}</p>
     <button type="button" class="link" data-act="solo" ${can ? '' : 'disabled'}>Let him train on his own${price}</button>`;
 }
 function gains(r) {
@@ -366,47 +392,46 @@ const muse = new Map(); // a private bout in his head, so what he weighs on the 
 const thoughts = a => { const k = a.id + a.diary.length; if (!muse.has(k)) { let t = []; try { t = good(N.muse(a)); } catch (e) { console.error(e); } muse.set(k, t.length ? t : good(SHOW.rec)); } return muse.get(k); };
 
 function go(to, { top = true, replay = null, force = false } = {}) {
-  const a = N.current();
-  if (['home', 'scar', 'wall', 'issue', 'away'].includes(to) && !a) to = 'login';
+  const a = N.current(); if (to === 'scar' && a && a.look === undefined) to = 'fighter'; if (to === 'fighter' && a) trying = fighter(a);
+  if (['home', 'scar', 'wall', 'issue', 'away', 'fighter'].includes(to) && !a) to = 'login';
   if (to === 'login' && a && !force) to = 'home';
   if (to === 'login' && !a && door.me) to = 'create'; if (to === 'create' && view !== 'create' && draft()) pick = draft().pick; if (to === 'create' && !door.review && !door.me) to = 'login'; if (to === 'login') openDoor();
   if (view === 'away' && to === 'wall') awayY = scrollY; const from = view; if (to === 'home') fresh.clear();
   view = to; playing = replay; render(); if (top) scrollTo(0, to === 'away' && from === 'wall' ? awayY : 0);
   if (to === 'home' || to === 'away') comeBack();
 }
-/** Into a game: his ID goes through the slot, the four arms of the X open. Never a login. */
-async function enter(to) {
-  const a = N.current(); if (!a) return go('login');
-  const g = $('gatefx'); g.querySelector('.mini').innerHTML = `${crest(a.id)}<span><b>${esc(a.name)}</b>${idOf(a)}</span>`; g.querySelector('p').textContent = 'Reading his ID';
-  if (still) return go(to);
-  g.className = 'on'; await new Promise(r => setTimeout(r, 620)); g.querySelector('p').textContent = 'ID accepted'; g.className = 'on yes'; go(to); await new Promise(r => setTimeout(r, 420)); g.className = 'on yes open'; await new Promise(r => setTimeout(r, 620)); g.className = '';
-}
+/** Between places the X O X O closes, and opens when the next place is ready: its words, its pictures and its 3D. */
+const settled = () => Promise.race([Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
+const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
+const enter = to => (N.current() ? cover(to) : go('login'));
+function header(a) { $('myid').hidden = !a; $('purse').hidden = !a || N.live; $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
 function render() {
-  const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop();
-  $('myid').hidden = !a; $('purse').hidden = !a || N.live; if (a) { $('myid').innerHTML = `${crest(a.id)}<span>${idOf(a).slice(0, 7)}<em>${idOf(a).slice(7)}</em></span>`; $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> LOFI`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); $('top-login').textContent = 'Open the app'; $$('#land [data-go="login"]').forEach(b => { b.textContent = 'Open the app'; }); }
-  if (view === 'land') { landing(); for (const d of Object.values(lands)) d.on = true; return; }
-  for (const d of Object.values(lands)) d.on = false;
-  $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : vLofi(a);
+  const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
+  header(a); if (view === 'land') { $('app').innerHTML = ''; return; }
+  $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : view === 'fighter' ? vFighter(a) : vLofi(a);
   if (view === 'login') { live('shut', { mode: 'face', who: agentOf(0), shut: true }); }
-  if (view === 'create') { $('pd').innerHTML = pickWords(); live('pick-live', { who: agentOf(pick), mode: 'stage', drag: true, off: innerWidth >= 1000 ? -0.3 : 0, delay: 1.95, quiet: true, thoughts: [] }); }
+  if (view === 'create') { $('pd').innerHTML = pickWords(); live('pick-live', { who: agentOf(pick), mode: 'stage', pal: 'night', drag: true, delay: 1.95, quiet: true, thoughts: [], ...(innerWidth >= 760 && { rise: -0.42, zoom: 1.34 }) }); }
+  if (view === 'issue') card(a);
+  if (view === 'fighter') { const d = live('fight-live', { light: true, who: N.WHO[trying], mode: 'stage', pal: 'red', drag: true, quiet: true, thoughts: [], rise: innerWidth >= 760 ? -0.34 : -0.22, zoom: innerWidth >= 760 ? 1.25 : 0.96 }); still1(d); ahead(); }
   if (view === 'home') {
-    const pages = a.diary.slice(0, 5).map(d => d.words.split('. ')[0].replace(/\.$/, '')), mind = new Mind($('me-mind'), a.name, pages, false, plainMove);
-    live('me-live', { who: agentOf(a.kind), mode: 'stage', drag: true, lift: desk.matches ? 0.12 : 0.1, pickY: 0.9, pages, name: plainMove, thoughts: thoughts(a).map(plainWords), onPhase: (p, t, n) => mind.at(p, t, n) });
-    live('live-scar', { who: N.WHO[a.kind], mode: 'card', pal: 'night', delay: -0.8 }); shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
+    still1(live('me-live', { who: agentOf(a.kind), mode: 'stage', pal: 'night', drag: true, quiet: true, thoughts: [], down: true, zoom: innerWidth >= 760 ? 1.04 : 0.98, rise: 0, tip: 0.5 }));
+    const sc = live('live-scar', { light: true, who: N.WHO[fighter(a)], mode: 'card', pal: 'red', rise: -0.16 }); sc.T = { idle: 3.4, go: 1.7, rest: 1.2 }; sc.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; // never the dark close-up here: it looks like an empty box
+     shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
   }
-  if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); live('versus', { who: N.WHO[a.kind], foe: foeOf(a), mode: 'stage', pal: 'night', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); }
+  if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); live('versus', { who: N.WHO[fighter(a)], foe: foeOf(a), mode: 'stage', pal: 'red', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); }
   if (view === 'wall' && N.live) { shows.table3 = new PlayerShow($('table3'), { wide: true }); shows.table3.ready.catch(e => console.error(e)); }
   else if (view === 'wall') openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : panel(open); const a = N.current(); if (a) $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> LOFI`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : panel(open); if (open === 'about') card(N.current(), 'card4'); const a = N.current(); if (a) $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
-$('sheet').addEventListener('close', () => { open = null; if (dayReport) dayReport.fresh = false; $('sheet-body').innerHTML = ''; wakeFaces(); });
-const about = () => { const a = N.current(); return `<div class="idcard">${idCard(a)}</div><p class="fine">His five core skills are measured from what he did in the last 7 days, and they go with him into every game. What he learns inside a game stays there. He belongs to your login.</p>${addressRow()}<div class="rivals">${N.mine().length > 1 ? N.mine().map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>${AGENTS[b.kind][0]}, level ${N.level(b)}</small></span></button>`).join('') : ''}</div><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? ' <button type="button" class="link" data-act="logout">Log out</button>' : ''}`; };
-function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') return sheet('His ID', about(), 'about'); if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
+$('sheet').addEventListener('close', () => { shows.card4?.close(); delete shows.card4; open = null; if (dayReport) dayReport.fresh = false; $('sheet-body').innerHTML = ''; wakeFaces(); });
+const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from what he did in the last 7 days. Drag the card to turn it.</p>${awayBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
+const diary = () => panel('memory').replace('His diary. ', '');
+function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { sheet(`${a.name}\u2019s profile`, about(), 'about'); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
 
 // ---- a duel ----
 let watch = null, showing = null;
@@ -415,7 +440,7 @@ function mindAt(box, b, rec, me = 0) {
   box.innerHTML = `<p class="sees"><small>${esc(rec.names[me])} sees</small><b>${saw.length ? saw.map(esc).join('. ') + '.' : 'Nothing new.'}</b></p><ul>${odds.map(([k, p]) => `<li class="${k === beat.m[me] ? 'did' : ''}">${k === beat.m[me] && p * 2 <= odds[0][1] ? '<em>surprise</em>' : ''}<b>${p < 1 ? '&lt;1' : p}%</b><span>${esc(moveName(N.MOVES[k]))}</span><u style="--v:${Math.max(3, p) / 100}"></u></li>`).join('')}</ul>`;
 }
 function openArena(rec, result) {
-  showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
+  dress(N.current(), rec); showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
   box.hidden = false; box.classList.remove('over'); $('verdict').hidden = true; $('wait').hidden = false; $('skip').hidden = false; $('arena-mind').innerHTML = `<p class="sees"><small>${esc(rec.names[0])} sees</small><b>${esc(rec.names[1])}. Not close yet.</b></p>`;
   $('snd').textContent = 'Sound off'; $('snd').setAttribute('aria-pressed', 'false'); document.body.classList.add('fighting'); clock.paused = true;
   try { watch ??= new Watch(box, verdict, (b, r) => mindAt($('arena-mind'), b, r)); } catch (e) { return noShow(e); }
@@ -429,13 +454,13 @@ const backTo = () => (view === 'away' ? 'Back to matches' : view === 'home' ? 'B
 /** What comes after a highlight: the match it is from, or the next highlight. */
 function afterHighlight(r) {
   const m = r.match, l = reel(N.current()), next = l[l.findIndex(x => x.id === m.id) + 1] ?? null, v = $('verdict');
-  v.innerHTML = `<div class="vcard hlcard"><small>${outcome(m)}, ${points(m)}</small><h2>${esc(m.hl.title)}</h2><p>“${esc(m.hl.line)}”</p><div class="two"><button type="button" class="pill line big" data-full="${m.id}">Full replay</button>${next ? `<button type="button" class="pill yellow big" data-hl="${next.id}">Next highlight</button>` : '<button type="button" class="pill yellow big" data-act="shut">' + backTo() + '</button>'}</div></div>`;
-  v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); v.querySelector('.yellow').focus({ preventScroll: true });
+  v.innerHTML = `<div class="vcard hlcard"><small>${outcome(m)}, ${points(m)}</small><h2>${esc(m.hl.title)}</h2><p>“${esc(m.hl.line)}”</p><div class="two"><button type="button" class="btn line" data-full="${m.id}">Full replay</button>${next ? `<button type="button" class="btn" data-hl="${next.id}">Next highlight</button>` : '<button type="button" class="btn" data-act="shut">' + backTo() + '</button>'}</div></div>`;
+  v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); v.querySelector('.btn:not(.line)').focus({ preventScroll: true });
 }
 const showingNames = () => [N.current()?.name ?? 'Echo'];
 function verdict() {
   const v = $('verdict'), r = showing; if (!r) return; if (r.hl) return afterHighlight(r); const full = !r.replay;
-  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="pill yellow big wide" id="done">${backTo()}</button></div>`;
+  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
   v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); $('done').onclick = closeArena; $('done').focus();
 }
 function shutArena() { watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
@@ -451,9 +476,12 @@ async function act(name) {
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
+  if (name === 'fightas') { a.look = trying; N.save(); return enter('scar'); }
   if (name === 'renew') { const b = await working('Starting his next 7 days', () => L.renew(a)); if (b) { toast('He plays for 7 more days.'); render(); } return; }
   if (name === 'away' && N.live) { const on = !N.awayOf(a).on; if (!await working(on ? 'Telling him to play' : 'Telling him to wait', () => L.away(a, { on }))) return; document.querySelector('.awaybox').outerHTML = awayBox(a); return toast(on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'away') { const w = N.awayOf(a); w.on = !w.on; N.save(); const e = document.querySelector('.awaybox'); e.outerHTML = awayBox(a); document.querySelector('.awaybox .sw').focus({ preventScroll: true }); return toast(w.on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
+  if (name === 'fill') { const no = N.filled(a) ? 'You’ve done that today.' : N.state.lofi < N.FILL ? 'You have ' + (N.state.lofi || 'no') + ' LOFI.' : ''; return sheet('Fill his energy', `<i class="lc big" aria-hidden="true"></i><p>His bar goes to 100 for 10 LOFI, once a day. That LOFI is burnt.${no ? ' ' + no : ''}</p><button type="button" class="btn" data-act="dofill" ${no ? 'disabled' : ''}>Fill it for 10 LOFI</button>`); }
+  if (name === 'dofill') { tryIt(() => N.fill(a)); $('sheet').close(); return render(); }
   if (name === 'heal') { N.heal(a); words = null; say('I’m back on my feet.'); return render(); }
   if (name === 'again') { again = true; return refresh(); }
   if (name === 'boosting') { boosting = !boosting; return refresh(); }
@@ -498,15 +526,18 @@ function choose(i) { pick = (i + AGENTS.length) % AGENTS.length; $('pd').innerHT
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
   if (d.enter) return enter(d.enter);
-  if (d.go) { if ($('sheet').open) $('sheet').close(); return go(d.go); }
+  if (d.go) { if ($('sheet').open) $('sheet').close(); return view === 'land' ? cover(d.go) : go(d.go); }
   if (d.step) return choose(pick + +d.step);
+  if (d.fstep) return tryOn(trying + +d.fstep); if (d.fight !== undefined) return tryOn(+d.fight);
+  if (d.up !== undefined) { const k = +d.up, none = N.state.lofi < 1, no = none ? 'You have no LOFI yet.' : !N.upsLeft(N.current()) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${N.SKILLS[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI, and that LOFI is burnt.${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI</button>`); }
+  if (d.doup !== undefined) { tryIt(() => N.upgrade(N.current(), +d.doup)); $('sheet').close(); return refresh(); }
   if (d.pick !== undefined) return choose(+d.pick);
   if (d.open) return openPanel(d.open);
   if (d.side) { side = d.side; again = false; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === side)); $('panel').innerHTML = panel(side); if (shows.versus) { shows.versus.demo = side === 'teach' ? move : null; shows.versus.t0 = performance.now(); $('g-mind').classList.toggle('off', side === 'teach'); } return; }
   if (d.rival !== undefined) { rival = d.rival || null; refresh(); shows.versus?.against(foeOf(N.current())).catch(e => console.error(e)); return; }
   if (d.dial) { const L = d.dial === 'when' ? [...RIVAL, ...SELF].map(x => x[0]) : DO, v = d.dial === 'when' ? when : move, n = L[(L.indexOf(v) + +d.by + L.length) % L.length]; if (d.dial === 'when') when = n; else { move = n; if (shows.versus) { shows.versus.demo = n; shows.versus.t0 = performance.now(); } } $('panel').innerHTML = panel('teach'); $('panel').querySelector(`[data-dial=${d.dial}][data-by="${d.by}"]`)?.focus({ preventScroll: true }); return; }
   if (d.act) return act(d.act);
-  if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="pill yellow big wide" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
+  if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
   if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live) return void working('Telling him', () => L.away(a, { games: want })).then(x => { if (x) b.setAttribute('aria-pressed', x.games[d.away]); }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
@@ -515,72 +546,24 @@ document.addEventListener('click', e => {
   switch (b.id) {
     case 'home': return go(view === 'land' && N.current() ? 'land' : ['login', 'create'].includes(view) || view === 'home' ? 'land' : N.current() && view !== 'land' ? 'home' : 'land');
     case 'myid': return openPanel('about');
-    case 'purse': return sheet('LOFI', `<i class="lc big" aria-hidden="true"></i><p class="big">${N.state.lofi ? `You have <b>${N.state.lofi.toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.'}</p><ul class="lofi-uses"><li><b>Upgrade your agent</b><span>Extra training. The LOFI is burnt.</span></li><li><b>Boost your agent</b><span>Up to each game’s cap, $50 at most. Your LOFI comes back.</span></li></ul>`);
+    case 'purse': return sheet('LOFI', `<i class="lc big" aria-hidden="true"></i><p class="big">${N.state.lofi ? `You have <b>${N.state.lofi.toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.'}</p><ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>`);
     case 'sheet-x': return $('sheet').close();
     case 'leave': return closeArena(); case 'skip': return watch?.skip();
-    case 'gate-swap': return runGate(!gateBad);
     case 'snd': return (async () => { if (!watch) return; try { if (watch.snd.on) watch.snd.stop(); else await watch.snd.start(); } catch {} b.textContent = watch.snd.on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', watch.snd.on); })();
   }
 });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); });
-addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } if (view === 'create' && e.target.tagName !== 'INPUT' && /^Arrow(Left|Right)$/.test(e.key)) choose(pick + (e.key === 'ArrowRight' ? 1 : -1)); });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } const by = /^Arrow(Left|Right)$/.test(e.key) && e.target.tagName !== 'INPUT' ? (e.key === 'ArrowRight' ? 1 : -1) : 0; if (by && view === 'create') choose(pick + by); if (by && view === 'fighter') tryOn(trying + by); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id !== 'make') return; const nm = $('nm');
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
-// ---- the landing page's own pieces ----
-const lands = {}; let landed = false, gateBad = false, gateT = [];
-function runGate(bad) { // the kit's own check, with what it really printed
-  gateBad = bad; gateT.forEach(clearTimeout); gateT = []; const G = bad ? KIT.bad : KIT.scarblade.gates; $('gate').classList.toggle('bad', bad); $('gate').classList.remove('done'); $('gate-swap').textContent = bad ? 'Try Scarblade' : 'Try a bad game';
-  $('gates').innerHTML = G.map(([a, b]) => `<li><i>${xo(bad ? 0 : 1)}</i><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join('');
-  $('gate-score').innerHTML = bad ? '<b>Turned away</b><span>These are games we broke on purpose to test the check.</span>' : '<b>Ready to plug in</b><span>Every agent on the network can play it.</span>';
-  const li = $$('#gates li'); if (still) { li.forEach(l => l.classList.add('on')); $('gate').classList.add('done'); return; } li.forEach((l, i) => gateT.push(setTimeout(() => l.classList.add('on'), 350 + i * 420))); gateT.push(setTimeout(() => $('gate').classList.add('done'), 500 + li.length * 420)); }
-const wait = ms => new Promise(r => setTimeout(r, ms));
-/** Runs a small loop only while its tile is on the screen. */
-const loop = async (el, step) => { let seen = false; new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(el); for (let i = 0; ; i++) { while (!seen || view !== 'land') await wait(300); await step(i); if (still) return; } };
-/** Why he chose: a recorded match, one choice after another, with the real percentages. */
-const reasons = list => loop($('f-why'), async i => { const t = list[i % list.length], odds = [...t.odds].sort((a, b) => b[1] - a[1]); $('f-why').innerHTML = `<p class="sees2"><small>He sees</small><b>${esc(t.sees)}.</b></p><ul>${odds.map(([m, p]) => `<li class="${m === t.pick ? 'is' : ''}"><b>${esc(moveName(m))}</b><i><u></u></i><em>${p}%</em></li>`).join('')}<li class="rest"><b>All others</b><i><u></u></i><em>${Math.max(0, 100 - odds.reduce((s, o) => s + o[1], 0))}%</em></li></ul><p class="so"><small>He chooses</small><b>${esc(moveName(t.pick))}</b></p>`; await wait(700); $$('#f-why u').forEach((u, k) => { u.style.width = (k < odds.length ? odds[k][1] : Math.max(0, 100 - odds.reduce((s, o) => s + o[1], 0))) + '%'; }); await wait(1300); $('f-why').classList.add('chosen'); await wait(2000); $('f-why').classList.remove('chosen'); });
-/** Two real lessons and what 200 private matches said about each. */
-const lessons = () => loop($('f-teach'), async i => { const L = KIT.lessons[i % KIT.lessons.length], box = $('f-teach'); box.className = ''; box.innerHTML = `<p>“${L.say}”</p><strong>0</strong><small>private matches</small><div class="vs"><span>Before</span><i><u></u></i><em>0%</em><span>With your lesson</span><i class="with"><u></u></i><em>0%</em></div><b class="stamp">${L.kept ? 'Kept' : 'Dropped'}</b>`; const n = box.querySelector('strong'), u = $$('u', box), e = $$('em', box); for (let k = 1; k <= 40; k++) { n.textContent = k * 5; const a = Math.min(1, k / 20) * L.before, b = Math.max(0, k / 20 - 1) * L.after; u[0].style.width = a + '%'; e[0].textContent = Math.round(a) + '%'; u[1].style.width = b + '%'; e[1].textContent = Math.round(b) + '%'; await wait(45); } await wait(250); box.className = L.kept ? 'kept' : 'dropped'; await wait(2300); });
-/** One real day he spent on his own. */
-const dayOut = () => loop($('f-day'), async () => { const box = $('f-day'); box.innerHTML = KIT.day.map(([t, w, s]) => `<li><img src="faces/${w}.jpg" alt=""><b>${t}</b><em>${s}</em></li>`).join(''); for (const l of $$('li', box)) { await wait(750); l.classList.add('on'); } await wait(3200); });
-/** One moment, met with and without his memory. The shares are measured: tools/memory-facts.mjs. */
-const remembers = () => loop($('mem-live'), async i => { const M = KIT.memory.moments[i % KIT.memory.moments.length], box = $('mem-live'); box.innerHTML = `<p class="sees2"><small>He sees</small><b>${M.sees}.</b></p><p class="ask">How often does he ${M.does}?</p><div class="vs2"><span>Without his memory</span><i><u></u></i><em>0%</em><span>With his memory</span><i class="with"><u></u></i><em>0%</em></div><p class="self1"><b>${KIT.memory.wins}</b> times in 1,000, he beats a copy of himself with no memory</p>`; const u = $$('u', box), e = $$('em', box); await wait(700); for (let k = 1; k <= 30; k++) { const a = Math.min(1, k / 12) * M.before, b = Math.max(0, (k - 12) / 18) * M.after; u[0].style.width = a + '%'; e[0].textContent = Math.round(a) + '%'; u[1].style.width = b + '%'; e[1].textContent = Math.round(b) + '%'; await wait(45); } await wait(3600); });
-function landing() {
-  if (landed) { wakeFaces($('land')); return; } landed = true;
-  const echo = { id: '7f3a91c2' + SHOW.pages[0].id, name: 'Echo', kind: 0, rating: KIT.kaze.rating, general: KIT.kaze.general };
-  const heroMind = new Mind($('hero-mind'), 'Echo', SHOW.pages.map(p => p.words.split('. ')[0].replace(/\.$/, '').replace(/House \w+|The Monk/, 'my rival').replace(/^my/, 'My')), false, plainMove);
-  const T = good(SHOW.rec), P = T.map(plainWords), slim = innerWidth < 760;
-  const pages = SHOW.pages.map(p => p.words.split('. ')[0].replace(/\.$/, '').replace(/House \w+|The Monk/, 'my rival').replace(/^my/, 'My'));
-  lands.hero = new Display($('hero-live'), { pages, who: agentOf(0), mode: slim ? 'stage' : 'hero', off: slim ? 0 : 0.5, eyeOff: 0.12, name: plainMove, thoughts: P, pickY: slim ? 0.68 : 0.8, onPhase: (p, t, n) => heroMind.at(p, t, n) }); lands.hero.ready.catch(e => console.error(e));
-  near($('map'), () => { const li = $$('#track li'); lands.map = new AtlasMap($('map'), { who: agentOf(0), id: idOf(echo), onStep: i => li.forEach((l, k) => l.classList.toggle('on', k === [0, 0, 1, 2, 3, 4, 4, 4, 5, 5, 0][i])) }); lands.map.ready.catch(e => console.error(e)); lands.map.on = view === 'land'; });
-  $('land-id').innerHTML = idCard(echo); near($('land-id'), () => wakeFaces($('land')));
-  $('land-five').innerHTML = [['He sees', 'Reaction', 'Acts on what’s happening now, not on a moment ago.', 'Late', 45, 4], ['He chooses', 'Discipline', 'Sticks to what he has learned when a wild idea comes up.', 'Impulsive', 32, 3], ['He’s losing', 'Nerve', 'Keeps thinking straight when he’s far behind.', 'Extra mistakes', 24, 0], ['He acts', 'Precision', 'Makes the move he meant to make.', 'Slips', 34, 3], ['He learns', 'Learning', 'Keeps more of every lesson he gets.', 'Learns from a lesson', 1, 3]].map(([w, n, d, k, a, b], i) => `<li style="--i:${i};--from:${n === 'Learning' ? 1 / 3 : a / 45};--to:${n === 'Learning' ? 1 : Math.max(0.02, b / 45)}"><em>${w}</em><h3>${n}</h3><p>${d}</p><div class="fromto"><span>${k}</span><b>${a}${n === 'Learning' ? '×' : '%'}</b><svg viewBox="0 0 24 24" aria-label="to"><path d="M3 12h17M13 5l7 7-7 7"/></svg><b class="to">${b}${n === 'Learning' ? '×' : '%'}</b><i></i><small>level 0 to level 100</small></div></li>`).join('');
-  $('stairs').innerHTML = '<img src="faces/agent-0.jpg" alt="">' + [1, 2, 3, 4, 5].map(k => `<div style="--k:${k}"><b>${k * 20}</b><i>${'<s></s>'.repeat(k)}</i><span>Score ${k}</span></div>`).join('');
-  near($('mem-live'), remembers); near($('loop4'), () => loop($('loop4'), async i => { $$('#loop4 li').forEach((l, k) => l.classList.toggle('on', k === i % 4)); await wait(1500); }));
-  near($('dock'), () => loop($('dock'), async i => { $$('#dock li').forEach((l, k) => l.classList.toggle('on', k === i % 9)); await wait(1100); }));
-  near($('land-energy'), () => loop($('land-energy'), async () => { const [u, b] = [$('land-energy').firstElementChild, $('land-energy').lastElementChild], put = v => { u.style.setProperty('--e', v / 100); b.textContent = v; }; for (let v = N.ENERGY.full; v >= 0; v -= N.ENERGY.match) { put(v); await wait(520); } for (let v = 0; v <= N.ENERGY.full; v += 5) { put(v); await wait(90); } await wait(900); }));
-  landAway({ $, $$, esc, N, SHOW, KIT, near, loop, wait, lands, still, slim, good, thoughtOf, moveName, Display, PlayerShow, idOf, kaze: echo, agentOf, inLand: () => view === 'land' });
-  lands.coin = new CoinShow($('land-coin')); lands.coin.ready.catch(e => console.error(e));
-  // ---- what the platform does, moving
-  const film = SHOW.rec.beats.map((b, i) => (b.odds[0] ? { ...thoughtOf(b), i } : null)).filter(t => t && t.odds.length > 1 && t.sees).map(t => ({ ...t, odds: [t.odds.find(o => o[0] === t.pick), ...t.odds.filter(o => o[0] !== t.pick)].filter(Boolean).slice(0, 2) }));
-  near($('f-replay'), () => { $('f-bar').innerHTML = SHOW.rec.beats.map(() => '<i></i>').join(''); const ticks = $$('#f-bar i'); lands.replay = new Display($('f-replay'), { who: SHOW.rec.who[0], foe: SHOW.rec.who[1], mode: 'stage', pal: 'night', name: moveName, thoughts: film, pickY: 0.72, onPhase: (p, t) => { ticks.forEach((e, k) => e.classList.toggle('on', k <= t.i)); $('f-at').textContent = `Move ${t.i + 1} of ${ticks.length}`; } }); lands.replay.on = view === 'land'; lands.replay.ready.catch(e => console.error(e)); });
-  near($('f-why'), () => { const sure = film.filter(t => t.odds.reduce((x, o) => x + o[1], 0) >= 55 && (t.odds.find(o => o[0] === t.pick)?.[1] ?? 0) >= 35), seen = new Set(), pick = (sure.length > 3 ? sure : film).filter(t => !seen.has(t.sees + t.pick) && seen.add(t.sees + t.pick)); window.app.why = pick; reasons(pick); }); near($('f-teach'), lessons); near($('f-day'), dayOut);
-  lands.scar = new Display($('land-scar'), { who: 'samurai', mode: 'card', pal: 'night', delay: -0.8 }); lands.scar.ready.catch(e => console.error(e)); lands.wall = new PlayerShow($('land-wall'), { wide: true }); lands.wall.ready.catch(e => console.error(e));
-  $('code').innerHTML = KIT.code.map(([c, n, k]) => `<li ${k ? `data-k="${k}"` : ''}><code>${c}</code><span>${n}</span></li>`).join('');
-  near($('kit'), () => { const li = $$('#code li'); lands.kit = new Display($('kit-live'), { who: agentOf(4), mode: 'stage', pal: 'night', name: plainMove, thoughts: P, pages, pickY: 0.9, onPhase: p => li.forEach(l => l.classList.toggle('on', (l.dataset.k ?? '').split(' ').includes({ eyes: 'see', sense: 'see', weigh: 'moves', pick: 'play', go: 'learn' }[p]))) }); lands.kit.ready.catch(e => console.error(e)); });
-  $('feats').innerHTML = KIT.feats.filter(f => f[2]).map(([t, s]) => `<li><b>${t}</b><p>${s}</p></li>`).join(''); $('plans').innerHTML = `<b>Planned</b>${KIT.feats.filter(f => !f[2]).map(([t, s]) => `<span><b>${t}</b> ${s}</span>`).join('')}`;
-  $$('.str').forEach(e => { e.innerHTML = ownSkills(e.dataset.str); });
-  $('voters').innerHTML = AGENTS.map((_, i) => `<i style="--i:${i}"><img src="faces/${agentOf(i)}.jpg" alt="" loading="lazy"></i>`).join('');
-  near($('gate'), () => runGate(false));
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } }), { threshold: 0.2 }); $$('#land article, #land .bench, #land .feats li').forEach(e => io.observe(e));
-}
-
 coinStrip().then(u => document.documentElement.style.setProperty('--coin', `url(${u})`)).catch(e => console.error(e)); // the small LOFI coins
-window.app = { N, go, act, enter, SHOW, clock, lands, shows, openArena, get watch() { return watch; }, get table() { return table; } };
-await fonts().catch(() => {});
-go(/^#app/.test(location.hash) || N.current() ? 'home' : 'land', { top: false });
-if (door.back || pressed) go('login');
-if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) letIn(); });
-else if (pressed) press();
-else if (!door.review) (window.requestIdleCallback ?? setTimeout)(() => setTimeout(openDoor, 1500)); // ready before he gets to the button
+window.app = { N, go, act, enter, SHOW, clock, shows, openArena, get watch() { return watch; }, get table() { return table; }, get view() { return view; } };
+/** Called by the first page: a press on its buttons, a player who is still logged in, or one who comes back from Google. */
+export async function start(to, step) {
+  if (door.back || pressed) to = 'login'; else if (to === 'login' && N.current()) to = 'home';
+  await pictures(to); go(to); step?.(0.7); await settled(); step?.(1);
+  if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) letIn(); }); else if (pressed) press();
+  setTimeout(() => warm(N.WHO.map(w => `faces/${w}.webp`)).catch(() => {}), 2500);
+}

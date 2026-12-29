@@ -1,0 +1,9 @@
+@property --r{syntax:'<length>';inherits:true;initial-value:0px}
+#boot{position:fixed;inset:0;z-index:99;background:#07060c;display:grid;place-content:center;justify-items:center;gap:26px;color:#f4f2ff;--f:0}
+#boot .xo{display:flex;gap:clamp(10px,2.6vw,20px)}#boot svg{width:clamp(56px,15vw,104px);overflow:visible;animation:hop 1.5s calc(var(--i)*.14s) infinite cubic-bezier(.3,0,.3,1)}
+#boot .s{fill:#1b0d7a}#boot .t{fill:#221c3a;transition:fill .3s}#boot .on .t{fill:#4b32ff}#boot svg:nth-child(even).on .t{fill:#f4f2ff}#boot svg:nth-child(even).on .s{fill:#8f7dff}
+#boot p{font:800 clamp(22px,5.6vw,34px)/1 XOPlay,system-ui,sans-serif;letter-spacing:-.01em;color:#f4f2ff}
+@keyframes hop{0%,46%,100%{transform:none}20%{transform:translateY(-22%)}30%{transform:translateY(6%) scaleY(.93)}}
+#boot.go{-webkit-mask:radial-gradient(circle at var(--x) var(--y),transparent var(--r),#000 calc(var(--r) + 1px));mask:radial-gradient(circle at var(--x) var(--y),transparent var(--r),#000 calc(var(--r) + 1px));--r:150vmax;transition:--r .75s cubic-bezier(.6,0,.25,1);pointer-events:none}#boot.go svg{animation:none}#boot.gone{display:none}
+.booting body{overflow:hidden}
+@media(prefers-reduced-motion:reduce){#boot svg{animation:none}#boot.go{-webkit-mask:none;mask:none;opacity:0;transition:opacity .2s}}
