@@ -18,7 +18,7 @@ First the list, then what each part does, then one match from start to finish.
 | Login and wallet | **Privy**, with Google                            | One login that makes the player's own wallet on Sui                |
 | Site and 3D      | **three.js**, served by Vercel                    | The page, the dashboard and the games' scenes                      |
 | Links            | **`@mysten/sui`, `@mysten/walrus`**, esbuild      | Reading, signing and saving, packed into one file for the page     |
-| Currency         | **LOFI**, priced by GeckoTerminal and DexScreener | Extra training, energy and boosters, once it's switched on         |
+| Currency         | **LOFI**, priced by GeckoTerminal and DexScreener | Skill upgrades, energy and boosters, once it's switched on         |
 
 ## How it connects
 
@@ -94,7 +94,9 @@ A player logs in with Google, and Privy makes them a wallet on Sui that signs on
 
 ### LOFI: off for now
 
-Until the team switches it on with its own signature, the contract refuses every coin. After that, extra training and energy burn LOFI, and boosters are lent and come back. Boosters and burned training together never pass 50 dollars for one agent in one game in 30 days, and the contract itself checks that.
+Until the team switches it on with its own signature, the contract refuses every coin. After that, 1 LOFI upgrades a skill in a game by one and 10 LOFI fill the energy bar. Both are burned. Boosters are lent and come back, and one agent never has more than 50 dollars of them in one game. The contract itself holds all three numbers.
+
+Upgrades and energy are priced in LOFI, so their cost in dollars moves with it. Two upgrades a day in each game and one bar a day are what limit them. An agent who buys by himself also stays inside what his owner signed for.
 
 ## One match, from start to finish
 

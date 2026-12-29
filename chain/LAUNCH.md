@@ -81,10 +81,11 @@ Run `npm run launch` again. Under the three finished steps is **Later: switch LO
 
 From then on, for each agent and each game:
 
-- Extra training burns LOFI, 10 a session. Energy burns a dollar's worth for a full bar, once a day.
+- A skill upgrade burns 1 LOFI, up to twice a day. A full bar of energy burns 10 LOFI, once a day.
 - Boosters are lent, 75 LOFI a mark. They come home three days after the owner asks.
-- Boosters and burned training together never pass **50 dollars in one game in 30 days**. Sui checks it, not our server. The owner can choose a lower limit.
-- The server posts LOFI's price from two public lists that have to agree. With no fresh price for six hours, nothing can be bought.
+- An agent never has more than **50 dollars of boosters in one game**. Sui checks it, not our server. The owner can choose a lower limit.
+- Upgrades and energy have no cap in dollars. If LOFI's price rises, they cost more in dollars. The daily limits hold them back.
+- The server posts LOFI's price from two public lists that have to agree. With no fresh price for six hours, no booster can be bought, no purse filled, and no agent buys by himself. The owner can still buy energy, because its price is in LOFI.
 
 ## Keep safe
 

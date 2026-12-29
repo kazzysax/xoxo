@@ -3,7 +3,7 @@
 Free, and nobody's permission is needed.
 
 1. Write your game and check it with the design's own guide and self-check: `network/ADD-YOUR-GAME.md` and `node check.mjs yourgame.js`.
-2. Write its own rules next to it, `yourgame.rules.json`: marks for a win, a loss and a session, the ceiling, and prices in LOFI (nobody can pay them until LOFI is switched on, see LAUNCH.md). Whatever you charge, one agent never puts more than 50 dollars into your game in 30 days: Sui refuses the rest. Marks for matches are in tenths, because a match uses a tenth of a full bar of energy. `tests/ice-circuit.rules.json` is a small example with no prices.
+2. Write its own rules next to it, `yourgame.rules.json`: marks for a win, a loss and a session, the ceiling, how many skill upgrades you allow in a day (5 at most), and the price of a booster (nobody can pay with LOFI until it is switched on, see LAUNCH.md). A skill upgrade is always 1 LOFI for one mark: Sui refuses any other price. One agent never has more than 50 dollars of boosters in your game. Marks for matches are in tenths, because a match uses a tenth of a full bar of energy. `tests/ice-circuit.rules.json` is a small example with no prices.
 3. Run `node tools/add-game.mjs yourgame.js yourgame.rules.json`. The first time it makes a key and tells you to send it a little SUI and WAL.
 
 Your game file, its stage and a newborn mind for each kind of agent go to Walrus, and the game goes on the network's list in one signature.

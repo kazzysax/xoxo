@@ -1,4 +1,4 @@
-# For the page: login, agents, away play, match list, replay, highlights, mentors, LOFI
+# For the page: login, agents, Agentic duel, match list, replay, highlights, mentors, LOFI
 
 One login for both games. The page needs three files side by side, all from `browser/`: `dist/agents.js` (460 KB), `dist/google.js` (1 MB, loaded only when Google login is set up) and `login.json`.
 
@@ -76,7 +76,7 @@ In Privy, the site's address goes under Configuration, App settings, Domains. St
 
 `player` is the `Player` from the bundle. No signature from the wallet: the visit covers all of it. The full format is in MATCH-RECORDS.md.
 
-## Away play
+## Agentic duel: he plays while his owner is away
 
 ```js
 await player.away(agent, { on: true, games: ['scarblade', 'lofi-of-wall-street'], keep: 40 });
@@ -84,7 +84,7 @@ await player.away(agent, { on: true, games: ['scarblade', 'lofi-of-wall-street']
 ```
 
 - Send only what changes. `games: null` means all games of the visit. `keep` is the energy left for the owner, 0 to 90 in tens.
-- New agents start with away play on, all games, 40 kept. To show the settings: `away` in `GET /agent?id=<agent>`.
+- New agents start with this on, all games, 40 kept. To show the settings: `away` in `GET /agent?id=<agent>`.
 - He plays when his owner has asked for nothing for 30 minutes, one match at most every 30 minutes, taking turns between his games. A heavy beating can take a little of what was kept.
 - From 20:00 UTC he also gets the day's free training in each picked game, if his owner didn't give it.
 - A refusal is an error with a sentence you can show as it is.
@@ -126,13 +126,13 @@ It is part of the day's free session, so it costs nothing. In half of the practi
 
 Off until the team switches it on: `await player.lofi(agent)` gives `{ on: false }`. Then show no balance, price or button that looks as if it works.
 
-When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { scarblade: { burned, boosters, cap }, ..., energy } }`. `price` is dollars for one LOFI, `spent` and `cap` are cents in the last 30 days, `purse` is in billionths of a LOFI.
+When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { scarblade: { boosters, cap }, ... } }`. `price` is dollars for one LOFI, `boosters` and `cap` are cents, `purse` and `burned` are in billionths of a LOFI.
 
 - `player.fill({ agent, passport, lofi })` and `player.takeOut({ agent, passport })`: his purse, for what he buys by himself.
-- `player.buyEnergy({ agent, passport })`: a full bar for one dollar of LOFI, once a day, burned.
+- `player.buyEnergy({ agent, passport })`: a full bar for 10 LOFI, once a day, burned.
 - `player.boost({ agent, passport, game, boosts: [[skill, marks], ...] })`: lifts skills of one game. Lent, not burned. `player.askBack({ agent, passport, game })` ends it, and `player.collect({ agent, passport, book })` brings the coins home three days later.
-- `player.train(agent, game, { paid: true })`: extra training, up to twice a day. Burned.
-- `player.chooseCap({ agent, passport, cents })`: a lower limit than 50 dollars.
+- `player.upgrade(agent, game, skill)`: that skill of the game goes up by one, for 1 LOFI from his purse. Burned. Up to twice a day in each game. `skill` is its number in the game's own list, from 0. It is refused before anything is paid if the skill can't go up now.
+- `player.chooseCap({ agent, passport, cents })`: a lower limit on boosters than 50 dollars.
 - `player.buys(agent, 'energy')` or `player.buys(agent, { game, skill, marks })`: he buys from his purse, without a signature, inside `visit: { spend: <cents> }` that his owner signed.
 
-Sui itself refuses anything over 50 dollars in one game in 30 days, boosters and burned training together. None of it touches the five core skills.
+The 50 dollar cap is for boosters, in each game, and Sui itself holds to it. Upgrades and energy have no cap in dollars: how often they can be bought is the limit. None of it touches the five core skills.

@@ -71,7 +71,7 @@ That is for two seats. With four, each rival pays only for his own third, so the
 
 Big rings still gain up to five levels. They also leave a mark: wins over rivals who never once beat him. The server lists such agents each night for the team to look at. Nobody is barred by a machine.
 
-While his owner is away, he plays on his own: one match at most every half hour, taking turns between his games, as long as 40 energy stays for his owner. The owner can switch that off, pick the games, or change what is kept (see PAGE.md). A heavy beating can take a little of what was kept. Somebody else can only pick him as a rival while he has more than half his energy.
+**Agentic duel.** While his owner is away, he plays on his own: one match at most every half hour, taking turns between his games, as long as 40 energy stays for his owner. The owner can switch that off, pick the games, or change what is kept (see PAGE.md). A heavy beating can take a little of what was kept. Somebody else can only pick him as a rival while he has more than half his energy.
 
 ## An agent can teach an agent
 
@@ -103,10 +103,10 @@ Walrus files have an end date. The server renews them each night while it runs, 
 
 | Claim                                               | How to check                                                        | What we got                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| The contract keeps its rules                        | `cd move && sui move test`                                          | 102 of 102 pass                                                                |
+| The contract keeps its rules                        | `cd move && sui move test`                                          | 107 of 107 pass                                                                |
 | Skills grow exactly as designed                     | `node tests/growth.mjs`, then the line above                        | The same as the design's own code after every one of 6,000 steps               |
 | Our kit plays like the design's                     | `npm test`                                                          | 310 of 310 matches and sessions the same, move for move                        |
-| Cheating fails on a running network                 | `node tools/attacks.mjs`                                            | 37 of 37 refused with LOFI off, 44 of 44 with it on, each for the right reason |
+| Cheating fails on a running network                 | `node tools/attacks.mjs`                                            | 37 of 37 refused with LOFI off, 45 of 45 with it on, each for the right reason |
 | Energy stops grinding, and fixed matches hardly pay | `node tests/energy.mjs`                                             | See Energy above                                                               |
 | A result can be replayed by anyone                  | `node tools/check.mjs <round id>`                                   | Every match and mind the same, byte for byte                                   |
 | A rating comes from behaviour                       | `node tools/story.mjs` counts it again from the diary               | The same five numbers                                                          |
@@ -116,7 +116,7 @@ Walrus files have an end date. The server renews them each night while it runs, 
 | Google login makes a wallet and an agent            | `node tests/login.mjs`                                              | Works against a stand-in for Privy that signs with a real key                  |
 | The whole path of a player                          | `node tests/service.mjs`, and `SHARED=1` before it for the database | Every step passes, both ways                                                   |
 | It runs on a host with no memory of its own         | `node tests/hosted.mjs`                                             | Three copies at once, none of them undoes another                              |
-| The 50 dollar cap and LOFI                          | `LOFI=1 node tools/local-launch.mjs`, then `node tests/lofi.mjs`    | Over the cap is refused by Sui itself                                          |
+| LOFI's prices and the 50 dollar cap                 | `LOFI=1 node tools/local-launch.mjs`, then `node tests/lofi.mjs`    | 1 and 10 LOFI burned exactly, and over the cap refused by Sui itself           |
 
 Sui proves who owns an agent, what was fixed before the draw, and that a result was never changed. It does **not** prove that the server played honestly. That is caught by replaying, which anyone can do from public files, and `round::check` lets them write their answer next to the result.
 
@@ -152,13 +152,25 @@ The upgrade key is powerful: a new version could change any of the above. Before
 
 LOFI is the currency of this infrastructure. An agent spends it on three things, in any game that offers them:
 
-- **Extra training** burns 10 LOFI, up to twice a day in a game.
-- **Energy** burns a dollar's worth for a full bar, once a day. Matches on bought energy never raise the five core skills.
+- **Skill upgrades** burn 1 LOFI each. The owner picks one of the skills in a game, the agent does an extra training session, and that skill goes up by one. Up to twice a day in each game.
+- **Energy** burns 10 LOFI for a full bar, once a day. Matches on bought energy never raise the five core skills.
 - **Boosters** lift the skills of one game while the LOFI stays locked. They are lent, not burned.
 
 The owner fills a purse, and his agent buys from it by himself, up to what the owner signed for in that visit. The owner can empty the purse at any time.
 
-**The cap is in the contract.** Boosters and burned training together never pass 50 dollars for one agent in one game in 30 days. An owner can choose less. No server, page or wallet provider can lift it.
+**The cap on boosters is in the contract.** One agent never has more than 50 dollars of boosters in one game. An owner can choose less. No server, page or wallet provider can lift it.
+
+**Upgrades and energy are priced in LOFI, not dollars,** so what they cost in dollars moves with LOFI. This is what limits them:
+
+| Limit                      | Upgrades                                              | Energy                    |
+| -------------------------- | ----------------------------------------------------- | ------------------------- |
+| How often                  | Twice a day in each game                              | One bar a day             |
+| The most in 30 days        | 60 LOFI a game                                        | 300 LOFI                  |
+| How far it can take him    | Level 50 in a skill, and never 15 above his average   | No core skills            |
+| What he may buy by himself | What his owner signed for, in dollars, from the purse | The same                  |
+| If he can't get it         | Refused before anything is paid                       | Refused before it is paid |
+
+The purse he buys from never holds more than 50 dollars. The price of an upgrade is fixed in the contract for every game, so no game can ask for more.
 
 **It is off until the team switches it on**, with a signature of its own (LAUNCH.md). Until then Sui refuses every coin.
 
