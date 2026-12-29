@@ -1,0 +1,9 @@
+// Shared measuring tools for the tests.
+import { readFileSync } from 'node:fs'; import { load } from './sandbox.mjs'; import { Mind, run, practice, seedFrom, GENERAL } from './brain.mjs'; import { PERSONAS } from './sword/personalities.mjs'; import { FIGHTERS } from './sword/fighters.mjs';
+export { GENERAL, seedFrom, run, practice }; export const mean = x => x.reduce((a, b) => a + b, 0) / x.length, r1 = v => Math.round(10 * v) / 10; export const open = f => load(readFileSync(new URL(`games/${f}.js`, import.meta.url), 'utf8')).game;
+export const nature = i => ({ ...PERSONAS.find(p => p.name === FIGHTERS[i].mind).t }); export const G50 = [50, 50, 50, 50, 50], put = (k, v, b = G50) => b.map((x, q) => q === k ? v : x);
+export const agent = (G, i, gen = G50, mk = 50) => ({ mind: new Mind(G.manifest, nature(i), G.newborn(i, nature(i))), seat: { kind: i, marks: G.manifest.skills.map(() => mk), boost: G.manifest.skills.map(() => 0), unlocks: 0, gen } });
+export const ten = (G, gen, mk) => FIGHTERS.map((_, i) => agent(G, i, gen, mk)), withGen = (P, gen) => P.map(p => ({ mind: p.mind, seat: { ...p.seat, gen } }));
+export const school = (G, P, foes, n, tag) => { const Q = P.map(p => ({ mind: p.mind.copy(), seat: p.seat })); for (let s = 0; s < n; s++) Q.forEach((p, i) => practice(G, p.mind, p.seat, foes, seedFrom(tag, i, s))); return Q; };
+// How often X finishes ahead of Y, agent by agent. 50 is luck. watch(state, seat) may collect something.
+export function ahead(G, X, Y, n, tag, watch) { const N = G.manifest.seats; return X.map((x, i) => { let w = 0, c = 0; for (let k = 0; k < n; k++) { const me = k % N, T = Array.from({ length: N }, (_, j) => j === me ? x : Y[(i + k + 1 + j) % Y.length]), r = run(G, T.map(z => z.mind), T.map(z => z.seat), seedFrom(tag, i, k)); if (watch) watch(r.state, me, i); for (let j = 0; j < N; j++) if (j !== me) { c++; w += r.score[me] > r.score[j] ? 1 : r.score[me] === r.score[j] ? .5 : 0; } } return 100 * w / c; }); }

@@ -1,0 +1,37 @@
+// The agent passport: one identity, one set of five general skills, one mind and one set of marks per game. The owner holds it; games never see it.
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'; import { Mind, practice, seedFrom, sha, GENERAL } from './brain.mjs'; import { PERSONAS } from './sword/personalities.mjs'; import { FIGHTERS } from './sword/fighters.mjs'; import { LINE, WINDOW, rate, sum } from './rating.mjs';
+const DIR = new URL('store/', import.meta.url); mkdirSync(DIR, { recursive: true });
+// Stands in for Walrus: a file's name is the fingerprint of what is in it, so nobody can swap it quietly. This is the only place an agent's memory may go.
+export const store = { put(b) { const id = sha(b); const f = new URL(id, DIR); if (!existsSync(f)) writeFileSync(f, b); return id; }, get(id) { const b = readFileSync(new URL(id, DIR)); if (sha(b) !== id) throw new Error('file was changed'); return b; } };
+export function issue(owner, name, kind) { return { v: 2, id: sha(owner + '|' + name).slice(0, 16), owner, name, kind, nature: { ...PERSONAS.find(p => p.name === FIGHTERS[kind].mind).t }, general: [10, 10, 10, 10, 10], points: [0, 0, 0, 0, 0], best: [10, 10, 10, 10, 10], rating: [10, 10, 10, 10, 10], days: [], games: {}, today: null, met: {}, barredUntil: 0, strikes: 0, mentor: null, mentorSince: 0, raised: 0 }; }
+export function join(p, G) { const m = G.game.manifest; return p.games[m.id] ??= { version: m.version, code: G.hash, mind: store.put(new Mind(m, p.nature, G.game.newborn(p.kind, p.nature)).bytes()), marks: m.skills.map(() => 0), boost: m.skills.map(() => 0), unlocks: 0, sessions: 0, lessons: 0, form: 1000 }; }
+export const mindOf = (p, G) => Mind.from(store.get(p.games[G.game.manifest.id].mind), p.nature);
+export const seatOf = (p, G) => { const e = p.games[G.game.manifest.id]; return { kind: p.kind, marks: e.marks, boost: e.boost, unlocks: e.unlocks, gen: p.general }; };
+export const level = p => p.general.reduce((a, b) => a + b, 0) / 5;
+// Adds what he did today to his record and reads his rating again from the last seven days.
+export function seen(p, day, counts) { if (p.days.at(-1)?.day !== day) p.days.push({ day, counts: {} }); const t = p.days.at(-1); t.counts = sum([t.counts, counts]); p.days = p.days.filter(d => d.day > day - WINDOW); p.rating = rate(sum([{}, ...p.days.map(d => structuredClone(d.counts))]), p.rating); return p.rating; }
+// ---- how the five grow ----
+// general is what training has built and what the loop uses. rating (rating.mjs) is what he was seen to do, and is what people see. They are kept apart on purpose:
+// if a rating fed itself back as his level, every lucky or unlucky week would become permanent.
+export const RULES = { day: { session: 1, match: 3 }, worth: { session: 1, win: 2, loss: 1, setback: -2 }, cost: L => 10 + Math.trunc(L / 2), ceiling: s => 20 * s, floor: 10, rivalMayBeBelowBy: 10, sameRivalPaysOnceIn: 7, bars: [7, 30, Infinity],
+  catchUp: gap => 100 + Math.min(100, 4 * Math.max(0, Math.trunc(gap) - 5)) }; // per cent. gap = the middle agent's level minus the best level HE EVER HAD, so losing on purpose never earns it
+export const bestLevel = p => p.best.reduce((a, b) => a + b, 0) / 5;
+// After a loss: which skill let him down? The one he used furthest below his own usual. Null if he did everything as well as he usually does. Learning shows in practice, not in a match, so it is never blamed.
+export function letDown(counts, general) { const by = { stray: 0, late: 1, panic: 2, impulse: 4 }; let top = 0, who = null; for (const k in by) { const c = counts?.[k]; if (!c || c[1] < 5) continue; const g = general[by[k]], e = (LINE[k][0] * (100 - g) + LINE[k][1] * g) / 10000, z = (c[0] - c[1] * e) / Math.sqrt(c[1] * e * (1 - e) + .01); if (z > top) { top = z; who = by[k]; } } return who; }
+// One set of paying slots a day, shared by every game, so ten games are not ten times faster. strength = this game's five numbers, 0 to 5.
+export function grow(p, day, what, strength, rival = null, { blame = null, middle = null } = {}) { // what: 'session' | 'win' | 'loss'. blame = the skill that let him down. middle = the level of the middle agent on the network
+  const kind = what === 'session' ? 'session' : 'match'; if (day < p.barredUntil) return false; if (p.today?.day !== day) p.today = { day, used: { session: 0, match: 0 } };
+  if (p.today.used[kind] >= RULES.day[kind]) return false; if (rival && !rival.house) { if (rival.level < level(p) - RULES.rivalMayBeBelowBy || day - (p.met[rival.id] ?? -99) < RULES.sameRivalPaysOnceIn) return false; p.met[rival.id] = day; }
+  const help = middle === null ? 100 : RULES.catchUp(middle - bestLevel(p)); p.today.used[kind]++;
+  strength.forEach((s, k) => { const top = RULES.ceiling(s), back = what === 'loss' && blame === k; if (p.general[k] >= top && !back) return; p.points[k] += back ? 100 * s * RULES.worth.setback : s * RULES.worth[what] * help; // in hundredths of a point, so everything stays whole
+    while (p.points[k] < 0) { if (p.general[k] <= RULES.floor) { p.points[k] = 0; break; } p.general[k]--; p.points[k] += 100 * RULES.cost(p.general[k]); }
+    while (p.general[k] < top && p.points[k] >= 100 * RULES.cost(p.general[k])) { p.points[k] -= 100 * RULES.cost(p.general[k]); p.general[k]++; } if (p.general[k] > p.best[k]) p.best[k] = p.general[k]; }); return true; }
+// ---- mentors ----
+// A veteran shows a younger agent the ropes in one game. A lesson takes the place of that day's practice, so it never pays more general growth than practice does. The mentor earns no levels and no LOFI: his name stays in the student's history, and he is credited once the student gets 20 levels better, if somebody else owns the student.
+export const MENTOR = { ahead: 20, lessons: 3, shown: 10, students: 3 };
+export const mayTeach = (m, p, students = 0) => m.id !== p.id && level(m) >= level(p) + MENTOR.ahead && students < MENTOR.students;
+export function choose(p, m, day, students) { if (p.mentor || !mayTeach(m, p, students)) return false; p.mentor = m.id; p.mentorSince = day; p.mentorAt = level(p); p.credited = false; return true; }
+export function credit(p, m) { if (p.mentor !== m.id || p.credited || p.owner === m.owner || level(p) < p.mentorAt + 20) return false; p.credited = true; m.raised++; return true; }
+export function trainDay(p, G, partners, day, strength, { mentor = null, middle = null } = {}) { const e = join(p, G), counts = {}, teach = mentor && p.mentor === mentor.id && mentor.games[G.game.manifest.id] && e.lessons < MENTOR.lessons, mind = mindOf(p, G), before = e.mind, seed = seedFrom('session', p.id, G.game.manifest.id, day); practice(G.game, mind, seatOf(p, G), partners, seed, 40, { counts, ...(teach ? { mentor: { mind: mindOf(mentor, G), seat: seatOf(mentor, G) }, shown: MENTOR.shown } : {}) }); if (teach) e.lessons++; seen(p, day, counts); e.mind = store.put(mind.bytes()); e.sessions++; grow(p, day, 'session', strength, null, { middle }); return { taughtBy: teach ? mentor.id : null, counts, game: G.game.manifest.id, code: G.hash, day, seed: seed.toString('hex'), before, after: e.mind }; }
+// A proven cheat: the growth he got that way is taken back, and he sits out. His owner keeps him and all their LOFI.
+export function bar(p, day, before) { p.general = [...before.general]; p.points = [...before.points]; p.barredUntil = day + RULES.bars[Math.min(p.strikes, 2)]; p.strikes++; return p.barredUntil; }

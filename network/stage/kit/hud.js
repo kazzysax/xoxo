@@ -1,0 +1,25 @@
+// WHAT THE VIEWER READS. Names, bars, the agent's own reason, the big calls. All of it is set from the second S, like the picture.
+import * as THREE from 'three'; import { ease, between } from './timeline.js';
+const make = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; parent?.append(e); return e; };
+export class Hud {
+  constructor(root) { this.root = root; this.v = new THREE.Vector3(); this.seen = new Map(); this.box = make('div', 'sk', root); }
+  // sides: one or two of { name, sub, colour: '#hex', face: url, bars: ['Speed', ...] }. The first bar is the big one.
+  start(sides, { live = 'Live' } = {}) {
+    this.seen.clear(); this.box.replaceChildren(); const top = make('div', 'sk-top', this.box); this.top = top; this.sides = sides.map((s, i) => { const e = make('div', 'sk-side' + (i ? ' r' : ''), top); e.style.setProperty('--c', s.colour); const h = make('div', 'sk-name', e); if (s.face) { const f = make('img', '', h); f.src = s.face; f.alt = ''; } make('b', '', h, s.name); const note = make('small', '', h); const bars = (s.bars || []).map((b, k) => { const x = make('div', k ? 'sk-bar thin' : 'sk-bar', e); x.title = b; return { late: make('i', 'late', x), now: make('i', 'now', x), box: x }; }); return { e, note, bars }; });
+    const mid = make('div', 'sk-mid'); top.insertBefore(mid, this.sides[1]?.e ?? null); this.clock = make('span', 'sk-clock', mid); this.badge = make('span', 'sk-live', mid, live); this.badge.classList.toggle('off', live !== 'Live');
+    this.say = make('div', 'sk-say', this.box); this.call = make('div', 'sk-call', this.box); this.callWord = make('span', '', this.call); this.callNote = make('small', '', this.call); this.cards = sides.map((s, i) => { const c = make('div', 'sk-card' + (i ? ' r' : ''), this.box, s.name); make('small', '', c, s.sub); return c; }); this.pops = Array.from({ length: 5 }, () => make('div', 'sk-pop', this.box)); this.names = sides; return this;
+  }
+  text(e, t) { if (this.seen.get(e) !== t) { this.seen.set(e, t); e.textContent = t; } }
+  show(o) { this.top.style.opacity = o; }
+  bar(side, k, v, late = 0) { const b = this.sides[side].bars[k]; b.now.style.transform = `scaleX(${v})`; b.late.style.transform = `scaleX(${Math.max(v, late)})`; }
+  // the big title of one side, sliding in at the start
+  card(side, S, from, to) { const e = this.cards[side], x = S - from; e.style.opacity = between(from, to, S, .2); e.style.transform = `translateX(${(1 - ease(0, .45, x)) * (side ? 60 : -60)}px)`; }
+  // calls: [{ S, end, text, note, small }] big words in the middle, with a line under them
+  calls(list, S) { const c = list.find(c => S >= c.S && S < c.end); this.call.style.opacity = c ? ease(0, .12, S - c.S) * (1 - ease(c.end - .3, c.end, S)) : 0; if (c) { this.text(this.callWord, c.text); this.text(this.callNote, c.note || ''); this.call.classList.toggle('small', !!c.small); this.call.style.transform = `scale(${1 + .5 * (1 - ease(0, .22, S - c.S))})`; } }
+  // lines: [{ S, end, side, text }] what an agent is thinking. Take the words from his real reasons, never make them up.
+  thoughts(lines, S) { const c = lines.find(c => S >= c.S && S < c.end); if (this.seen.get('say') !== c) { this.seen.set('say', c); this.say.replaceChildren(); if (c) { const b = make('b', '', this.say, this.names[c.side].name); b.style.setProperty('--c', this.names[c.side].colour); this.say.append(' ' + c.text); } } this.say.style.opacity = c ? between(c.S, c.end, S, .18) : 0; }
+  // pops: [{ S, at: Vector3, text, big }] small words that rise from a place in the scene
+  popups(list, S, camera, w, h) { const on = list.filter(p => S >= p.S && S < p.S + 1).slice(-5); this.pops.forEach((e, i) => { const p = on[i]; if (!p) { e.style.opacity = 0; return; } const x = S - p.S, s = ease(0, .1, x); this.text(e, p.text); e.style.color = p.colour || '#fff'; e.classList.toggle('big', !!p.big); this.v.copy(p.at).project(camera); if (this.v.z > 1) { e.style.opacity = 0; return; } e.style.left = (this.v.x * .5 + .5) * w + 'px'; e.style.top = Math.max(h * .20, (-this.v.y * .5 + .5) * h - 46 * ease(0, .8, x)) + 'px'; e.style.opacity = s * (1 - ease(.6, 1, x)); e.style.transform = `translate(-50%,-50%) scale(${1 + .8 * (1 - s)})`; }); }
+}
+// Keeps thoughts readable: one at a time, each long enough to read, the strongest one first. all: [{ S, side, text, weight }]
+export function readable(all, { hold = 2.5, gap = .4, from = 0, to = 1e9, least = 1 } = {}) { const out = []; const used = new Map(); let free = from, last = -1; const L = all.filter(a => a.weight >= least).sort((a, b) => a.S - b.S); for (let i = 0; i < L.length; i++) { if (L[i].S < free || L[i].S > to) continue; const near = L.filter(a => a.S >= L[i].S && a.S < L[i].S + .5).map(a => ({ a, w: a.weight - (a.side === last ? .8 : 0) - 1.1 * (used.get(a.text) || 0) })).sort((a, b) => b.w - a.w)[0]; if (near.w < least) continue; const a = near.a; out.push({ ...a, end: a.S + hold }); free = a.S + hold + gap; last = a.side; used.set(a.text, (used.get(a.text) || 0) + 1); } return out; }

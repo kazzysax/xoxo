@@ -1,0 +1,3 @@
+{ "names": ["Left", "Right"], "colours": [[0.14, 0.33, 0.9], [0.88, 0.13, 0.17]], "winner": 1,
+  "beats": [ { "at": [0, 0], "effort": [20, 20] }, { "at": [3, 2], "effort": [80, 50] }, { "at": [7, 5], "effort": [95, 60] }, { "at": [11, 9], "effort": [90, 80] }, { "at": [14, 13], "effort": [60, 85] }, { "at": [16, 18], "effort": [40, 95] }, { "at": [19, 22], "effort": [55, 90] }, { "at": [23, 26], "effort": [70, 80] }, { "at": [26, 30], "effort": [60, 85] } ],
+  "why": [ { "beat": 1, "side": 0, "text": "I go out fast." }, { "beat": 4, "side": 1, "text": "He is tired, so I push now." } ] }

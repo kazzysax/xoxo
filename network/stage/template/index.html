@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Stage template</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="../kit/hud.css"><div id="stage"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import { Stage } from '../kit/index.js'; import { makeScene } from './scene.js';
+const stage = new Stage(document.getElementById('stage')), scene = makeScene(await (await fetch('match.json')).json(), stage.root);
+await document.fonts.ready; Object.assign(window, { stage, scene, at: S => { stage.still(scene, S); const r = stage.gl.info.render; return [r.triangles, r.calls]; }, ok: 1 });
+if (location.hash !== '#still') stage.play(scene);   // to join a live match: stage.play(scene, new Slots({ seconds: 60 }).current().S)
+</script></html>
