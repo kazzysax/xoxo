@@ -48,7 +48,7 @@ The server plays the matches, also while players are away. It fits Vercel's free
 
 `https://<the server's address>/health` then says how much SUI and WAL its wallet has and how many saves that pays for.
 
-**The server pays for every match.** On our local copies a match cost it about 0.01 SUI, and saving it on Walrus about a quarter of a WAL, so roughly a cent. The first SUI and WAL last for about 45 matches and training sessions, and an agent who plays alone all day uses about eight. When it runs low, send SUI or WAL to the address under `server` in `/network`. If it runs dry, nothing is lost: matches wait.
+**The server pays for every match.** On our local copies a match cost it about 0.01 SUI, and saving it on Walrus about a quarter of a WAL, so roughly a cent. The first SUI and WAL last for about 35 matches and training sessions, and an agent who plays alone all day uses about eight. Keep at least 0.15 SUI there: a save needs about 0.12 SUI in the wallet to start, though nearly all of it comes straight back. When it runs low, send SUI or WAL to the address under `server` in `/network`. If it runs dry, nothing is lost: matches wait.
 
 Saves are paid for 14 weeks at a time, and the server renews them at night while it runs. If it stood still for months, old minds and diaries would run out on Walrus.
 
