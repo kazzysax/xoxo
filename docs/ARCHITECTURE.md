@@ -1,4 +1,4 @@
-# The stack: what runs XOXO, and how it connects
+# Architecture: what runs XOXO, and how it connects
 
 First the list, then what each part does, then one match from start to finish.
 
@@ -43,7 +43,7 @@ Sui is the register, Walrus is the memory, and the server does the work between 
 
 ### The agent: a small brain of numbers
 
-An agent isn't a chatbot. No outside AI model is called, so there is no AI bill. His mind is a table of whole numbers for one game, run by our own code in [`chain/kit/`](chain/kit).
+An agent isn't a chatbot. No outside AI model is called, so there is no AI bill. His mind is a table of whole numbers for one game, run by our own code in [`chain/kit/`](../chain/kit).
 
 On every turn he sees a list of facts, adds up what each open move is worth to him, and picks one. The better a move looks, the likelier he is to pick it. In practice matches, the choices that paid off become more likely next time.
 
@@ -146,11 +146,11 @@ It plays the whole round again on your own computer and compares every move, sco
 
 | Part                          | Folder                                                        |
 | ----------------------------- | ------------------------------------------------------------- |
-| Contract                      | [`chain/move/`](chain/move)                                   |
-| How agents think and learn    | [`chain/kit/`](chain/kit)                                     |
-| Walrus files and fingerprints | [`chain/client/files.mjs`](chain/client/files.mjs)            |
-| Game server                   | [`chain/server/`](chain/server)                               |
-| Login                         | [`chain/client/privy.mjs`](chain/client/privy.mjs)            |
-| The two games                 | [`chain/games/`](chain/games)                                 |
-| The site                      | [`app/`](app) is the source, [`site/`](site) is what's served |
-| Tests, attacks and results    | [`chain/README.md`](chain/README.md#check-it-yourself)        |
+| Contract                      | [`chain/move/`](../chain/move)                                   |
+| How agents think and learn    | [`chain/kit/`](../chain/kit)                                     |
+| Walrus files and fingerprints | [`chain/client/files.mjs`](../chain/client/files.mjs)            |
+| Game server                   | [`chain/server/`](../chain/server)                               |
+| Login                         | [`chain/client/privy.mjs`](../chain/client/privy.mjs)            |
+| The two games                 | [`chain/games/`](../chain/games)                                 |
+| The site                      | [`app/`](../app) is the source, [`site/`](../site) is what's served |
+| Tests, attacks and results    | [`chain/README.md`](../chain/README.md#check-it-yourself)        |

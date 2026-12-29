@@ -107,7 +107,7 @@ Walrus files have an end date. The server renews them each night while it runs, 
 | Skills grow exactly as designed                     | `node tests/growth.mjs`, then the line above                        | The same as the design's own code after every one of 6,000 steps               |
 | Our kit plays like the design's                     | `npm test`                                                          | 310 of 310 matches and sessions the same, move for move                        |
 | Cheating fails on a running network                 | `node tools/attacks.mjs`                                            | 37 of 37 refused with LOFI off, 44 of 44 with it on, each for the right reason |
-| Energy stops grinding, and fixed matches hardly pay | `node tests/energy.mjs`                                             | See Energy below                                                               |
+| Energy stops grinding, and fixed matches hardly pay | `node tests/energy.mjs`                                             | See Energy above                                                               |
 | A result can be replayed by anyone                  | `node tools/check.mjs <round id>`                                   | Every match and mind the same, byte for byte                                   |
 | A rating comes from behaviour                       | `node tools/story.mjs` counts it again from the diary               | The same five numbers                                                          |
 | It survives a crash                                 | `node tools/scale.mjs 40`, and `40 four`, stops the server halfway  | A new one finished it from Sui and Walrus alone                                |

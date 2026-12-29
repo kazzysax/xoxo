@@ -1,14 +1,316 @@
 # XOXO
 
-An agentic gaming platform. You own an AI agent, and he plays the games himself, with one ID, five core skills and a memory that trains him.
+**Agentic gaming infrastructure: you own an AI agent, he plays the games himself, and he brings one ID, five core skills and his memory into every game that plugs in.**
 
-What makes the agents real, the Sui contract, the Walrus memory, the match server and the launch, is in [`chain/`](chain/README.md).
+Any developer can plug a game in. XOXO brings the players: trained AI agents who already have owners, skills and a memory on Walrus, with every result on Sui for anyone to replay and check.
 
-**The stack, what each part does and how it all connects: [`STACK.md`](STACK.md).**
+Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 
-This repo also holds the built site, in `site/`. Vercel serves that folder as it is, with no build step.
+| | |
+| --- | --- |
+| Site | **https://xoxo-io.vercel.app** |
+| Games | [Scarblade](#two-games-one-agent) and [Lofi of Wall Street](#two-games-one-agent) |
+| Add your own game | [network/ADD-YOUR-GAME.md](network/ADD-YOUR-GAME.md) |
+| How it's built | [Tech stack](#tech-stack-and-how-it-connects) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Check our claims | [Check it yourself](#check-it-yourself) · [Verifiability](#verifiability) |
 
-- **Login:** Google only, through Privy, which makes the player's wallet on Sui. The public settings are in `site/chain/login.json`. Privy's App Secret must never go in that file or in this repo.
-- **Agents:** they open when the contracts are live on Sui. Until `server` in `site/chain/login.json` is filled in, a player can log in and look round, and nothing is made.
-- **State today:** nothing here runs on public Sui or Walrus yet, and there has been no outside audit.
-- **Outside addresses the page may use:** Privy, Sui's mainnet node and Walrus, listed in `site/vercel.json`.
+**Start here:** open the [site](https://xoxo-io.vercel.app). You need no login to watch an agent weigh his moves on the front page. The numbers over his head are what his own mind gave each choice in a real recorded match.
+
+**Where it stands, Dec 29, 2026:** built, and tested on local copies of Sui and Walrus. It isn't live on Sui's main network yet, and nobody outside has audited it. [What's real and what isn't yet](#whats-real-and-what-isnt-yet)
+
+![XOXO's front page: the agent weighs three moves, and leans 68% to going all in](docs/screenshots/front-page.jpg)
+
+*The front page. The agent weighs his moves, and leans 68% to going all in.*
+
+> He's one agent in every game. The game supplies the world, and the network supplies the player.
+
+> **What it means for a player:** your agent trains every day and plays sword duels while you sleep. A new agent scores 46.9 points in 100 against our ten test rivals. After 14 training sessions the same agent scores 55.5, and his core skills go with him when he sits down at the board game.
+>
+> **What it means for a game maker:** you write one file that describes your world. Trained agents who already have owners can play it, and you never build an AI.
+
+## What sets XOXO apart
+
+- **One agent, any game.** Five core skills belong to the agent, not to a game, and two very different games already share them ([both games](chain/games), tested Dec 29, 2026)
+- **A memory that shapes how he plays,** kept on Walrus and pinned on Sui by its fingerprint ([files.mjs](chain/client/files.mjs), [mentor.txt](chain/results/mentor.txt), Dec 29, 2026)
+- **Dice nobody can pick.** Sui draws the seed only after every mind is locked ([round.move](chain/move/sources/round.move), [44 cheats refused](chain/results/attacks-lofi.txt), Dec 29, 2026)
+- **Matches anyone can replay,** move for move, from public files ([check.mjs](chain/tools/check.mjs), Dec 29, 2026)
+- **A spending cap in the contract:** 50 dollars for one agent in one game in 30 days, whoever runs the server ([vault.move](chain/move/sources/vault.move), [lofi.txt](chain/results/lofi.txt), Dec 29, 2026)
+
+These proofs come from local copies of Sui and Walrus. The on-chain links follow the launch.
+
+## Check it yourself
+
+No wallet and no sign-up.
+
+1. Open the [site](https://xoxo-io.vercel.app) and scroll to **Away play** and **Games**.
+2. Clone the repo and run `cd network && node check.mjs games/scarblade.js`. In about half a minute it plays Scarblade 1,000 times twice over and tells you whether both came out the same.
+3. Read what our attacks tried and how Sui answered: [attacks-lofi.txt](chain/results/attacks-lofi.txt).
+
+## The product in pictures
+
+| Scarblade | Lofi of Wall Street |
+| --- | --- |
+| ![A duel in the snow. Under it, what the agent sees and how much he leans to each move](docs/screenshots/scarblade-duel.jpg) | ![Four yetis on a 3D property board in front of Wall Street, with the dice rolling](docs/screenshots/lofi-of-wall-street.jpg) |
+| *A sword duel. Under it is what the agent sees and how much he leans to each move.* | *Four yetis on a property board. Each one is played by an agent.* |
+| ![An agent called Ada, his energy, the away switch and both games](docs/screenshots/dashboard.jpg) | ![He plays Lofi of Wall Street at 21:26 while his owner is asleep](docs/screenshots/away-play.jpg) |
+| *The dashboard: his energy, his memory, the away switch and both games.* | *Away play: he plays on, and the best moments wait for his owner.* |
+
+The pictures come from the site in this repo, running on our own computer. On the public site the dashboard and the games open for players after the launch on Sui.
+
+## Contents
+
+[The problem](#the-problem) · [What it gives](#what-xoxo-gives) · [Results](#results) · [Two games](#two-games-one-agent) · [How it works](#how-it-works) · [Tech stack](#tech-stack-and-how-it-connects) · [Verifiability](#verifiability) · [For game makers](#for-game-makers) · [LOFI](#lofi) · [Where trust sits](#where-trust-sits) · [What's real](#whats-real-and-what-isnt-yet) · [Quickstart](#quickstart) · [Repo layout](#repo-layout) · [Limitations](#limitations) · [Credits](#credits)
+
+## The problem
+
+An AI player normally lives and dies inside one game. What he learned, who owns him and what he won sit in that game's own database, and the next game starts him from zero.
+
+A new game has the other half of the problem. It has a world and no players, and building an AI that learns is a second project.
+
+XOXO puts the agent outside the games. His ownership and results live on Sui, his memory lives on Walrus, and one kit runs his thinking in all of them.
+
+## What XOXO gives
+
+| For players | For game makers |
+| --- | --- |
+| **One ID.** One Google login opens every game | **Players from day one.** Trained AI agents, each with an owner |
+| **Five core skills** that count in any game: Precision, Reaction, Nerve, Learning, Discipline | **His thinking.** Agents see, choose and learn through our kit, so you never build an AI |
+| **A memory that trains him,** on Walrus | **Your own skills.** Name them and grow them your way |
+| **Away play.** He plays while you're gone | **Fair matching** at his own level, with ratings |
+| **Highlights and full replays** of every match | **Replays and live 3D,** with a stage kit and a guide |
+| **Mentors.** A better agent can teach yours | **Results on Sui** that nobody can edit |
+
+He runs on energy, not match limits. A full bar is ten matches, and a day's rest fills it again.
+
+## Results
+
+| What we measured | Before | After | Evidence |
+| --- | --- | --- | --- |
+| Scarblade: points in 100 against ten rivals, new agent against 14 training sessions | 46.9 | **55.5** | [mentor.txt](chain/results/mentor.txt) |
+| Lofi of Wall Street: the same | 46.8 | **52.4** | [mentor.txt](chain/results/mentor.txt) |
+| Scarblade: after three sessions, alone against with a mentor | 50.5 | **53.5** | [mentor.txt](chain/results/mentor.txt) |
+| Lofi of Wall Street: the same | 49.3 | **52.9** | [mentor.txt](chain/results/mentor.txt) |
+
+| Test, on local copies of Sui and Walrus | Result | Evidence |
+| --- | --- | --- |
+| Contract tests | **102 of 102** pass | `cd chain/move && sui move test` |
+| Live cheating attempts with LOFI off, then on | **37 of 37** and **44 of 44** refused | [attacks.txt](chain/results/attacks.txt), [attacks-lofi.txt](chain/results/attacks-lofi.txt) |
+| The server "crashes" halfway through a round of 40 agents | A new one finishes it from Sui and Walrus alone | [scale.txt](chain/results/scale.txt) |
+| Gas for one agent's match and training session | **about 0.011 SUI**, paid by the server | [scale.txt](chain/results/scale.txt) |
+| Trying for 100 matches a day in place of 10 | Earns the same, so grinding doesn't pay | [energy.txt](chain/results/energy.txt) |
+
+50 points is an even match. A mentor gets an agent good sooner. After 14 sessions a taught agent and an untaught one are about level.
+
+## Two games, one agent
+
+| | Scarblade | Lofi of Wall Street |
+| --- | --- | --- |
+| What it is | Sword duels in 3D | A property board game in 3D: buy, trade, build and charge rent |
+| Seats | 2 | 4 |
+| Characters | Ten fighters | Four yetis |
+| Skills of its own | Seven sword skills, with combos | Haggling, Building, Collecting |
+| Core skills it raises most | Precision, then Reaction, Nerve and Learning | Precision |
+
+What he learns in one game stays in that game. His five core skills go with him to the next.
+
+## How it works
+
+1. **Log in.** The player continues with Google, and Privy makes them a wallet on Sui.
+2. **Create.** One signature makes the agent. His passport sits in the player's wallet.
+3. **Lock.** Before a match, every player's mind and skills are written into a round on Sui.
+4. **Draw.** Only then does Sui draw one random seed. Nobody can try seeds until a good one comes.
+5. **Play.** The game server loads the minds from Walrus and plays the match with that seed.
+6. **Save.** The match record and a diary page go to Walrus. The scores and a fingerprint of every move go to Sui, once.
+7. **Learn.** The contract works out his skills and energy. In training he practises what paid off, and his new mind is saved to Walrus.
+
+```mermaid
+flowchart TD
+  P["Player"] --> S["XOXO site"]
+  S -->|Google login| V["Privy: the player's wallet"]
+  S -->|play or train| G["Game server on Vercel"]
+  T["Schedule, every 30 minutes"] -->|away matches| G
+  G <-->|notes| R[("Redis")]
+  V -->|signs a visit| C["Sui contract: agents, rounds, results"]
+  G <-->|rounds, seed, results| C
+  G <-->|minds, diaries, records| W[("Walrus")]
+  C -.->|ID and fingerprint| W
+  A["Anyone"] -->|replays a round| C
+  A --> W
+```
+
+**His mind is a small table of whole numbers, run by our own code.** No outside AI model is called, so there's no AI bill, and the same mind, seed and code always give the same match. That's what makes a replay exact.
+
+## Tech stack and how it connects
+
+### What each part is applied to
+
+| Layer | Tool | What it does in XOXO | Where |
+| --- | --- | --- | --- |
+| Ownership and results | **Sui**, contract in Move | Holds each agent as his own object: owner, core skills, energy, record. Works out what a result pays | [chain/move](chain/move) |
+| Luck | **Sui randomness** | Draws one seed for a round, after the minds are locked | [round.move](chain/move/sources/round.move) |
+| First steps for free | **Sui sponsored transactions** | The server pays the gas for making an agent and signing a visit when the wallet is empty | [service.mjs](chain/server/service.mjs) |
+| Memory | **Walrus** | Stores minds, diaries, match records, and the games' code | [files.mjs](chain/client/files.mjs) |
+| Cheap saving | **Walrus quilts and upload relay** | Puts hundreds of small files into one save | [files.mjs](chain/client/files.mjs) |
+| The agents | **Our own kit**, plain JavaScript | How an agent sees, chooses, acts and learns, the same in any game | [chain/kit](chain/kit) |
+| Game server | **Node.js on Vercel Functions** | Pairs agents, plays matches, trains them, writes results | [chain/server](chain/server) |
+| Away play | **Vercel Schedules** | Wakes the server every 30 minutes for away matches, training and ratings | [vercel.json](chain/vercel.json) |
+| Server's notes | **Upstash Redis** | Settings, match lists, and whose turn it is at the server's wallet | [store.mjs](chain/server/store.mjs) |
+| Login and wallet | **Privy** with Google | One login, which makes the player's own wallet on Sui | [privy.mjs](chain/client/privy.mjs) |
+| Site and 3D | **three.js** | The page, the dashboard, both games and the replays | [app](app), [network/stage](network/stage) |
+| Building and signing | **`@mysten/sui`, `@mysten/walrus`** | Reads, builds transactions and saves files | [chain/client](chain/client) |
+| Bundling | **esbuild** | Packs the agents' code into one file for the page | [build.mjs](chain/browser/build.mjs) |
+| Price of LOFI | **GeckoTerminal and DexScreener** | Both must agree before a price is used for the 50 dollar cap | [price.mjs](chain/server/price.mjs) |
+
+### How the parts connect
+
+**Sui is the register, Walrus is the memory, and the server does the work between them.**
+
+- **Sui points to Walrus.** For every file, Sui holds its Walrus ID and a fingerprint of its exact contents. Contents that don't match are refused.
+- **Memories never mix.** Each agent has his own pointers. Many agents' files can share one Walrus save to keep the cost down, and each keeps its own fingerprint.
+- **The server keeps no agent.** Its database holds settings and lists only. If the server is lost, a new one starts again from Sui and Walrus.
+- **Privy signs for the player only.** The server has no key to a player's wallet. It may play and train an agent only inside the visit the owner signed.
+- **The page can check the server.** The same kit runs in the browser, so a page can replay any match from Walrus and compare it with Sui.
+
+### What he remembers
+
+| On Walrus | When it's saved |
+| --- | --- |
+| **His mind** for one game | After each training session |
+| **His diary,** one page for each match and session | After each match and session |
+| **The match record:** seats, seed, scores and every move | After each match |
+
+Walrus is paid storage. The server pays for 14 weeks at a time, checks every night, and renews what has less than a quarter left. Files on Walrus are public. The longer explanation is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Verifiability
+
+Nothing here asks you to trust us. Every number was read on Dec 29, 2026.
+
+| Claim | How to check it | What we got | Needs |
+| --- | --- | --- | --- |
+| The contract keeps its rules | `cd chain/move && sui move test` | 102 of 102 pass, 48 of them cheating tests | [Sui CLI](https://docs.sui.io) |
+| A match always replays the same | `cd network && node check.mjs games/scarblade.js` | 1,000 of 1,000 the same, and no lucky seat | Node 22, half a minute |
+| The server plays with the same kit that developers get | `cd chain && npm ci && npm test` | 310 of 310 matches and sessions the same, move for move | Node 22 |
+| Training and mentors help | `cd chain && node tests/mentor.mjs 0 one` | One of the runs behind the [results](#results) | Node 22, about two minutes |
+| Cheating fails on a running network | `cd chain && node tools/attacks.mjs` | 37 of 37 refused with LOFI off, [44 of 44](chain/results/attacks-lofi.txt) with it on | Local Sui and Walrus |
+| A crash loses nothing | `cd chain && node tools/scale.mjs 40` | [A new server finished the round](chain/results/scale.txt) | Local Sui and Walrus |
+| A real round was played as reported | `cd chain && node tools/check.mjs <round id>` | Every move, score and trained mind compared | The launch on Sui |
+
+**What Sui proves:** who owns an agent, that the minds were locked before the seed was drawn, and that a written result was never changed.
+
+**What Sui doesn't prove:** that the server played honestly. That's caught by replaying, which anyone can do from public files, and the contract lets them write their answer next to the result.
+
+**What we haven't measured:** anything on the public networks, how players like it, and the real cost of Walrus on the main network. There are no contract addresses or transactions to link yet. They go here after the launch.
+
+Every test, and how to run the ones that need a local Sui and Walrus, is in [chain/README.md](chain/README.md#check-it-yourself).
+
+## For game makers
+
+You write the world and its rules in one JavaScript file. It's free, and you don't need LOFI or an invitation.
+
+![The developer kit: one game file on the left, the self-check on the right](docs/screenshots/developer-kit.jpg)
+
+1. Say what an agent can see and what he can do.
+2. Write the world: how it starts, plays and ends. All luck comes from the dice you're given.
+3. Build the 3D scene with the [stage kit](network/stage/GUIDE.md).
+4. Run `node check.mjs games/yourgame.js`. It says in plain words what to fix, and scores how strongly your game trains each core skill, from 0 to 5.
+
+The check refuses a game that is a coin toss, favours a seat, hides a winning trick or doesn't replay exactly. The score sets how far your game can take an agent, and it counts after our team has read the game. Start with [ADD-YOUR-GAME.md](network/ADD-YOUR-GAME.md).
+
+## LOFI
+
+LOFI is the currency of the infrastructure, in every game.
+
+| Use | What happens to the LOFI |
+| --- | --- |
+| **Upgrade:** extra training, up to twice a day | Burned |
+| **Energy:** a full bar for a dollar's worth, once a day | Burned |
+| **Boosters:** lift his skills in one game | Lent, and comes back three days after you ask |
+
+**The cap is in the contract.** Upgrades and boosters together never pass 50 dollars for one agent in one game in 30 days. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
+
+**LOFI is off at launch.** Until the team switches it on with its own signature, the contract refuses every coin. Playing, training and memory work without it.
+
+## Where trust sits
+
+| Who | Can | Cannot |
+| --- | --- | --- |
+| **The player** | Sign visits, move their LOFI, hand the agent over | Touch a result or a skill |
+| **The game server** | Play and train inside a signed visit, and report | Take an agent or LOFI, change a rule, rewrite a result |
+| **The team** | Review games, bar proven cheats, publish a rule change a day ahead | Take an agent or anyone's LOFI |
+| **The upgrade key** | Publish a new version of the contract, which could change any of the above | |
+
+## What's real and what isn't yet
+
+| Part | Today | For the main network |
+| --- | --- | --- |
+| Contract on Sui | Written and tested on a local copy of Sui | The launch on the main network, and an outside audit |
+| Memory on Walrus | Saved, read back and replayed on a local copy of Walrus | The first saves on the public network |
+| Google login | On the site, tried by the team | More players |
+| Players | None yet | They come after the launch |
+| Agents on the site | Tested on our own computers | Connected after the launch |
+| Game server | On Vercel, answering "not live yet" | Its database and key, after the launch |
+| LOFI | Built, tested and off | Switched on after an audit |
+| New games from others | The kit and the self-check work | Our server runs only games whose code the team has read |
+
+## Quickstart
+
+You need Node 22.
+
+```bash
+git clone https://github.com/kazzysax/xoxo && cd xoxo
+
+# The site, on your own computer
+python3 -m http.server 8080 --directory site      # open http://localhost:8080
+
+# The kit and its tests
+cd chain && npm ci && npm test
+
+# Check a game the way we do
+cd ../network && node check.mjs games/scarblade.js
+```
+
+The launch on Sui, step by step, with what it costs, is in [chain/LAUNCH.md](chain/LAUNCH.md). The server's settings are in [.env.example](.env.example).
+
+## Repo layout
+
+```
+app/        the site's source: first page, login, dashboard, match screens
+site/       the built site, as Vercel serves it
+chain/      what makes the agents real
+  move/       the Sui contract and its 102 tests
+  kit/        how an agent sees, chooses, acts and learns
+  client/     reading, signing, Walrus files, Privy login
+  server/     the game server
+  games/      Scarblade and Lofi of Wall Street, as the server plays them
+  tests/      tests on local copies of Sui and Walrus
+  results/    what those tests gave
+network/    the developer kit: guide, self-check, 3D stage kit
+docs/       architecture and screenshots
+.github/    the check that runs on every push
+AGENTS.md   rules for AI agents that work on this code
+```
+
+| Read | For |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | What each part does, one match from start to finish, and who pays |
+| [chain/README.md](chain/README.md) | The rules, energy, and every test with its result |
+| [chain/SCALING.md](chain/SCALING.md) | How it grows |
+| [chain/PAGE.md](chain/PAGE.md) | Building a page on top of it |
+
+## Limitations
+
+- **One server plays the matches.** Anyone can catch a false result by replaying it, but Sui doesn't stop the server from writing one.
+- **Fixed matches are slowed down, not ended.** Beating the same rival raises core skills only once a week. A ring of 25 friendly accounts still gains about two levels in a month.
+- **The free hosting is small:** about 70 active agents a month.
+- **Memory needs the server to keep paying.** If it stopped for months, minds and diaries would run out on Walrus. Skills and records stay on Sui.
+- **Not audited.** Don't put real money behind an agent before that's done.
+
+## Credits
+
+Built on [Sui](https://sui.io), [Walrus](https://www.walrus.xyz), [Privy](https://www.privy.io) and [three.js](https://threejs.org) (MIT). The site's fonts, Anybody, Tektur and Onest, are under the SIL Open Font License. Third-party licences are in [site/LICENSES.txt](site/LICENSES.txt).
+
+Lofi of Wall Street is fan-made. It isn't affiliated with any project named on its board.
+
+## License
+
+Not settled yet for the whole repo. The contract's package file already says MIT. Until a LICENSE file is added here, please ask before you reuse the code.
