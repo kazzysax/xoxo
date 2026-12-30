@@ -90,6 +90,12 @@ const sign = async n => {
     { bytes, signature } = await tx.sign({ client, signer: team });
   return { b, view: await u.run['POST /signed']({ n, bytes, signature }), bytes, signature };
 };
+async function sign3(up) {
+  const b = await up.run['POST /build']({ n: 3, sender: T }),
+    tx = Transaction.from(b.json),
+    { bytes, signature } = await tx.sign({ client, signer: team });
+  return { b, view: await up.run['POST /signed']({ n: 3, bytes, signature }) };
+}
 const one = await sign(1);
 assert.equal(one.view.stage, 1);
 assert.notEqual(live.package, a.package);
@@ -144,4 +150,34 @@ const late = await enlist(v2, stranger);
 assert.equal((await v2.agent(late)).oldVisit, undefined);
 await refused(attack(v1, oldRound, late), 'EVisit');
 ok('an agent made after the upgrade is never within the old package’s reach');
+
+// ---- step 3: LOFI set up OFF, with the Walrus wallet; the Yeti type is left out here because it only exists on mainnet ----
+const tc = await send(client, team, L.publish(JSON.parse(readFileSync(new URL('./coin/bytecode.json', import.meta.url))), T)),
+  coin = tc.effects.changedObjects.find(o => o.outputState === 'PackageWrite').objectId + '::coin::COIN',
+  WALRUS = stranger.toSuiAddress();
+const u3 = await upgrader({
+  net: { ...net, lofi: coin },
+  from,
+  dir,
+  port: 0,
+  client,
+  list: async () => [],
+  finish: x => (live = x),
+  market: async () => 5000,
+  recipient: WALRUS,
+  yeti: null,
+});
+const three = await sign3(u3);
+assert.equal(three.view.stage, 3);
+const v3 = new Agents(client, { ...net, agents: live }),
+  lofi = await v3.vault();
+assert.equal(lofi.on, false);
+assert.equal(lofi.recipient, WALRUS);
+assert.equal(v3.lofi, false);
+ok(`step 3: LOFI is set up and OFF, half of each upgrade goes to ${WALRUS.slice(0, 10)}…. Cost ${three.b.cost.total} SUI`);
+await refused(
+  send(client, team, (() => { const t = v3.tx(); t.setSender(T); v3.call(t, 'lofi::set_up', [t.object(live.teamKey), t.object(live.network), t.pure.u64(5000), t.pure.u64(4000), t.pure.address(WALRUS), t.object.clock()], [coin]); return t; })()),
+  'EAlready',
+);
+ok('LOFI can be set up only once');
 process.exit(0);

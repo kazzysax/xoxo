@@ -158,7 +158,7 @@ export class Player {
   train(agent, game, { lesson = null, paid = false, skill, mentor = null } = {}) {
     return this.#tell('train', agent, { game, lesson, paid, ...(paid ? { skill } : {}), ...(mentor ? { mentor } : {}) });
   }
-  /** Raises one of his skills in this game by one, for 1 LOFI from his purse. It is burned. Twice a day in each game, and no signature. */
+  /** Raises one of his skills in this game by one, for 1 LOFI from his purse. Half is burned, half goes to the Walrus wallet. Twice a day in each game, and no signature. */
   upgrade(agent, game, skill) {
     return this.train(agent, game, { paid: true, skill });
   }
