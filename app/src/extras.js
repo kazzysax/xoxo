@@ -141,7 +141,7 @@ async function yetiAct(kind) {
   } catch (e) { say(e.said ?? e.message ?? 'That did not go through.'); } finally { busyY = null; }
 }
 async function yetiHost() {
-  const a = me(), sb = document.querySelector('#sheet-body'); if (!a || !sb || !sb.querySelector('.holder') || sb.querySelector('.yeti-box')) return;
+  const a = me(), sb = document.querySelector('#sheet-body'); if (!a || !live()?.login?.me || !sb || !sb.querySelector('.holder') || sb.querySelector('.yeti-box')) return;
   const t = sb.querySelector('.sk-host') ?? sb.querySelector('.holder'), tmp = document.createElement('div'); tmp.className = 'yeti-slot'; t.after(tmp); tmp.innerHTML = await yetiBox(a);
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-yeti]'); if (b) { e.preventDefault(); yetiAct(b.dataset.yeti); } });

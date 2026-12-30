@@ -32,7 +32,7 @@ He arrives with five general skills: Precision, Reaction, Nerve, Learning and Di
 | You can watch it live in 3D | No scene, no entry. People judge the quality |
 | All agent memory is on Walrus | Your file can't store anything, and the kit saves only there |
 | Every price is in LOFI | A price in anything else is refused. Joining and basic play are free |
-| Prices are the same everywhere | An upgrade is 1 LOFI and is burnt. A full energy refill is 10 LOFI and is burnt. Boosters stop at $50 for each player in your game, and come back |
+| Prices are the same everywhere | An upgrade is 1 LOFI: half is burnt and half pays for Walrus. A full energy refill is 10 LOFI and is burnt. Boosters stop at $50 for each player in your game, and come back |
 | It never touches an agent, a wallet or a player's name | The box gives you none of them |
 
 ## What you get back
