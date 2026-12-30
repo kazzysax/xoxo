@@ -7,7 +7,7 @@
 //   PAGES                       the game page's address, so that only it may ask
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { network } from '../client/net.mjs';
-import { parts, doors, fileDoor, headers, words, MOST } from './main.mjs';
+import { parts, doors, headers, words, MOST } from './main.mjs';
 import { Service, No } from './service.mjs';
 import { Shared, redis } from './store.mjs';
 
@@ -49,12 +49,10 @@ export function hosted(env = process.env, { net, ask, log = console.log, ...how 
     async fetch(q) {
       const u = new URL(q.url),
         origin = q.headers.get('origin'),
-        say = (code, body, more) =>
-          new Response(code === 204 ? null : words(body), { status: code, headers: { ...headers(origin, origins), ...more } });
+        say = (code, body) =>
+          new Response(code === 204 ? null : words(body), { status: code, headers: headers(origin, origins) });
       if (q.method === 'OPTIONS') return say(204);
       try {
-        const file = await fileDoor(ready().files, q.method, u.href); // needs none of the server's notes
-        if (file) return say(...file);
         const s = await service(),
           answer = doors(all, s, log),
           out = await answer(q.method, u.pathname + u.search, async () => {

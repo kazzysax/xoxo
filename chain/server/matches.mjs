@@ -93,27 +93,26 @@ export class Matches {
   }
   async #read(agent) {
     const a = await this.agents.agent(agent);
-    let n = 0,
-      some = [];
-    const add = p =>
-        this.fetch(p.round, p.item, { added: 0, only: agent }).catch(e => {
+    let f = a.diary,
+      n = 0;
+    while (f && f.blob !== '0' && n < this.most) {
+      let p;
+      try {
+        p = await this.files.getJson(f);
+      } catch (e) {
+        if (!(e instanceof FileGone) || (e.state !== 'expired' && e.state !== 'missing')) throw e;
+        break; // His older pages can't be reached any more, so the list starts here.
+      }
+      if (p.kind === 'match') {
+        n++;
+        await this.fetch(p.round, p.item, { added: 0, only: agent }).catch(e => {
           this.log('match', p.round, p.item, e.message);
           // Walrus had a bad moment: the list stays open and is read again the next time somebody asks.
           if (!(e instanceof FileGone) || e.state === 'unreachable') throw e;
-        }),
-      // Eight records at a time, so that whoever waits sees the newest first.
-      adds = () => Promise.all(some.splice(0).map(add));
-    try {
-      for await (const p of this.files.diary(a.diary)) {
-        if (p.kind !== 'match') continue;
-        if (some.push(p) === 8) await adds();
-        if (++n >= this.most) break;
+        });
       }
-    } catch (e) {
-      if (!(e instanceof FileGone) || (e.state !== 'expired' && e.state !== 'missing')) throw e;
-      // His older pages can't be reached any more, so the list starts here.
+      f = p.before && (p.before.blob ? p.before : { ...f, hash: p.before.hash });
     }
-    await adds();
     this.of(agent).fresh = false;
     this.save(agent);
   }
