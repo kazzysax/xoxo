@@ -145,33 +145,39 @@ export class Login {
     for (const k of ['privyAppId', 'privyClientId', 'server']) config[k] = String(config[k] ?? '').trim();
     const baseUrl = config.sui ?? NODES[config.network];
     if (!baseUrl) throw new LoginError('setup', `login.json names a network this game doesn't know: ${config.network}`);
-    const server = config.server.replace(/\/$/, ''),
-      // With no server named yet, Google login and the wallet work, and agents wait: `live` is false.
-      net = server
-        ? await fetch(server + '/network')
-            .then(r => r.json())
-            .catch(() => {
-              throw new LoginError(
-                'setup',
-                "The agents' server is not answering. Your agent is safe on Sui and Walrus. Try again soon.",
-              );
-            })
-        : null;
     const client = new SuiGrpcClient({ network: config.network, baseUrl }),
-      login = new Login({ config, server, net, keep, client, testWallets });
-    await login.#prepareGoogle();
+      server = config.server.replace(/\/$/, ''),
+      problem = configProblem(config),
+      // Privy's code and its first call, and the server's list of the network, don't depend on each other: they go together.
+      // With no server named yet, Google login and the wallet work, and agents wait: `live` is false.
+      [net, google] = await Promise.all([
+        server
+          ? fetch(server + '/network')
+              .then(r => r.json())
+              .catch(() => {
+                throw new LoginError(
+                  'setup',
+                  "The agents' server is not answering. Your agent is safe on Sui and Walrus. Try again soon.",
+                );
+              })
+          : null,
+        Login.#privy(config, problem, keep, client),
+      ]);
+    const login = new Login({ config, server, net, keep, client, testWallets });
+    login.#google = google.way;
+    login.problem = google.problem ?? login.problem;
     return login;
   }
 
-  async #prepareGoogle() {
-    const { privyAppId: appId, privyClientId: clientId, privy: home } = this.config;
-    if (this.problem || !appId) return;
+  static async #privy(config, problem, keep, client) {
+    const { privyAppId: appId, privyClientId: clientId, privy: home } = config;
+    if (problem || !appId) return { way: null };
     try {
       // Privy's code is large, so it is a file of its own and only comes when the site has its two values. See browser/build.mjs.
       const { PrivyWay } = await import('./privy.mjs');
-      this.#google = await PrivyWay.open({ appId, clientId, client: this.client, keep: this.#keep, ...(home ? { home } : {}) });
+      return { way: await PrivyWay.open({ appId, clientId, client, keep: wrap(keep), ...(home ? { home } : {}) }) };
     } catch (e) {
-      this.problem = plain(e, true).message;
+      return { way: null, problem: plain(e, true).message };
     }
   }
 
