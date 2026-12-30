@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>LOFI switch</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    button { font: inherit; padding: 6px 14px; }
+    .done { color: #2a7d46; }
+    .no { color: #b3261e; }
+    code, textarea { overflow-wrap: anywhere; }
+  </style>
+  <h1 id="title">Switch LOFI</h1>
+  <p>
+    One signature, with the wallet that holds the team key. It costs gas only and moves no coin: check in your wallet that nothing
+    else leaves it. This page never asks for a secret key or a recovery phrase.
+  </p>
+  <p>Wallet: <select id="wallets"></select> <button id="connect">Connect</button> <span id="who"></span></p>
+  <p><button id="go" disabled>Sign</button> <span id="say"></span></p>
+  <pre id="look"></pre>
+  <div id="pending" hidden>
+    <p class="no"><b>A signed step is waiting for Sui. Do not sign it again.</b></p>
+    <p><span id="note"></span><br /><small>Digest: <code id="digest"></code></small></p>
+    <p><button id="check">Check again</button> <button id="resend">Send the same signature again</button></p>
+  </div>
+  <div id="after" hidden>
+    <p>
+      Done. The server reads this from <b>LAUNCHED</b> on Vercel: put this in it (<code>lofiOff</code> must be
+      <span id="flag"></span>) and redeploy:
+    </p>
+    <textarea id="launched" rows="4" cols="60" readonly></textarea>
+  </div>
+  <script type="module" src="/page.js"></script>
+</html>
