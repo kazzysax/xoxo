@@ -18,10 +18,15 @@
   </p>
   <p>Wallet: <select id="wallets"></select> <button id="connect">Connect</button> <span id="who"></span></p>
   <ol>
-    <li><b>Upgrade the contract.</b><br /><button id="one" disabled>Sign 1 of 2</button> <span id="say1"></span></li>
+    <li><b>Upgrade the contract.</b><br /><button id="one" disabled>Sign 1 of 3</button> <span id="say1"></span></li>
     <li>
-      <b>Protect the visits already signed.</b> Do this right after step 1.<br /><button id="two" disabled>Sign 2 of 2</button>
+      <b>Protect the visits already signed.</b> Do this right after step 1.<br /><button id="two" disabled>Sign 2 of 3</button>
       <span id="say2"></span>
+    </li>
+    <li>
+      <b>Close the first LOFI for good. LOFI stays OFF.</b> Sign with the wallet that holds the team key, after step 1. Nobody can spend a coin until
+      the team turns LOFI on with its own signature later.<br /><button id="three" disabled>Sign 3 of 3</button>
+      <span id="say3"></span>
     </li>
   </ol>
   <div id="pending" hidden>

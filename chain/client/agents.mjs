@@ -196,7 +196,7 @@ const BarT = struct('Bar', {
 });
 const PurseT = struct('Purse', { free: u64, held: u64 }),
   BoostersT = struct('Boosters', { coins: u64, cents: u64, ready_ms: option(u64) }),
-  VaultT = struct('Vault', { id: Address, burned: u64, price: u64, price_ms: u64 }),
+  VaultT = struct('Lofi', { id: Address, on: bool, burned: u64, price: u64, price_ms: u64, upgrade_burn: u64, energy_burn: u64, cap_cents: u64, purse_cents: u64, floor: u64 }),
   ENERGY_PRICE = 10_000_000_000n; // 10 LOFI, as the contract has it
 const RulesT = struct('Rules', {
   full_energy: u16,
@@ -316,11 +316,11 @@ export class Agents {
     return this.#maybe(this.#child(id, 'agent::PurseKey', EmptyKey, { dummy: false }), field(EmptyKey, PurseT));
   }
   boosters(id, book) {
-    return this.#maybe(this.#child(id, 'vault::BoostKey', NameKey, { name: book }), field(NameKey, BoostersT));
+    return this.#maybe(deriveDynamicFieldID(id, `${this.added}::lofi::BoostKey`, NameKey.serialize({ name: book }).toBytes()), field(NameKey, BoostersT));
   }
   /** LOFI is switched on once the team has opened the vault. Until then nothing here can take a coin from anybody. */
   get lofi() {
-    return !!this.a.vault;
+    return !!this.a.vault && this.a.lofiOff !== true;
   }
   /** { burned, price, price_ms }: price in millionths of a dollar for one LOFI. */
   vault() {
@@ -330,7 +330,7 @@ export class Agents {
   async boosted(id, book) {
     const [b, cap] = await Promise.all([
       this.boosters(id, book),
-      this.#maybe(this.#child(id, 'vault::CapKey', EmptyKey, { dummy: false }), field(EmptyKey, u64)),
+      this.#maybe(this.#added(id, 'lofi::CapKey'), field(EmptyKey, u64)),
     ]);
     return { boosters: Number(b?.cents ?? 0), cap: Number(cap ?? 5000) };
   }
@@ -405,7 +405,7 @@ export class Agents {
   #fill(tx, passport, agent, lofi) {
     this.call(
       tx,
-      'vault::fill',
+      'lofi::fill',
       [passport, agent, tx.object(this.a.vault), this.#coins(tx, lofi), tx.object.clock()],
       this.#coin,
     );
@@ -443,7 +443,7 @@ export class Agents {
   /** A lower cap on boosters than 50 dollars for each game, or back up to it. In cents. */
   chooseCap({ passport, agent, cents }) {
     const tx = this.tx();
-    this.call(tx, 'vault::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
+    this.call(tx, 'lofi::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
     return tx;
   }
   /** A full bar of energy, once a day: 10 LOFI, burned. */
@@ -453,7 +453,7 @@ export class Agents {
     const money = this.#coins(tx, ENERGY_PRICE);
     this.call(
       tx,
-      'vault::refill',
+      'lofi::refill',
       [tx.object(passport), tx.object(agent), this.net(tx), tx.object(this.a.vault), money, tx.object.clock()],
       this.#coin,
     );
@@ -475,7 +475,7 @@ export class Agents {
     for (const [skill, marks] of boosts)
       this.call(
         tx,
-        'vault::boost',
+        'lofi::boost',
         [
           tx.object(passport),
           tx.object(agent),
@@ -492,7 +492,7 @@ export class Agents {
   }
   askBack({ passport, agent, game }) {
     const tx = this.tx();
-    this.call(tx, 'vault::ask_back', [tx.object(passport), tx.object(agent), tx.object(game), tx.object.clock()], this.#coin);
+    this.call(tx, 'lofi::ask_back', [tx.object(passport), tx.object(agent), tx.object(game), this.net(tx), tx.object.clock()], this.#coin);
     return tx;
   }
   collect({ passport, agent, book, sender }) {
@@ -501,7 +501,7 @@ export class Agents {
       [
         this.call(
           tx,
-          'vault::collect',
+          'lofi::collect',
           [tx.object(passport), tx.object(agent), tx.pure.string(book), tx.object.clock()],
           this.#coin,
         ),
@@ -512,7 +512,7 @@ export class Agents {
   }
   takeOut({ passport, agent, sender }) {
     const tx = this.tx();
-    tx.transferObjects([this.call(tx, 'vault::take_out', [tx.object(passport), tx.object(agent)], this.#coin)], sender);
+    tx.transferObjects([this.call(tx, 'lofi::take_out', [tx.object(passport), tx.object(agent)], this.#coin)], sender);
     return tx;
   }
   heal({ passport, agent, book }) {
@@ -626,7 +626,7 @@ export class Agents {
   postPrice(tx, price) {
     this.call(
       tx,
-      'vault::post_price',
+      'lofi::post_price',
       [this.key(tx), this.net(tx), tx.object(this.a.vault), tx.pure.u64(price), tx.object.clock()],
       this.#coin,
     );
@@ -635,7 +635,7 @@ export class Agents {
   refillHimself(tx, agent) {
     this.call(
       tx,
-      'vault::refill_himself',
+      'lofi::refill_himself',
       [this.key(tx), this.net(tx), tx.object(agent), tx.object(this.a.vault), tx.object.clock()],
       this.#coin,
     );
@@ -643,7 +643,7 @@ export class Agents {
   boostHimself(tx, agent, game, skill, marks) {
     this.call(
       tx,
-      'vault::boost_himself',
+      'lofi::boost_himself',
       [
         this.key(tx),
         this.net(tx),
@@ -670,7 +670,7 @@ export class Agents {
       s.paid
         ? this.call(
             tx,
-            'round::train_paid',
+            'round::skill_upgrade',
             [
               r,
               tx.object(s.agent),
@@ -727,7 +727,7 @@ export class Agents {
     const v = (t, a) => tx.pure.vector(t, a),
       head = [this.key(tx), this.net(tx), tx.object(round), tx.pure.u64(number), tx.object(agent)],
       mid = [tx.object(game), this.file(tx, x.after), this.file(tx, x.page), v('u8', x.credit), v('u16', x.landed)];
-    if (x.paid) this.call(tx, 'round::trained_paid', [...head, tx.object(this.a.vault), ...mid, tx.object.clock()], this.#coin);
+    if (x.paid) this.call(tx, 'round::skill_upgraded', [...head, tx.object(this.a.vault), ...mid, tx.object.clock()], this.#coin);
     else {
       const end = [...mid, tx.pure.option('u8', x.lesson ?? null), tx.object.clock()];
       if (x.mentor) this.call(tx, 'round::trained_with', [...head, tx.object(x.mentor), ...end]);
@@ -779,7 +779,7 @@ export class Agents {
       s.paid
         ? this.call(
             tx,
-            'round::release_paid',
+            'round::release_upgrade',
             [
               tx.object(round),
               tx.pure.u64(s.number),

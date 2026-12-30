@@ -414,7 +414,7 @@ try {
     l.stop();
   });
 
-  const a = { package: id('1'), original: id('1'), network: id('2'), teamKey: id('3'), firstServerKey: id('4') };
+  const a = { package: id('1'), original: id('1'), network: id('2'), teamKey: id('3'), firstServerKey: id('4'), vault: id('9'), lofiOff: true };
   const real = Agents.prototype.game;
   await test('step 2: cut, then the check and then the write fail: resumes with no new signature', async () => {
     let writes = 0,

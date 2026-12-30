@@ -32,9 +32,11 @@ names();
 function show() {
   const p = state.pending;
   $('one').disabled = !account || !!p || state.stage !== 0;
-  $('two').disabled = !account || !!p || state.stage !== 1;
+  $('two').disabled = !account || !!p || state.stage < 1 || (state.did ?? []).includes(2);
+  $('three').disabled = !account || !!p || state.stage < 1 || (state.did ?? []).includes(3);
+  if ((state.did ?? []).includes(3)) say('say3', 'Done. LOFI is set up and OFF.');
   if (state.stage > 0) say('say1', `Done. New package ${state.package}`);
-  if (state.stage > 1) say('say2', 'Done.');
+  if ((state.did ?? []).includes(2)) say('say2', 'Done.');
   $('after').hidden = !state.launched;
   $('launched').value = state.launched ?? '';
   $('pending').hidden = !p;
@@ -81,6 +83,7 @@ $('connect').onclick = async () => {
 };
 step('one', 1);
 step('two', 2);
+step('three', 3);
 const resume = again => async () => {
   const n = state.pending.n;
   let failed;

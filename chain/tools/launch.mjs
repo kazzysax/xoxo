@@ -56,7 +56,7 @@ export async function launcher({
       wal: net.wal && state.stage < 1 && !state.pending ? Number((await walNeed()).whole) / 1e9 : 0,
       saves: SAVES,
       files: state.saved?.length ?? 0,
-      lofi: !!state.a?.vault,
+      lofi: !!state.a?.vault && !state.a.lofiOff,
       ...(state.pending ? { pending: { n: state.pending.n, digest: state.pending.digest, note } } : {}),
       ...(state.stage === 3 ? { launched: JSON.stringify(state.a), key: dir + '/server.key' } : {}),
     }),
@@ -89,7 +89,7 @@ export async function launcher({
     queue = r.catch(() => {});
     return r;
   };
-  const due = n => (n === 1 ? state.stage === 0 : n === 2 ? state.stage === 2 : n === 3 && state.stage === 3 && !state.a.vault);
+  const due = n => (n === 1 ? state.stage === 0 : n === 2 ? state.stage === 2 : n === 3 && state.stage === 3 && (!state.a.vault || state.a.lofiOff));
   const noPending = () => {
     if (state.pending) wrong('A signed step is still waiting for Sui. Press "Check again"; do not sign anything new');
   };
@@ -165,7 +165,7 @@ export async function launcher({
     'POST /build': async ({ n, sender, price }) => {
       noPending();
       if (n === 3) {
-        if (state.stage !== 3 || state.a.vault) wrong('LOFI is already on, or the launch is not finished yet');
+        if (state.stage !== 3 || (state.a.vault && !state.a.lofiOff)) wrong('LOFI is already on, or the launch is not finished yet');
         if (Math.round(price * 1e6) !== (await lofi()).price) wrong('The price has just moved. Read it again, then sign');
       } else if (n !== state.stage + 1 && !(n === 2 && state.stage === 2)) wrong('That step is already done, or not ready yet');
       const tx =
