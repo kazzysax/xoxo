@@ -1,6 +1,7 @@
 // Puts the new version of Scarblade in games/next/ on the network. The contract stays as it is.
 //   node tools/new-version.mjs      on the machine that made the launch, then open the address it prints in the browser with the launch wallet.
-// 1. This machine saves the game file and its review on Walrus, paid by the game server's own wallet (data/<network>/server.key).
+// 1. This machine saves the game file and its review on Walrus, paid by the game server's own wallet (data/<network>/server.key,
+//    or the folder in DATA when the launch was made from another copy).
 // 2. The launch wallet signs once: it lists the new version and reviews it with the same strengths. Signing twice can't list or charge
 //    it twice, because Sui refuses a version that is already there.
 // 3. It prints the new LAUNCHED value for the game server. Until that is changed, everybody goes on playing the old version.
@@ -9,6 +10,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { TransactionDataBuilder } from '@mysten/sui/transactions';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { network, connect, events, Transaction } from '../client/net.mjs';
 import { Agents } from '../client/agents.mjs';
@@ -92,7 +94,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const net = network(),
     from = process.env.SERVER ?? 'https://xoxo-server.vercel.app';
   net.agents ??= (await (await fetch(from + '/network')).json()).agents;
-  const dir = fileURLToPath(new URL(`../data/${net.name}`, import.meta.url)),
+  const dir = process.env.DATA ?? fileURLToPath(new URL(`../data/${net.name}`, import.meta.url)),
     client = connect(net),
     games = next(),
     kept = dir + '/next.json';
@@ -111,6 +113,22 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       format: 'esm',
       write: false,
     });
+  // The digest is on disk before anything is sent, so a cut connection never loses the new address: start this again and it reads it from Sui.
+  const sent = dir + '/next-sent.txt',
+    finish = async digest => {
+      const r = await client.waitForTransaction({ digest, include: { effects: true, events: true }, timeout: 60_000 });
+      if (r.FailedTransaction) throw new Error(r.FailedTransaction.status.error?.message);
+      const out = JSON.stringify(launched(net.agents, games, r.Transaction));
+      writeFileSync(dir + '/launched-next.json', out);
+      return out;
+    };
+  if (existsSync(sent)) {
+    const out = await finish(readFileSync(sent, 'utf8')).catch(() => null);
+    if (out) {
+      console.log(`It is already on Sui. The game server's new LAUNCHED value is in ${dir}/launched-next.json`);
+      process.exit(0);
+    }
+  }
   const run = {
     '/build': async ({ sender }) => {
       const tx = await list(client, net, games, saved, sender);
@@ -118,12 +136,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       return { json: await tx.toJSON({ client }) };
     },
     '/signed': async ({ bytes, signature }) => {
-      const r = await client.core.executeTransaction({ transaction: Buffer.from(bytes, 'base64'), signatures: [signature] });
+      const transaction = Uint8Array.from(Buffer.from(bytes, 'base64')),
+        digest = TransactionDataBuilder.getDigestFromBytes(transaction);
+      writeFileSync(sent, digest);
+      const r = await client.core.executeTransaction({ transaction, signatures: [signature] });
       if (r.FailedTransaction) throw new Error(r.FailedTransaction.status.error?.message);
-      const t = await client.waitForTransaction({ digest: r.Transaction.digest, include: { effects: true, events: true } }),
-        out = JSON.stringify(launched(net.agents, games, t.Transaction));
-      writeFileSync(dir + '/launched-next.json', out);
-      return { launched: out };
+      return { launched: await finish(digest) };
     },
   };
   const web = http.createServer(async (q, r) => {
