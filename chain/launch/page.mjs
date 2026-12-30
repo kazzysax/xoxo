@@ -49,17 +49,28 @@ function show() {
   $('lofi').disabled = !account || state.stage !== 3 || state.lofi || !$('sure').checked;
   if (state.lofi)
     say('say4', 'LOFI is on. The addresses above have changed: copy them to Vercel again, or restart the server here.');
+  const p = state.pending;
+  $('pending').hidden = !p;
+  if (p) {
+    for (const id of ['one', 'files', 'two', 'lofi']) $(id).disabled = true;
+    say(['say1', 'say3', 'say4'][p.n - 1], 'Waiting for Sui. Do not sign again.', false);
+    $('note').textContent = p.note;
+    $('digest').textContent = p.digest;
+  }
 }
 const step = (button, line, job) =>
   ($(button).onclick = async () => {
     $(button).disabled = true;
     say(line, 'Working…');
+    let failed;
     try {
       state = await job();
     } catch (e) {
-      say(line, e.message, false);
+      failed = e.message;
+      state = await ask('/state').catch(() => state);
     }
     show();
+    if (failed && !state.pending) say(line, failed, false);
   });
 const sign = async (n, more) => {
   const { json } = await ask('/build', { n, sender: account.address, ...more }),
@@ -105,5 +116,21 @@ $('sure').onchange = async () => {
   }
 };
 step('lofi', 'say4', () => sign(3, { price }));
+const resume = again => async () => {
+  $('check').disabled = $('resend').disabled = true;
+  const line = ['say1', 'say3', 'say4'][state.pending.n - 1];
+  let failed;
+  try {
+    state = await ask('/resume', { again });
+  } catch (e) {
+    failed = e.message;
+    state = await ask('/state').catch(() => state);
+  }
+  $('check').disabled = $('resend').disabled = false;
+  show();
+  if (failed) say(line, failed, false);
+};
+$('check').onclick = resume(false);
+$('resend').onclick = resume(true);
 state = await ask('/state');
 show();

@@ -180,11 +180,12 @@ export function switchOn(net, a, coin, price, sender) {
   const tx = new Transaction();
   tx.setSender(sender);
   const A = new Agents(null, { ...net, agents: a });
-  A.call(tx, 'vault::open', [tx.object(a.teamKey), tx.object(a.network), tx.pure.u64(price), tx.object.clock()], [coin]);
+  // LOFI was set up OFF by the upgrade (step 3): this is the team's own signature that turns it on.
+  A.call(tx, 'lofi::turn_on', [tx.object(a.teamKey), tx.object(a.vault)], [coin]);
   return tx;
 }
 export function readSwitchOn(t, a, coin) {
-  a.vault = Object.entries(t.objectTypes ?? {}).find(([, y]) => y.includes('::vault::Vault<'))[0];
   a.coin = coin;
+  a.lofiOff = false;
   return a;
 }

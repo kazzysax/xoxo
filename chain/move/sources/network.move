@@ -6,6 +6,7 @@ use agents::rules::{Self, Rules};
 use std::string::String;
 use std::type_name::{Self, TypeName};
 use sui::clock::Clock;
+use sui::dynamic_field as df;
 use sui::event;
 use sui::package;
 use sui::table::{Self, Table};
@@ -167,6 +168,11 @@ public(package) fun choose_coin<C>(n: &mut Network) {
     n.coin.fill(type_name::with_defining_ids<C>());
 }
 
+/// Whether the team has set LOFI up through `lofi`. It is a mark on the network that the first package never reads or writes.
+public struct LofiSetUp has copy, drop, store {}
+public(package) fun mark_set_up(n: &mut Network) { df::add(&mut n.id, LofiSetUp {}, true); }
+public(package) fun is_set_up(n: &Network): bool { df::exists(&n.id, LofiSetUp {}) }
+
 // ---- reading ----
 
 public fun rules(n: &Network): &Rules { &n.rules }
@@ -190,6 +196,9 @@ public(package) fun counts_from<T: copy + drop + store>(w: &Waiting<T>): u64 { w
 public(package) fun names(n: &mut Network): &mut Table<String, address> { &mut n.names }
 public(package) fun list(n: &mut Network, key: String, game: ID) { n.games.add(key, game); }
 public(package) fun is_listed(n: &Network, key: String): bool { n.games.contains(key) }
+/// For the Mystic Yeti book kept in `yeti`, which lives on the network object so a game's seating can read it without a new argument.
+public(package) fun uid(n: &Network): &UID { &n.id }
+public(package) fun uid_mut(n: &mut Network): &mut UID { &mut n.id }
 public(package) fun next_agent(n: &mut Network): u64 { n.agents = n.agents + 1; n.agents }
 
 #[test_only]

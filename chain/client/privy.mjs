@@ -155,9 +155,12 @@ export class PrivyWay {
     return signature;
   }
   async out() {
+    // Everything on this page goes first and at once, so the player never waits for Privy to forget him.
+    if (this.hear) removeEventListener('message', this.hear);
+    this.hear = null;
+    this.frame?.remove();
+    this.frame = this.ready = this.user = null;
     const { user } = await this.privy.user.get().catch(() => ({}));
     await this.privy.auth.logout({ userId: user?.id }).catch(() => {});
-    if (this.hear) removeEventListener('message', this.hear);
-    this.#shut();
   }
 }

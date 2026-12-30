@@ -5,7 +5,7 @@ use agents::agent::{Agent, Passport};
 use agents::network::{Self, Network, TeamKey, ServerKey};
 use agents::round::Round;
 use agents::rules;
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
 use agents::world::{Self as w, TLOFI, s, f, h};
 use std::unit_test::assert_eq;
 use sui::test_scenario as ts;
@@ -159,17 +159,17 @@ fun one_lofi_upgrades_the_skill_he_chose_and_boosters_come_back() {
     let kaze = w::enlist(&mut sc, &clock, w::ada());
     w::fill(&mut sc, &clock, w::ada(), kaze, 16 * w::one());
     let r = w::plan_paid(&mut sc, &clock, kaze, 5);
-    w::look!(&mut sc, kaze, |a| { let (free, held) = vault::purse<TLOFI>(a); assert_eq!(free, 15 * w::one()); assert_eq!(held, w::one()); });
+    w::look!(&mut sc, kaze, |a| { let (free, held) = lofi::purse<TLOFI>(a); assert_eq!(free, 15 * w::one()); assert_eq!(held, w::one()); });
     w::deliver_paid(&mut sc, &clock, r, kaze, 60);
     w::look!(&mut sc, kaze, |a| {
-        let (free, held) = vault::purse<TLOFI>(a);
+        let (free, held) = lofi::purse<TLOFI>(a);
         assert_eq!(free, 15 * w::one());
         assert_eq!(held, 0);
         assert_eq!(a.progress(s(b"scarblade")).marks(), vector[0, 0, 0, 0, 0, 1, 0]); // the one he chose, though he did best with 2 and 3
         assert_eq!(a.points(), vector[0, 0, 0, 0, 0]); // LOFI never buys a general skill
     });
     sc.next_tx(w::ada());
-    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), w::one()); ts::return_shared(v); };
+    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), w::one() / 2); ts::return_shared(v); };
     w::pass(&mut clock, w::day());
     w::boost(&mut sc, &clock, w::ada(), kaze, 0, 30, 2250 * w::one());
     w::look!(&mut sc, kaze, |a| {
@@ -183,12 +183,12 @@ fun one_lofi_upgrades_the_skill_he_chose_and_boosters_come_back() {
     let n = sc.take_shared<Network>();
     let g = w::game(&sc, SWORD, &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
-    vault::ask_back<TLOFI>(&p, &mut a, &g, &clock);
+    lofi::ask_back<TLOFI>(&p, &mut a, &g, &n, &clock);
     assert_eq!(a.progress(s(b"scarblade")).boost()[0], 0);
     w::pass(&mut clock, 3 * w::day());
-    let back = vault::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx());
+    let back = lofi::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx());
     assert_eq!(w::burn(back), 2250 * w::one());
-    let rest = vault::take_out<TLOFI>(&p, &mut a, sc.ctx());
+    let rest = lofi::take_out<TLOFI>(&p, &mut a, sc.ctx());
     assert_eq!(w::burn(rest), 15 * w::one());
     // With no LOFI inside, he can be handed over. The new owner has no visit signed yet.
     p.hand_over(&mut a, w::bayo(), sc.ctx());
@@ -243,7 +243,7 @@ fun a_bar_has_a_reason_a_time_and_an_appeal() {
     {
         let p = sc.take_from_sender<Passport>();
         let mut a = sc.take_shared_by_id<Agent>(kaze);
-        assert_eq!(w::burn(vault::take_out<TLOFI>(&p, &mut a, sc.ctx())), 20 * w::one());
+        assert_eq!(w::burn(lofi::take_out<TLOFI>(&p, &mut a, sc.ctx())), 20 * w::one());
         p.appeal(&mut a, 0, s(b"Those are my brother's own agents"));
         ts::return_shared(a);
         sc.return_to_sender(p);
@@ -313,15 +313,15 @@ fun an_agent_is_freed_if_the_server_never_delivers() {
     sc.next_tx(w::stranger());
     let n = sc.take_shared<Network>();
     let g = w::game(&sc, SWORD, &n);
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let mut a = sc.take_shared_by_id<Agent>(kaze);
     let mut r = sc.take_shared_by_id<Round>(m);
     r.release_match(&n, 0, 0, &mut a, &clock);
     ts::return_shared(r);
     let mut r = sc.take_shared_by_id<Round>(t);
-    r.release_paid<TLOFI>(0, &mut a, &v, &g, &clock);
+    r.release_upgrade<TLOFI>(0, &mut a, &v, &g, &clock);
     ts::return_shared(r);
-    let (free, held) = vault::purse<TLOFI>(&a);
+    let (free, held) = lofi::purse<TLOFI>(&a);
     assert_eq!(free, 10 * w::one());
     assert_eq!(held, 0);
     assert_eq!(a.open(), 0);

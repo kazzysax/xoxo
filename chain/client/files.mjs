@@ -166,6 +166,20 @@ export class Files {
       throw e;
     }
   }
+  /** Fetches files ahead of time, a few at once, so a replay opens from memory. Never throws: a file that fails is simply fetched again when it is needed. */
+  async warm(files, { width = 4, onProgress } = {}) {
+    const list = [...new Map(files.filter(Boolean).map(f => [f.blob + '/' + f.hash, f])).values()];
+    let done = 0, at = 0;
+    const one = async () => {
+      while (at < list.length) {
+        const f = list[at++];
+        await this.get(f).catch(() => {});
+        onProgress?.(++done, list.length);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(width, list.length) }, one));
+    return list.length;
+  }
   /** For the game server's /file door: only from memory or the readers, never more than `most` bytes, and strangers' files are not kept. */
   async door(id, hash, most) {
     const key = id + '/' + hash;

@@ -134,6 +134,8 @@ When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { sc
 
 - `player.fill({ agent, passport, lofi })` and `player.takeOut({ agent, passport })`: his purse, for what he buys by himself.
 - `player.buyEnergy({ agent, passport })`: a full bar for 10 LOFI, once a day, burned.
+- A skill upgrade costs 1 LOFI: half is burned and half goes to the team's Walrus wallet (`lofi.recipient`).
+- `agents.bindYeti({ passport, agent, nft, type })` (or with `kiosk`, `kioskCap` and the NFT's id for one in a kiosk) binds a Mystic Yeti to the agent: for six hours his skills count 1.2 times in new matches, at most 100. `agents.unbindYeti(...)` lets it go, `agents.yeti(agent)` reads it. Present the NFT again every six hours; if it was sold, the new owner's bind takes it over.
 - `player.boost({ agent, passport, game, boosts: [[skill, marks], ...] })`: lifts skills of one game. Lent, not burned. `player.askBack({ agent, passport, game })` ends it, and `player.collect({ agent, passport, book })` brings the coins home three days later.
 - `player.upgrade(agent, game, skill)`: that skill of the game goes up by one, for 1 LOFI from his purse. Burned. Up to twice a day in each game. `skill` is its number in the game's own list, from 0. It is refused before anything is paid if the skill can't go up now.
 - `player.chooseCap({ agent, passport, cents })`: a lower limit on boosters than 50 dollars.

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Upgrade on Sui</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    li { margin: 14px 0; }
+    button { font: inherit; padding: 6px 14px; }
+    .done { color: #2a7d46; }
+    .no { color: #b3261e; }
+    code, textarea { overflow-wrap: anywhere; }
+  </style>
+  <h1>Close sealed rounds</h1>
+  <p>
+    You sign twice with the wallet that holds the upgrade cap. It costs gas only: check in your wallet that nothing else leaves it.
+    This page never asks for a secret key or a recovery phrase.
+  </p>
+  <p>Wallet: <select id="wallets"></select> <button id="connect">Connect</button> <span id="who"></span></p>
+  <ol>
+    <li><b>Upgrade the contract.</b><br /><button id="one" disabled>Sign 1 of 3</button> <span id="say1"></span></li>
+    <li>
+      <b>Protect the visits already signed.</b> Do this right after step 1.<br /><button id="two" disabled>Sign 2 of 3</button>
+      <span id="say2"></span>
+    </li>
+    <li>
+      <b>Close the first LOFI for good. LOFI stays OFF.</b> This also names the wallet that gets half of each skill upgrade (the other half is burned; the team can change it with its key) and the Mystic Yeti NFT that boosts an agent. Sign with the wallet that holds the team key, after step 1. Nobody can spend a coin until
+      the team turns LOFI on with its own signature later.<br /><button id="three" disabled>Sign 3 of 3</button>
+      <span id="say3"></span>
+    </li>
+  </ol>
+  <div id="pending" hidden>
+    <p class="no"><b>A signed step is waiting for Sui. Do not sign it again.</b></p>
+    <p><span id="note"></span><br /><small>Digest: <code id="digest"></code></small></p>
+    <p><button id="check">Check again</button> <button id="resend">Send the same signature again</button></p>
+  </div>
+  <div id="after" hidden>
+    <p>
+      Now redeploy the server and the page with this repository, its new <code>networks.json</code> and this as
+      <b>LAUNCHED</b> on Vercel:
+    </p>
+    <textarea id="launched" rows="4" cols="60" readonly></textarea>
+  </div>
+  <script type="module" src="/page.js"></script>
+</html>

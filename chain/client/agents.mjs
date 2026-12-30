@@ -196,7 +196,7 @@ const BarT = struct('Bar', {
 });
 const PurseT = struct('Purse', { free: u64, held: u64 }),
   BoostersT = struct('Boosters', { coins: u64, cents: u64, ready_ms: option(u64) }),
-  VaultT = struct('Vault', { id: Address, burned: u64, price: u64, price_ms: u64 }),
+  VaultT = struct('Lofi', { id: Address, on: bool, burned: u64, price: u64, price_ms: u64, recipient: Address, upgrade_burn: u64, energy_burn: u64, cap_cents: u64, purse_cents: u64, floor: u64 }),
   ENERGY_PRICE = 10_000_000_000n; // 10 LOFI, as the contract has it
 const RulesT = struct('Rules', {
   full_energy: u16,
@@ -225,6 +225,8 @@ const field = (K, V) => struct('Field', { id: Address, name: K, value: V });
 const NameKey = struct('K', { name: string }),
   NumberKey = struct('K', { number: u32 }),
   EmptyKey = struct('K', { dummy: bool });
+const Signed = struct('Signed', { owner: Address, visit: Visit }),
+  Entries = struct('Entries', { matches: vector(MatchT), sessions: vector(SessionT) });
 
 export const NOBODY = 255,
   SEALED = 0,
@@ -253,12 +255,14 @@ export function energyOf(agent, rules, now = Date.now()) {
 export const today = ms => Math.floor((ms ?? Date.now()) / 86_400_000);
 
 export class Agents {
-  /** net: { agents: { package, original, network, vault?, coin?, teamKey?, serverKey? } } from networks.json */
+  /** net: { agents: { package, original, added?, network, vault?, coin?, teamKey?, serverKey? } } from networks.json */
   constructor(client, net) {
     this.client = client;
     this.a = net.agents;
     if (!this.a?.package) throw new Error('This network has no contract yet. Launch it first: see LAUNCH.md');
     this.type = this.a.original ?? this.a.package;
+    // A type that came with an upgrade is named after the package that added it, not the first one. It never changes again.
+    this.added = this.a.added ?? this.type;
     this.shared = new Map();
   }
 
@@ -276,8 +280,16 @@ export class Agents {
     } = await this.client.getObjects({ objectIds: [id], include: { content: true } });
     return o instanceof Error || !o ? null : T.parse(o.content).value;
   }
-  agent(id) {
-    return this.#read(id, AgentT);
+  /** `visit` is the one that counts now. `oldVisit`: it was signed with the first package and still has to be moved (`moveVisit`). */
+  async agent(id) {
+    const a = await this.#read(id, AgentT);
+    if (a.visit) return Object.assign(a, { oldVisit: true });
+    const signed = await this.#maybe(this.#added(id, 'agent::VisitKey'), field(EmptyKey, Signed));
+    if (signed?.owner === a.owner) a.visit = signed.visit;
+    return a;
+  }
+  #added(parent, type) {
+    return deriveDynamicFieldID(parent, `${this.added}::${type}`, EmptyKey.serialize({ dummy: false }).toBytes());
   }
   /** Today's rules, straight from Sui. */
   async rules() {
@@ -286,8 +298,13 @@ export class Agents {
   game(id) {
     return this.#read(id, GameT);
   }
-  round(id) {
-    return this.#read(id, RoundT);
+  /** Only what was in it when it was sealed. Since the upgrade that is kept beside the round, where the first package can't add to it. */
+  async round(id) {
+    const [r, kept] = await Promise.all([
+      this.#read(id, RoundT),
+      this.#maybe(this.#added(id, 'round::EntriesKey'), field(EmptyKey, Entries)),
+    ]);
+    return kept ? Object.assign(r, kept) : r;
   }
   progress(id, book) {
     return this.#maybe(this.#child(id, 'agent::GameKey', NameKey, { name: book }), field(NameKey, ProgressT));
@@ -299,11 +316,11 @@ export class Agents {
     return this.#maybe(this.#child(id, 'agent::PurseKey', EmptyKey, { dummy: false }), field(EmptyKey, PurseT));
   }
   boosters(id, book) {
-    return this.#maybe(this.#child(id, 'vault::BoostKey', NameKey, { name: book }), field(NameKey, BoostersT));
+    return this.#maybe(deriveDynamicFieldID(id, `${this.added}::lofi::BoostKey`, NameKey.serialize({ name: book }).toBytes()), field(NameKey, BoostersT));
   }
   /** LOFI is switched on once the team has opened the vault. Until then nothing here can take a coin from anybody. */
   get lofi() {
-    return !!this.a.vault;
+    return !!this.a.vault && this.a.lofiOff !== true;
   }
   /** { burned, price, price_ms }: price in millionths of a dollar for one LOFI. */
   vault() {
@@ -313,7 +330,7 @@ export class Agents {
   async boosted(id, book) {
     const [b, cap] = await Promise.all([
       this.boosters(id, book),
-      this.#maybe(this.#child(id, 'vault::CapKey', EmptyKey, { dummy: false }), field(EmptyKey, u64)),
+      this.#maybe(this.#added(id, 'lofi::CapKey'), field(EmptyKey, u64)),
     ]);
     return { boosters: Number(b?.cents ?? 0), cap: Number(cap ?? 5000) };
   }
@@ -388,7 +405,7 @@ export class Agents {
   #fill(tx, passport, agent, lofi) {
     this.call(
       tx,
-      'vault::fill',
+      'lofi::fill',
       [passport, agent, tx.object(this.a.vault), this.#coins(tx, lofi), tx.object.clock()],
       this.#coin,
     );
@@ -426,8 +443,29 @@ export class Agents {
   /** A lower cap on boosters than 50 dollars for each game, or back up to it. In cents. */
   chooseCap({ passport, agent, cents }) {
     const tx = this.tx();
-    this.call(tx, 'vault::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
+    this.call(tx, 'lofi::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
     return tx;
+  }
+  /**
+   * Binds a Mystic Yeti to an agent so his skills count 1.2 times (at most 100) in the matches pinned in the next six hours. The owner has
+   * to present the NFT every time: either the NFT itself (`nft`, an object in his wallet), or the NFT's id inside his kiosk (`kiosk`,
+   * `kioskCap`, `nft`). Binding it to another agent takes it off the first; a new owner's bind takes it off the old owner's agent.
+   */
+  bindYeti({ passport, agent, nft, type, kiosk, kioskCap }) {
+    const tx = this.tx();
+    if (kiosk)
+      this.call(tx, 'yeti::bind_from_kiosk', [tx.object(passport), tx.object(agent), this.net(tx), tx.object(kiosk), tx.object(kioskCap), tx.pure.id(nft), tx.object.clock()], [type]);
+    else this.call(tx, 'yeti::bind', [tx.object(passport), tx.object(agent), this.net(tx), tx.object(nft), tx.object.clock()], [type]);
+    return tx;
+  }
+  unbindYeti({ passport, agent }) {
+    const tx = this.tx();
+    this.call(tx, 'yeti::unbind', [tx.object(passport), tx.object(agent), this.net(tx)]);
+    return tx;
+  }
+  /** { nft, owner, until_ms } while a Yeti is bound to him, else null. It only counts while the book on the network still agrees. */
+  yeti(id) {
+    return this.#maybe(this.#added(id, 'yeti::HeldKey'), field(EmptyKey, struct('Held', { nft: Address, owner: Address, until_ms: u64 }))).then(f => f ?? null);
   }
   /** A full bar of energy, once a day: 10 LOFI, burned. */
   refill({ passport, agent, sender }) {
@@ -436,7 +474,7 @@ export class Agents {
     const money = this.#coins(tx, ENERGY_PRICE);
     this.call(
       tx,
-      'vault::refill',
+      'lofi::refill',
       [tx.object(passport), tx.object(agent), this.net(tx), tx.object(this.a.vault), money, tx.object.clock()],
       this.#coin,
     );
@@ -448,13 +486,17 @@ export class Agents {
     this.call(tx, 'agent::end_visit', [tx.object(passport), tx.object(agent)]);
     return tx;
   }
+  /** Anyone can send this. It changes nothing the owner signed for. */
+  moveVisit(tx, agent) {
+    this.call(tx, 'agent::move_visit', [tx.object(agent)]);
+  }
   /** boosts: [[skill, marks], ...]. price is read from the game. */
   boost({ passport, agent, game, price, boosts }) {
     const tx = this.tx();
     for (const [skill, marks] of boosts)
       this.call(
         tx,
-        'vault::boost',
+        'lofi::boost',
         [
           tx.object(passport),
           tx.object(agent),
@@ -471,7 +513,7 @@ export class Agents {
   }
   askBack({ passport, agent, game }) {
     const tx = this.tx();
-    this.call(tx, 'vault::ask_back', [tx.object(passport), tx.object(agent), tx.object(game), tx.object.clock()], this.#coin);
+    this.call(tx, 'lofi::ask_back', [tx.object(passport), tx.object(agent), tx.object(game), this.net(tx), tx.object.clock()], this.#coin);
     return tx;
   }
   collect({ passport, agent, book, sender }) {
@@ -480,7 +522,7 @@ export class Agents {
       [
         this.call(
           tx,
-          'vault::collect',
+          'lofi::collect',
           [tx.object(passport), tx.object(agent), tx.pure.string(book), tx.object.clock()],
           this.#coin,
         ),
@@ -491,7 +533,7 @@ export class Agents {
   }
   takeOut({ passport, agent, sender }) {
     const tx = this.tx();
-    tx.transferObjects([this.call(tx, 'vault::take_out', [tx.object(passport), tx.object(agent)], this.#coin)], sender);
+    tx.transferObjects([this.call(tx, 'lofi::take_out', [tx.object(passport), tx.object(agent)], this.#coin)], sender);
     return tx;
   }
   heal({ passport, agent, book }) {
@@ -605,7 +647,7 @@ export class Agents {
   postPrice(tx, price) {
     this.call(
       tx,
-      'vault::post_price',
+      'lofi::post_price',
       [this.key(tx), this.net(tx), tx.object(this.a.vault), tx.pure.u64(price), tx.object.clock()],
       this.#coin,
     );
@@ -614,7 +656,7 @@ export class Agents {
   refillHimself(tx, agent) {
     this.call(
       tx,
-      'vault::refill_himself',
+      'lofi::refill_himself',
       [this.key(tx), this.net(tx), tx.object(agent), tx.object(this.a.vault), tx.object.clock()],
       this.#coin,
     );
@@ -622,7 +664,7 @@ export class Agents {
   boostHimself(tx, agent, game, skill, marks) {
     this.call(
       tx,
-      'vault::boost_himself',
+      'lofi::boost_himself',
       [
         this.key(tx),
         this.net(tx),
@@ -649,7 +691,7 @@ export class Agents {
       s.paid
         ? this.call(
             tx,
-            'round::train_paid',
+            'round::skill_upgrade',
             [
               r,
               tx.object(s.agent),
@@ -706,7 +748,7 @@ export class Agents {
     const v = (t, a) => tx.pure.vector(t, a),
       head = [this.key(tx), this.net(tx), tx.object(round), tx.pure.u64(number), tx.object(agent)],
       mid = [tx.object(game), this.file(tx, x.after), this.file(tx, x.page), v('u8', x.credit), v('u16', x.landed)];
-    if (x.paid) this.call(tx, 'round::trained_paid', [...head, tx.object(this.a.vault), ...mid, tx.object.clock()], this.#coin);
+    if (x.paid) this.call(tx, 'round::skill_upgraded', [...head, tx.object(this.a.vault), ...mid, tx.object.clock()], this.#coin);
     else {
       const end = [...mid, tx.pure.option('u8', x.lesson ?? null), tx.object.clock()];
       if (x.mentor) this.call(tx, 'round::trained_with', [...head, tx.object(x.mentor), ...end]);
@@ -758,7 +800,7 @@ export class Agents {
       s.paid
         ? this.call(
             tx,
-            'round::release_paid',
+            'round::release_upgrade',
             [
               tx.object(round),
               tx.pure.u64(s.number),

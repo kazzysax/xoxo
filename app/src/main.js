@@ -102,6 +102,8 @@ async function letIn() {
   go(N.current() ? 'home' : 'create');
 }
 /** Work that the network does for him takes some seconds: one line says what is going on, and nothing can be pressed twice. */
+/** While the server holds him in the lobby for a real opponent (up to a minute), say so and keep saying it. Gives back the function that ends it. */
+function looking() { const t = noteBox(); t.textContent = 'Looking for an opponent… up to 1 min'; t.classList.add('on', 'long'); clearTimeout(toast.t); return () => t.classList.remove('on', 'long'); }
 async function working(line, fn) { if (busy) return null; busy = true; document.body.classList.add('busy'); const t = noteBox(); t.textContent = line; t.classList.add('on', 'long'); clearTimeout(toast.t); try { const x = await fn(); t.classList.remove('on', 'long'); return x; } catch (e) { console.error(e); t.classList.remove('long'); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); } }
 const waiting = () => !door.review && !!door.me && !door.login.live;
 /** The player's own address on Sui, made with his Google login. A tap copies the whole of it. */
@@ -199,9 +201,16 @@ const top1 = m => (m.game === 'scar' ? m.rivals[0] : m.rivals.map((r, i) => [r, 
 const mug = (m, cls = '') => (m.game === 'scar' ? face(m.rivals[0].kind, cls) : `<i class="yeti ${cls}" style="--k:${(top1(m)?.kind ?? 1) % 4}" aria-hidden="true"></i>`);
 const outcome = m => (m.game === 'scar' ? `${m.result === 'won' ? 'Beat' : m.result === 'lost' ? 'Lost to' : 'Drew with'} ${esc(m.rivals[0].name)}` : m.place === 1 ? 'Won the match' : m.result === 'drew' ? 'Drew the match' : `Came ${PLACE[m.place]} of 4`);
 const points = m => (m.game === 'scar' ? `${m.scores[0]} to ${m.scores[1]} health` : m.scores.length ? `Worth ${m.scores[0].toLocaleString('en')}` : '');
+/** Who an opponent is, as the network says (seats[].house): a house bot, or a registered player's agent. Matches without that fact show nothing. */
+const known = r => typeof r?.house === 'boolean';
+const tag = r => (known(r) ? `<span class="tag ${r.house ? 'house' : 'player'}">${r.house ? 'HOUSE BOT' : 'PLAYER'}</span>` : '');
+const vsLine = m => (m.rivals.length && m.rivals.every(known) ? `<p class="vs">vs ${m.rivals.map(r => `${esc(r.name)} (${r.house ? 'house bot' : 'player'})`).join(', ')}</p>` : '');
+const unflag = () => $('vsflag')?.remove();
+/** The banner over a replay that says who he is playing. */
+function flag(m) { unflag(); if (!m.rivals.length || !m.rivals.every(known)) return; const d = document.createElement('div'); d.id = 'vsflag'; d.className = 'vsflag'; d.setAttribute('role', 'status'); d.innerHTML = `vs ${m.rivals.map(r => `${esc(r.name)} ${tag(r)}`).join(', ')}`; document.body.append(d); }
 const canShow = m => !!(m.tape || m.rec || m.chain);
 function row(m, i) {
-  return `<li class="${m.result} ${fresh.has(m.id) ? 'new' : ''}" style="--i:${Math.min(i, 8)}"><div class="r1">${mug(m)}<div><b>${outcome(m)}</b><span>${points(m)}${points(m) ? ', ' : ''}${ago(m.at)}</span></div><em class="g ${m.game}"><svg viewBox="0 0 24 24" aria-hidden="true">${GI[m.game]}</svg><span class="sr">${GAMES[m.game]}</span></em></div>${m.hl ? `<div class="r2"><b>${esc(m.hl.title)}</b><p>${esc(m.hl.line)}</p></div>` : ''}${canShow(m) ? `<div class="r3">${m.hl ? `<button type="button" class="btn hi" data-hl="${m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg>Highlight</button>` : ''}<button type="button" class="btn" data-full="${m.id}">Full replay</button></div>` : ''}</li>`;
+  return `<li class="${m.result} ${fresh.has(m.id) ? 'new' : ''}" style="--i:${Math.min(i, 8)}"><div class="r1">${mug(m)}<div><b>${outcome(m)}</b>${m.game === 'scar' ? tag(m.rivals[0]) : ''}<span>${points(m)}${points(m) ? ', ' : ''}${ago(m.at)}</span>${vsLine(m)}</div><em class="g ${m.game}"><svg viewBox="0 0 24 24" aria-hidden="true">${GI[m.game]}</svg><span class="sr">${GAMES[m.game]}</span></em></div>${m.hl ? `<div class="r2"><b>${esc(m.hl.title)}</b><p>${esc(m.hl.line)}</p></div>` : ''}${canShow(m) ? `<div class="r3">${m.hl ? `<button type="button" class="btn hi" data-hl="${m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg>Highlight</button>` : ''}<button type="button" class="btn" data-full="${m.id}">Full replay</button></div>` : ''}</li>`;
 }
 const rows = l => `<ul class="past">${l.map(row).join('')}</ul>`;
 const shown = a => N.matches(a).filter(m => only === 'all' || m.game === only);
@@ -225,6 +234,9 @@ function reelShow(a) {
 }
 /** Watch a past match: only its highlight, or all of it. */
 function openMatch(id, full = false) {
+  const m = N.matches(N.current()).find(x => x.id === id); openMatch1(id, full); if (m && canShow(m)) flag(m);
+}
+function openMatch1(id, full) {
   const a = N.current(), m = N.matches(a).find(x => x.id === id); if (!m || !canShow(m)) return;
   const only1 = !full && m.hl;
   if (m.chain) return void showChain(a, m, full);
@@ -242,7 +254,7 @@ async function showChain(a, m, full) {
 }
 async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); if (!films) { films = code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); sound.onMute(m => films.setSound(!m)); } return code; }
 let films = null;
-function closeBest() { films?.close(); $('best').hidden = true; clock.paused = false; }
+function closeBest() { unflag(); films?.close(); $('best').hidden = true; clock.paused = false; }
 async function best3(a, m, rec) {
   await bestPlayer();
   $('best').hidden = false; clock.paused = true;
@@ -250,7 +262,7 @@ async function best3(a, m, rec) {
 }
 function vHome(a) {
   return `<section class="mine">${poster(PIC.me(a), ME[a.kind])}<canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. He blinks and looks down at his games. Drag to turn him."></canvas><div class="under"><h1>${esc(a.name)}</h1><p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : idle(a))}</p>${mainButton(a)}${energyBar(a)}${N.live || N.energy(a) >= N.ENERGY.full - 1 ? '' : '<button type="button" class="link" data-act="fill">Fill it for 10 LOFI</button>'}</div></section>
-    <section class="rooms"><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div>${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : 'He keeps everything he learned.'}</p><button type="button" class="btn" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${replays(a)}</section>`;
+    <section class="rooms"><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div>${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : a.chain.visitUntil > Date.now() ? 'This browser can’t send him out yet' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : a.chain.visitUntil > Date.now() ? 'His visit is still running, but the key that lets this browser start his matches was removed when you logged out, or lives in another browser. Sign once to give this browser a new one.' : 'He keeps everything he learned.'}</p><button type="button" class="btn" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${replays(a)}</section>`;
 }
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
@@ -296,7 +308,7 @@ const ownSkills = g => `<ul class="own">${OWNSKILLS[g].map(n => `<li>${n}</li>`)
 const panel = name => { const a = N.current(); if (!a) return ''; return name === 'teach' ? panelTeach(a) : name === 'play' ? panelPlay(a) : name === 'day' ? panelDay(a) : name === 'record' ? panelRecord(a) : name === 'memory' ? panelMemory(a) : panelSkills(a); };
 function panelPlay(a) {
   const l = N.left(a), hurt = N.injured(a), H = N.houses(), can = N.canPlay(a), fair = N.rivalFor(a, null);
-  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, N.level(h) >= 40 ? 'Tough' : 'Even', h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
+  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, (N.level(h) >= 40 ? 'Tough' : 'Even') + (N.live ? ' · house bot' : ''), h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
   return `${energyBar(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
     <button type="button" class="btn" data-act="watch" ${can ? '' : 'disabled'}>Start the duel</button>
     <p class="recall">${N.live && !rival ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
@@ -308,7 +320,7 @@ function panelDay(a) {
   const log = dayReport.log, wins = log.filter(r => r.won).length, fights = log.filter(r => r.kind === 'match');
   const rows = log.map((r, i) => {
     const what = r.kind === 'session' ? `<b>Trained</b><span>Won ${r.wins} of ${r.duels} practice duels</span>`
-      : `<b>${r.won ? 'Beat' : r.lost ? 'Lost to' : 'Drew with'} ${esc(r.rival.name)}</b><span>${esc(r.page.why ?? `${r.scores[0]} health to ${r.scores[1]}`)}</span>`;
+      : `<b>${r.won ? 'Beat' : r.lost ? 'Lost to' : 'Drew with'} ${esc(r.rival.name)}</b>${tag(r.rival)}<span>${esc(r.page.why ?? `${r.scores[0]} health to ${r.scores[1]}`)}</span>`;
     const chips = r.kind === 'session' ? r.marked.map(k => `<b>+1 ${N.SKILLS[k]}</b>`).join('') : gains(r);
     return `<li class="${r.won ? 'won' : r.lost ? 'lost' : ''}" style="--i:${i}">${r.kind === 'session' ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(r.rival.kind)}<div>${what}<div class="gains">${chips}</div></div></li>`;
   }).join('');
@@ -415,7 +427,7 @@ addEventListener('popstate', () => {
   if (busy) return void history.pushState({ xo: view, prev: to }, ''); // his work goes on, and it ends where it began
   if (to !== view) go(to, { popped: true }); else if (view !== 'land') history.back();
 });
-function go(to, { top = true, replay = null, force = false, popped = false } = {}) {
+function go(to, { top = true, replay = null, force = false, popped = false } = {}) { unflag();
   const a = N.current(); if (to === 'scar' && a && a.look === undefined) to = 'fighter'; if (to === 'fighter' && a) trying = fighter(a);
   if (['home', 'scar', 'wall', 'issue', 'away', 'fighter'].includes(to) && !a) to = 'login';
   if (to === 'login' && a && !force) to = 'home';
@@ -533,7 +545,7 @@ function verdict() {
   v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
   v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); $('done').onclick = closeArena; $('done').focus();
 }
-function shutArena() { watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
+function shutArena() { unflag(); watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
 /** A past match closes back onto the list it was opened from. */
 function closeArena() { const past = showing?.match; shutArena(); showing = null; if (past) { if (N.current()?.leftAt) comeBack(); return; } go(view === 'home' ? 'home' : 'scar'); }
 
@@ -550,7 +562,7 @@ async function act(name) {
   if (name === 'send-edit') return parcel && !sending ? sendSheet('Send LOFI', sendForm(parcel.to, parcel.amount.replaceAll(',', ''))) : undefined;
   if (name === 'send-now') return sendNow();
   if (name === 'send-all') { try { const { have, places } = await S.held(door.login); if ($('send-n')) $('send-n').value = S.show(have, places, false); } catch (e) { sendNote(plainly(e)); } return; }
-  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
+  if (name === 'logout') { if (door.me) await Promise.race([door.login.signOut().catch(e => console.error(e)), new Promise(r => setTimeout(r, 4000))]); L.end(); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
@@ -577,11 +589,11 @@ async function act(name) {
       if (lesson && !still && $('panel')) await tally(r.taught); lastLesson = { id: a.id, r }; again = false; words = { id: a.id, line: lesson ? (r.taught.kept ? 'That one works. I’m keeping it.' : 'I tried it and won less. I left it.') : `I trained and won ${r.wins} of ${r.duels}.` };
       if (name === 'solo') toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); refresh();
     } else if (name === 'table') {
-      toast('Everybody is sitting down'); const r = await L.play(a, 'wall').catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; render(); toast(r.entry.words); setTimeout(() => showChain(a, r.entry, false), 0);
+      toast('Everybody is sitting down'); const stop = N.live ? looking() : null, r = await L.play(a, 'wall').finally(() => stop?.()).catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; render(); toast(r.entry.words); setTimeout(() => showChain(a, r.entry, false), 0);
     } else if (name === 'tabletrain') {
       toast('He’s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); render();
     } else if (name === 'watch') {
-      if (N.live) toast('Sui is drawing the dice'); const r = N.live ? await L.play(a, 'scar', rival).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live) { await L.tape(r.entry).catch(e => console.error(e)); try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
+      if (N.live && rival) toast('Sui is drawing the dice'); const stop = N.live && !rival ? looking() : null, r = N.live ? await L.play(a, 'scar', rival).finally(() => stop?.()).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live) { await L.tape(r.entry).catch(e => console.error(e)); try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
     }
   } finally { busy = false; document.body.classList.remove('busy'); comeBack(); if (!N.kept) toast('This browser won’t save. He will be gone when you close the page.'); }
 }

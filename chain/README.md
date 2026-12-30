@@ -116,7 +116,7 @@ Walrus files have an end date. The server renews them each night while it runs, 
 | Google login makes a wallet and an agent            | `node tests/login.mjs`                                              | Works against a stand-in for Privy that signs with a real key                  |
 | The whole path of a player                          | `node tests/service.mjs`, and `SHARED=1` before it for the database | Every step passes, both ways                                                   |
 | It runs on a host with no memory of its own         | `node tests/hosted.mjs`                                             | Three copies at once, none of them undoes another                              |
-| LOFI's prices and the 50 dollar cap                 | `LOFI=1 node tools/local-launch.mjs`, then `node tests/lofi.mjs`    | 1 and 10 LOFI burned exactly, and over the cap refused by Sui itself           |
+| LOFI's prices and the 50 dollar cap                 | `LOFI=1 node tools/local-launch.mjs`, then `node tests/lofi.mjs`    | an upgrade's 1 LOFI split in half, a bar's 10 LOFI burned, and over the cap refused by Sui itself           |
 
 Sui proves who owns an agent, what was fixed before the draw, and that a result was never changed. It does **not** prove that the server played honestly. That is caught by replaying, which anyone can do from public files, and `round::check` lets them write their answer next to the result.
 
@@ -152,9 +152,10 @@ The upgrade key is powerful: a new version could change any of the above. Before
 
 LOFI is the currency of this infrastructure. An agent spends it on three things, in any game that offers them:
 
-- **Skill upgrades** burn 1 LOFI each. The owner picks one of the skills in a game, the agent does an extra training session, and that skill goes up by one. Up to twice a day in each game.
+- **Skill upgrades** cost 1 LOFI each: half is burned and half goes to the wallet that pays for Walrus storage (the team sets that address, and every change is public). The owner picks one of the skills in a game, the agent does an extra training session, and that skill goes up by one. Up to twice a day in each game.
 - **Energy** burns 10 LOFI for a full bar, once a day. Matches on bought energy never raise the five core skills.
 - **Boosters** lift the skills of one game while the LOFI stays locked. They are lent, not burned.
+- **Mystic Yeti** (the Tradeport NFT): the owner presents one, from his wallet or his kiosk, and binds it to one agent. For the next six hours that agent's skills in a match count 1.2 times, at most 100. One Yeti boosts one agent and one agent carries one Yeti; whoever holds the Yeti and binds it takes the boost. A match already sealed is never changed, and a sale is only seen when the new owner binds.
 
 The owner fills a purse, and his agent buys from it by himself, up to what the owner signed for in that visit. The owner can empty the purse at any time.
 

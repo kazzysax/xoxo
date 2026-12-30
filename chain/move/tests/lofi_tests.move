@@ -4,7 +4,7 @@ module agents::lofi_tests;
 
 use agents::agent::{Self, Agent, Passport};
 use agents::network::{Network, ServerKey};
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
 use agents::world::{Self as w, TLOFI, s};
 use std::unit_test::assert_eq;
 use sui::clock::Clock;
@@ -23,10 +23,10 @@ fun refill(sc: &mut Scenario, clock: &Clock, who: ID, money: u64): u64 {
     sc.next_tx(w::ada());
     let p = sc.take_from_sender<Passport>();
     let n = sc.take_shared<Network>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
     let mut a = sc.take_shared_by_id<Agent>(who);
     let mut c = w::coins(sc, clock, money);
-    vault::refill(&p, &mut a, &n, &mut v, &mut c, clock, sc.ctx());
+    lofi::refill(&p, &mut a, &n, &mut v, &mut c, clock, sc.ctx());
     ts::return_shared(a);
     ts::return_shared(v);
     ts::return_shared(n);
@@ -37,7 +37,7 @@ fun choose_cap(sc: &mut Scenario, who: ID, cents: u64) {
     sc.next_tx(w::ada());
     let p = sc.take_from_sender<Passport>();
     let mut a = sc.take_shared_by_id<Agent>(who);
-    vault::choose_cap(&p, &mut a, cents);
+    lofi::choose_cap(&p, &mut a, cents);
     ts::return_shared(a);
     sc.return_to_sender(p);
 }
@@ -47,11 +47,11 @@ fun himself(sc: &mut Scenario, clock: &Clock, who: ID, marks: u16) {
     sc.next_tx(w::server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
     let g = w::game(sc, SWORD, &n);
     let mut a = sc.take_shared_by_id<Agent>(who);
-    if (marks == 0) vault::refill_himself(&sk, &n, &mut a, &mut v, clock, sc.ctx())
-    else vault::boost_himself(&sk, &n, &mut a, &v, &g, 0, marks, clock);
+    if (marks == 0) lofi::refill_himself(&sk, &n, &mut a, &mut v, clock, sc.ctx())
+    else lofi::boost_himself(&sk, &n, &mut a, &v, &g, 0, marks, clock);
     ts::return_shared(a);
     ts::return_shared(g);
     ts::return_shared(v);
@@ -76,11 +76,11 @@ fun boosters_count_against_the_cap() {
     // 60 boosters at 75 coins and half a cent are 22 dollars 50.
     w::boost(&mut sc, &clock, w::ada(), kaze, 0, 30, 2250 * w::one());
     w::boost(&mut sc, &clock, w::ada(), kaze, 1, 30, 2250 * w::one());
-    w::look!(&mut sc, kaze, |a| assert_eq!(vault::boosters_cents<TLOFI>(a, s(b"scarblade")), 2250));
+    w::look!(&mut sc, kaze, |a| assert_eq!(lofi::boosters_cents<TLOFI>(a, s(b"scarblade")), 2250));
     w::end(sc, clock);
 }
 
-#[test, expected_failure(abort_code = vault::ECap)]
+#[test, expected_failure(abort_code = lofi::ECap)]
 fun boosters_stop_at_fifty_dollars() {
     let (mut sc, clock) = w::start();
     let kaze = joined(&mut sc, &clock);
@@ -90,16 +90,16 @@ fun boosters_stop_at_fifty_dollars() {
     w::set_price(&mut sc, &clock, 50_000);
     sc.next_tx(w::ada());
     let p = sc.take_from_sender<Passport>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let n = sc.take_shared<Network>();
     let g = w::game(&sc, SWORD, &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
     let c = w::coins(&mut sc, &clock, 2250 * w::one());
-    vault::boost(&p, &mut a, &v, &g, 2, 30, c, &clock);
+    lofi::boost(&p, &mut a, &v, &g, 2, 30, c, &clock);
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EPurse)]
+#[test, expected_failure(abort_code = lofi::EPurse)]
 fun a_purse_never_holds_more_than_fifty_dollars() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -108,7 +108,7 @@ fun a_purse_never_holds_more_than_fifty_dollars() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ECap)]
+#[test, expected_failure(abort_code = lofi::ECap)]
 fun the_owner_can_choose_less() {
     let (mut sc, clock) = w::start();
     let kaze = joined(&mut sc, &clock);
@@ -117,7 +117,7 @@ fun the_owner_can_choose_less() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ECap)]
+#[test, expected_failure(abort_code = lofi::ECap)]
 fun nobody_can_choose_more_than_fifty() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -136,14 +136,16 @@ fun upgrades_cost_one_lofi_each_and_go_where_nobody_can_reach_them() {
     });
     w::look!(&mut sc, kaze, |a| {
         assert_eq!(a.progress(s(b"scarblade")).marks()[4], 2);
-        assert_eq!(vault::boosters_cents<TLOFI>(a, s(b"scarblade")), 0); // burned LOFI isn't a booster
-        let (free, held) = vault::purse<TLOFI>(a);
+        assert_eq!(lofi::boosters_cents<TLOFI>(a, s(b"scarblade")), 0); // burned LOFI isn't a booster
+        let (free, held) = lofi::purse<TLOFI>(a);
         assert_eq!(free, w::one());
         assert_eq!(held, 0);
     });
     sc.next_tx(@0x0);
     assert_eq!(ts::ids_for_address<Coin<TLOFI>>(@0x0).length(), 2);
-    { let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 2 * w::one()); ts::return_shared(v) };
+    // Half of each upgrade is burned, the other half went to the Walrus wallet.
+    assert_eq!(ts::ids_for_address<Coin<TLOFI>>(w::walrus()).length(), 2);
+    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), w::one()); ts::return_shared(v) };
     w::end(sc, clock);
 }
 
@@ -158,11 +160,11 @@ fun prices_in_lofi_never_move_and_the_cap_is_for_boosters_only() {
     let r = w::plan_paid(&mut sc, &clock, kaze, 0);
     w::deliver_paid(&mut sc, &clock, r, kaze, 60);
     assert_eq!(refill(&mut sc, &clock, kaze, 10 * w::one()), 0);
-    { sc.next_tx(@0x0); let v = sc.take_shared<Vault<TLOFI>>(); assert_eq!(v.burned(), 11 * w::one()); ts::return_shared(v) };
+    { sc.next_tx(@0x0); let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), 10 * w::one() + w::one() / 2); ts::return_shared(v) }; // the bar in full, half of the upgrade
     w::end(sc, clock);
 }
 
-#[test, expected_failure(abort_code = vault::EPrice)]
+#[test, expected_failure(abort_code = lofi::EPrice)]
 fun a_bar_costs_all_of_ten_lofi() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -199,38 +201,38 @@ fun no_game_sets_its_own_upgrade_price() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EOldPrice)]
+#[test, expected_failure(abort_code = lofi::EOldPrice)]
 fun an_old_price_buys_nothing() {
     let (mut sc, mut clock) = w::start();
     w::pass(&mut clock, 21_600_001);
     sc.next_tx(w::ada());
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     v.cents(1, &clock);
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EJump)]
+#[test, expected_failure(abort_code = lofi::EJump)]
 fun a_stolen_server_key_cannot_drop_the_price() {
     let (mut sc, mut clock) = w::start();
     w::pass(&mut clock, 1_800_000);
     sc.next_tx(w::server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
-    vault::post_price(&sk, &n, &mut v, 3_749, &clock);
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
+    lofi::post_price(&sk, &n, &mut v, 3_749, &clock);
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EJump)]
+#[test, expected_failure(abort_code = lofi::EJump)]
 fun the_price_moves_twice_an_hour_at_most() {
     let (mut sc, mut clock) = w::start();
     w::pass(&mut clock, 1_800_000);
     sc.next_tx(w::server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
-    vault::post_price(&sk, &n, &mut v, 6_250, &clock);
-    vault::post_price(&sk, &n, &mut v, 6_250, &clock);
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
+    lofi::post_price(&sk, &n, &mut v, 6_250, &clock);
+    lofi::post_price(&sk, &n, &mut v, 6_250, &clock);
     abort 0
 }
 
@@ -273,7 +275,7 @@ fun he_buys_for_himself_inside_what_was_signed() {
     himself(&mut sc, &clock, kaze, 0);
     himself(&mut sc, &clock, kaze, 1);
     w::look!(&mut sc, kaze, |a| {
-        let (free, held) = vault::purse<TLOFI>(a);
+        let (free, held) = lofi::purse<TLOFI>(a);
         assert_eq!(free, 315 * w::one());
         assert_eq!(held, 0);
         assert_eq!(a.progress(s(b"scarblade")).boost()[0], 1);

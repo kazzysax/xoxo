@@ -7,6 +7,7 @@ import { Files } from '../client/files.mjs';
 import { localSui, walFor } from './money.mjs';
 import * as L from './launch-steps.mjs';
 import { addGame } from './add-game.mjs';
+import { setUpTx } from './upgrade.mjs';
 import { Agents } from '../client/agents.mjs';
 const net = network('localnet'),
   client = connect(net),
@@ -45,6 +46,10 @@ if (process.env.LOFI === '1') {
     pkg = tc.effects.changedObjects.find(o => o.outputState === 'PackageWrite').objectId,
     coin = pkg + '::coin::COIN';
   a.practiceMint = Object.entries(tc.objectTypes).find(([, y]) => y.endsWith('::coin::Mint'))[0];
+  // The upgrade's step 3, as on mainnet: set LOFI up (off), with the team's own address as the Walrus wallet here, then switch it on.
+  const t3 = await send(client, team, setUpTx(net, { ...a, added: a.package }, coin, 5000, T, T, null));
+  a.vault = Object.entries(t3.objectTypes).find(([, y]) => y.includes('::lofi::Lofi<'))[0];
+  a.walrusWallet = T;
   const t = await send(client, team, L.switchOn(net, a, coin, 5000, T));
   a = L.readSwitchOn(t, a, coin);
   console.log('3. LOFI switched on:', cost(t));

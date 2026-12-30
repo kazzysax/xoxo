@@ -13,7 +13,9 @@ use agents::agent::Agent;
 use agents::file::{Self, File};
 use agents::game::Game;
 use agents::network::{Self, Network, ServerKey};
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
+use agents::yeti;
+use agents::vault::Vault;
 use std::hash;
 use std::string::String;
 use sui::bcs;
@@ -62,6 +64,14 @@ const EMentor: vector<u8> = b"A mentor is another agent who knows this game and 
 const EReviewed: vector<u8> = b"LOFI can only be used in a reviewed game";
 #[error]
 const ESkill: vector<u8> = b"That skill can't go up now: it is at its ceiling, too far ahead of his others, or he is hurt";
+#[error]
+const ESealed: vector<u8> = b"This round is sealed: nothing more can be added to it";
+
+/// Where the matches and sessions of a round are kept. The first version of the package kept them in the round's own two
+/// vectors and let anyone add to them after the seed was drawn. That version stays callable for ever, so from this one on the
+/// entries live here, out of its reach: whatever it pushes into the old vectors is never read, played or paid.
+public struct EntriesKey has copy, drop, store {}
+public struct Entries has store { matches: vector<Match>, sessions: vector<Session> }
 
 /// Everything about him that can change a match, frozen before the seed.
 public struct Seat has copy, drop, store {
@@ -153,17 +163,36 @@ public struct NeverCame has copy, drop { round: ID, number: u64, agent: ID }
 
 public fun begin(key: &ServerKey, n: &Network, ctx: &mut TxContext): Round {
     n.assert_server(key);
-    Round {
+    let mut r = Round {
         id: object::new(ctx), day: 0, sealed_ms: 0, deadline_ms: 0, seed: vector[],
         rules_version: n.rules_version(), kit: n.kit(), matches: vector[], sessions: vector[],
-    }
+    };
+    df::add(&mut r.id, EntriesKey {}, Entries { matches: vector[], sessions: vector[] });
+    r
+}
+
+/// Rounds sealed before the upgrade have no `Entries`: theirs are still in the round itself, and can still be settled.
+fun matches(r: &Round): &vector<Match> {
+    if (df::exists(&r.id, EntriesKey {})) &df::borrow<EntriesKey, Entries>(&r.id, EntriesKey {}).matches else &r.matches
+}
+fun matches_mut(r: &mut Round): &mut vector<Match> {
+    if (df::exists(&r.id, EntriesKey {})) &mut df::borrow_mut<EntriesKey, Entries>(&mut r.id, EntriesKey {}).matches
+    else &mut r.matches
+}
+fun sessions(r: &Round): &vector<Session> {
+    if (df::exists(&r.id, EntriesKey {})) &df::borrow<EntriesKey, Entries>(&r.id, EntriesKey {}).sessions else &r.sessions
+}
+fun sessions_mut(r: &mut Round): &mut vector<Session> {
+    if (df::exists(&r.id, EntriesKey {})) &mut df::borrow_mut<EntriesKey, Entries>(&mut r.id, EntriesKey {}).sessions
+    else &mut r.sessions
 }
 
 /// Opens an empty match. `chosen` means the owner picked the rival, so it pays less.
 public fun add_match(r: &mut Round, g: &Game, chosen: bool) {
+    assert!(r.sealed_ms == 0, ESealed);
     assert!(g.is_open(), EGame);
-    assert!(r.matches.length() < MOST_IN_A_ROUND, EFull);
-    r.matches.push_back(Match {
+    assert!(r.matches().length() < MOST_IN_A_ROUND, EFull);
+    r.matches_mut().push_back(Match {
         game: object::id(g), book: g.book(), size: g.seats(), code: g.code().hash(), chosen, seats: vector[], state: SEALED,
         scores: vector[], moves: vector[], record: file::none(),
         best_skill: vector[], worst_skill: vector[], used_lesson: vector[], let_down: vector[], agree: 0, disagree: 0,
@@ -172,10 +201,11 @@ public fun add_match(r: &mut Round, g: &Game, chosen: bool) {
 
 /// Seats an agent in the newest match.
 public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clock) {
+    assert!(r.sealed_ms == 0, ESealed);
     let day = network::day(clock);
-    let last = r.matches.length();
+    let last = r.matches().length();
     assert!(last > 0, EFull);
-    let m = &mut r.matches[last - 1];
+    let m = &mut r.matches_mut()[last - 1];
     assert!(m.game == object::id(g), EGame);
     assert!(m.seats.length() < (m.size as u64), ESeats);
     a.assert_may_play(day);
@@ -189,6 +219,8 @@ public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clo
     let (id, owner, house) = (object::id(a), a.owner(), a.is_house());
     let p = a.progress(book);
     let game_level = p.game_level();
+    // A Mystic Yeti bound to him lifts his skills, written into the seat that is sealed with the seed.
+    let boost = yeti::lift(a, n, &p.marks(), p.boost(), clock);
     m.seats.do_ref!(|s| {
         assert!(s.agent != id, ESeats);
         if (!house && !s.house) {
@@ -199,15 +231,16 @@ public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clo
     });
     m.seats.push_back(Seat {
         agent: id, owner, house, kind: a.kind(), mind: p.mind(), general: a.general(), marks: p.marks(),
-        boost: p.boost(), unlocks: p.unlocks(), level: a.level(), game_level, bought, applied: false,
+        boost, unlocks: p.unlocks(), level: a.level(), game_level, bought, applied: false,
     });
     a.started();
 }
 
 fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, skill: u8, plan: File, clock: &Clock) {
+    assert!(r.sealed_ms == 0, ESealed);
     let day = network::day(clock);
     assert!(g.is_open(), EGame);
-    assert!(r.sessions.length() < MOST_IN_A_ROUND, EFull);
+    assert!(r.sessions().length() < MOST_IN_A_ROUND, EFull);
     assert!(!plan.is_none(), EShape);
     a.assert_may_play(day);
     let book = g.book();
@@ -223,7 +256,7 @@ fun pin_session(r: &mut Round, a: &mut Agent, g: &Game, price: u64, skill: u8, p
         // Nobody pays for a mark he couldn't get.
         assert!(!p.is_hurt(day) && p.can_rise(g.rules(), skill), ESkill);
     };
-    r.sessions.push_back(Session {
+    r.sessions_mut().push_back(Session {
         game: object::id(g), book, code: g.code().hash(), agent: id, price, skill, before: p.mind(), plan, general,
         marks: p.marks(), boost: p.boost(), unlocks: p.unlocks(), after: file::none(), state: SEALED,
         mentor: option::none(), mentor_mind: file::none(),
@@ -247,19 +280,23 @@ public fun train_with(r: &mut Round, a: &mut Agent, mentor: &Agent, g: &Game, pl
     let p = mentor.progress(book);
     // House agents were trained before the launch, so their sessions aren't counted here.
     assert!(mentor.is_house() || p.sessions() > a.progress(book).sessions(), EMentor);
-    let last = r.sessions.length() - 1;
-    let s = &mut r.sessions[last];
+    let last = r.sessions().length() - 1;
+    let s = &mut r.sessions_mut()[last];
     s.mentor = option::some(object::id(mentor));
     s.mentor_mind = p.mind();
 }
 
+/// The first version's skill upgrade. It asked for a `Vault`, which can never exist any more: see `skill_upgrade`.
+public fun train_paid<C>(_r: &mut Round, _a: &mut Agent, _v: &Vault<C>, _g: &Game, _skill: u8, _plan: File, _clock: &Clock) {
+    abort EReviewed
+}
+
 /// A skill upgrade: one extra session that puts one mark on the skill his owner chose. The coins are set aside now and only burned when
-/// the training is delivered.
-public fun train_paid<C>(r: &mut Round, a: &mut Agent, v: &Vault<C>, g: &Game, skill: u8, plan: File, clock: &Clock) {
+/// the training is delivered, and only if it gave him the mark. LOFI has to be on.
+public fun skill_upgrade<C>(r: &mut Round, a: &mut Agent, l: &Lofi<C>, g: &Game, skill: u8, plan: File, clock: &Clock) {
     assert!(g.is_reviewed(), EReviewed);
-    let price = g.rules().burn_price();
-    assert!(price > 0, EPaid);
-    vault::hold<C>(a, v, g, price, clock);
+    assert!(g.rules().burn_price() > 0, EPaid);
+    let price = lofi::hold<C>(a, l, g, clock);
     r.pin_session(a, g, price, skill, plan, clock);
 }
 
@@ -267,16 +304,18 @@ public fun train_paid<C>(r: &mut Round, a: &mut Agent, v: &Vault<C>, g: &Game, s
 
 /// One seed for the whole round, drawn after everything in it is fixed. It must be the last command in its transaction.
 entry fun seal(mut round: Round, n: &Network, r: &Random, clock: &Clock, ctx: &mut TxContext) {
-    assert!(round.matches.length() + round.sessions.length() > 0, EFull);
-    assert!(round.matches.all!(|m| m.seats.length() == (m.size as u64)), ESeats);
+    assert!(round.sealed_ms == 0, ESealed);
+    let (matches, sessions) = (round.matches().length(), round.sessions().length());
+    assert!(matches + sessions > 0, EFull);
+    assert!(round.matches().all!(|m| m.seats.length() == (m.size as u64)), ESeats);
     round.day = network::day(clock);
     round.sealed_ms = clock.timestamp_ms();
     round.deadline_ms = round.sealed_ms + n.rules().deliver_within_ms();
     let mut g = r.new_generator(ctx);
     round.seed = g.generate_bytes(32);
     event::emit(RoundSealed {
-        round: object::id(&round), seed: round.seed, matches: round.matches.length(),
-        sessions: round.sessions.length(), deadline_ms: round.deadline_ms,
+        round: object::id(&round), seed: round.seed, matches,
+        sessions, deadline_ms: round.deadline_ms,
     });
     transfer::share_object(round);
 }
@@ -297,7 +336,7 @@ public fun report(
 ) {
     n.assert_server(key);
     let id = object::id(r);
-    let m = &mut r.matches[number];
+    let m = &mut r.matches_mut()[number];
     assert!(m.state == SEALED, EDone);
     assert!(m.game == object::id(g), EGame);
     let seats = m.seats.length();
@@ -331,14 +370,14 @@ public fun place(m: &Match, seat_number: u64): u8 {
 public fun apply(r: &mut Round, n: &Network, number: u64, seat_number: u64, a: &mut Agent, g: &Game, clock: &Clock) {
     let id = object::id(r);
     let day = network::day(clock);
-    let m = &mut r.matches[number];
+    let m = &mut r.matches_mut()[number];
     assert!(m.state == REPORTED, ENotYet);
     assert!(m.game == object::id(g), EGame);
     let me = m.seats[seat_number];
     assert!(me.agent == object::id(a), EShape);
     assert!(!me.applied, EDone);
     (&mut m.seats[seat_number]).applied = true;
-    let m = &r.matches[number];
+    let m = &r.matches()[number];
     let mine = m.scores[seat_number];
     let others = m.seats.length() - 1;
     let o = g.rules();
@@ -412,8 +451,8 @@ public fun trained(
     key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, g: &Game, after: File, page: File,
     credit: vector<u8>, landed: vector<u16>, lesson: Option<u8>, clock: &Clock,
 ) {
-    assert!(r.sessions[number].price == 0, EPaid);
-    assert!(r.sessions[number].mentor.is_none(), EMentor);
+    assert!(r.sessions()[number].price == 0, EPaid);
+    assert!(r.sessions()[number].mentor.is_none(), EMentor);
     r.deliver(key, n, number, a, g, after, page, credit, landed, lesson, clock);
 }
 
@@ -422,7 +461,7 @@ public fun trained_with(
     key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, mentor: &mut Agent, g: &Game, after: File,
     page: File, credit: vector<u8>, landed: vector<u16>, lesson: Option<u8>, clock: &Clock,
 ) {
-    assert!(r.sessions[number].mentor == option::some(object::id(mentor)), EMentor);
+    assert!(r.sessions()[number].mentor == option::some(object::id(mentor)), EMentor);
     r.deliver(key, n, number, a, g, after, page, credit, landed, lesson, clock);
     let counts = a.thank(mentor, network::day(clock));
     event::emit(Taught {
@@ -430,24 +469,31 @@ public fun trained_with(
     });
 }
 
-/// The same for a paid one. This is the only moment its coins are burned.
+/// The first version's delivery. See `skill_upgraded`.
 public fun trained_paid<C>(
-    key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, v: &mut Vault<C>, g: &Game, after: File,
+    _key: &ServerKey, _n: &Network, _r: &mut Round, _number: u64, _a: &mut Agent, _v: &mut Vault<C>, _g: &Game, _after: File,
+    _page: File, _credit: vector<u8>, _landed: vector<u16>, _clock: &Clock, _ctx: &mut TxContext,
+) { abort EReviewed }
+
+/// The same for a paid one. Half the coins are burned and half go to the Walrus wallet, only if the training gave him the mark. If he was barred in between, or the mark
+/// could not land anywhere, they go back to his purse.
+public fun skill_upgraded<C>(
+    key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, l: &mut Lofi<C>, g: &Game, after: File,
     page: File, credit: vector<u8>, landed: vector<u16>, clock: &Clock, ctx: &mut TxContext,
 ) {
-    let (price, name) = (r.sessions[number].price, r.sessions[number].book);
+    let (price, name) = (r.sessions()[number].price, r.sessions()[number].book);
     assert!(price > 0, EPaid);
-    r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock);
-    vault::burn_held(a, v, price, name, ctx);
+    if (r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock)) lofi::settle_held(a, l, price, name, ctx)
+    else lofi::give_back<C>(a, price);
 }
 
 fun deliver(
     r: &mut Round, key: &ServerKey, n: &Network, number: u64, a: &mut Agent, g: &Game, after: File, page: File,
     credit: vector<u8>, landed: vector<u16>, lesson: Option<u8>, clock: &Clock,
-) {
+): bool {
     n.assert_server(key);
     let day = network::day(clock);
-    let s = &mut r.sessions[number];
+    let s = &mut r.sessions_mut()[number];
     assert!(s.state == SEALED, EDone);
     assert!(s.game == object::id(g), EGame);
     assert!(s.agent == object::id(a) && !after.is_none() && !page.is_none(), EShape);
@@ -464,13 +510,14 @@ fun deliver(
         a.grow_by_session(n.rules(), &g.strengths(), n.middle(), day);
     };
     let kind = a.kind();
-    if (day < a.barred_until()) return;
+    if (day < a.barred_until()) return !paid;
+    let mut marked = true;
     let p = a.progress_mut(name);
     p.roll(day);
     let o = g.rules();
     if (paid) {
         // The skill he paid for. If a match in between moved it out of reach, the next best one he practised.
-        if (!p.add_mark(o, chosen)) { credit.any!(|k| p.add_mark(o, *k)); };
+        marked = p.add_mark(o, chosen) || credit.any!(|k| p.add_mark(o, *k));
     } else if (!p.is_hurt(day)) {
         // One mark for each skill, on his best ones only.
         let mut left = o.session_marks();
@@ -487,6 +534,7 @@ fun deliver(
     };
     if (!paid) p.land(&landed, MOST_LANDINGS);
     p.check_unlocks(g, kind);
+    marked
 }
 
 // ---- if the server never delivers ----
@@ -495,7 +543,7 @@ fun deliver(
 public fun release_match(r: &mut Round, n: &Network, number: u64, seat_number: u64, a: &mut Agent, clock: &Clock) {
     let id = object::id(r);
     assert!(clock.timestamp_ms() > r.deadline_ms, ENotYet);
-    let m = &mut r.matches[number];
+    let m = &mut r.matches_mut()[number];
     assert!(m.state != REPORTED, EDone);
     m.state = NEVER_CAME;
     let s = &mut m.seats[seat_number];
@@ -508,22 +556,25 @@ public fun release_match(r: &mut Round, n: &Network, number: u64, seat_number: u
 }
 
 public fun release_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, clock: &Clock) {
-    assert!(r.sessions[number].price == 0, EPaid);
+    assert!(r.sessions()[number].price == 0, EPaid);
     r.free_session(number, a, g, clock);
 }
 
 /// A paid session that never came gives the coins back to his purse.
-public fun release_paid<C>(r: &mut Round, number: u64, a: &mut Agent, _: &Vault<C>, g: &Game, clock: &Clock) {
-    let price = r.sessions[number].price;
+public fun release_paid<C>(_r: &mut Round, _number: u64, _a: &mut Agent, _: &Vault<C>, _g: &Game, _clock: &Clock) { abort EReviewed }
+
+/// A paid session that never came gives the coins back to his purse. It works with LOFI off.
+public fun release_upgrade<C>(r: &mut Round, number: u64, a: &mut Agent, _: &Lofi<C>, g: &Game, clock: &Clock) {
+    let price = r.sessions()[number].price;
     assert!(price > 0, EPaid);
     r.free_session(number, a, g, clock);
-    vault::give_back<C>(a, price);
+    lofi::give_back<C>(a, price);
 }
 
 fun free_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, clock: &Clock) {
     let id = object::id(r);
     assert!(clock.timestamp_ms() > r.deadline_ms, ENotYet);
-    let s = &mut r.sessions[number];
+    let s = &mut r.sessions_mut()[number];
     assert!(s.state == SEALED, EDone);
     assert!(s.agent == object::id(a) && s.game == object::id(g), EShape);
     s.state = NEVER_CAME;
@@ -540,9 +591,10 @@ public fun check(r: &mut Round, number: u64, moves: vector<u8>, ctx: &TxContext)
     let id = object::id(r);
     let by = ctx.sender();
     let key = CheckKey { match_number: number, by };
-    let m = &mut r.matches[number];
+    let again = df::exists(&r.id, key);
+    let m = &mut r.matches_mut()[number];
     assert!(m.state == REPORTED && moves.length() == 32, ENotYet);
-    assert!(!df::exists(&r.id, key), EDone);
+    assert!(!again, EDone);
     let agrees = moves == m.moves;
     if (agrees) m.agree = m.agree + 1 else m.disagree = m.disagree + 1;
     df::add(&mut r.id, key, agrees);
@@ -551,12 +603,12 @@ public fun check(r: &mut Round, number: u64, moves: vector<u8>, ctx: &TxContext)
 
 // ---- reading ----
 
-public fun match_at(r: &Round, number: u64): &Match { &r.matches[number] }
+public fun match_at(r: &Round, number: u64): &Match { &r.matches()[number] }
 public fun scores(m: &Match): vector<u64> { m.scores }
 public fun checks(m: &Match): (u32, u32) { (m.agree, m.disagree) }
 public fun seed(r: &Round): vector<u8> { r.seed }
 /// The mentor of a session and the mind that was pinned for him.
-public fun mentor_of(r: &Round, number: u64): (Option<ID>, File) { (r.sessions[number].mentor, r.sessions[number].mentor_mind) }
+public fun mentor_of(r: &Round, number: u64): (Option<ID>, File) { (r.sessions()[number].mentor, r.sessions()[number].mentor_mind) }
 
 #[test_only]
 public fun seal_for_testing(round: Round, n: &Network, r: &Random, clock: &Clock, ctx: &mut TxContext) { round.seal(n, r, clock, ctx) }
@@ -574,3 +626,26 @@ public fun stale_session_for_testing(a: &Agent, g: &Game, before: File, ctx: &mu
         }],
     }
 }
+/// A round made the way the first version of the package made it, with no `Entries`.
+#[test_only]
+public fun legacy_for_testing(n: &Network, ctx: &mut TxContext): Round {
+    Round {
+        id: object::new(ctx), day: 0, sealed_ms: 0, deadline_ms: 0, seed: vector[],
+        rules_version: n.rules_version(), kit: n.kit(), matches: vector[], sessions: vector[],
+    }
+}
+/// What the first version's `add_match` does to any round: it pushes into the round's own vector, sealed or not.
+#[test_only]
+public fun legacy_add_match_for_testing(r: &mut Round, g: &Game) {
+    r.matches.push_back(Match {
+        game: object::id(g), book: g.book(), size: g.seats(), code: g.code().hash(), chosen: false, seats: vector[], state: SEALED,
+        scores: vector[], moves: vector[], record: file::none(),
+        best_skill: vector[], worst_skill: vector[], used_lesson: vector[], let_down: vector[], agree: 0, disagree: 0,
+    });
+}
+#[test_only]
+public fun counts_for_testing(r: &Round): (u64, u64) { (r.matches().length(), r.sessions().length()) }
+
+/// The boost that was written into one seat of a match when it was pinned.
+#[test_only]
+public fun seat_boost_for_testing(r: &Round, number: u64, seat_number: u64): vector<u16> { r.matches()[number].seats[seat_number].boost }

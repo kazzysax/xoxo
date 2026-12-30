@@ -47,7 +47,7 @@ export class Disk {
 
 /** Lists and tables that are written item by item, and what names an item. Everything else is one field. */
 const ITEMS = { agents: x => x, open: x => x.id, list: m => m.round + ' ' + m.number },
-  TABLES = ['met', 'score'];
+  TABLES = ['met', 'score', 'lobby'];
 export function toFields(doc) {
   const f = {};
   for (const [k, v] of Object.entries(doc)) {

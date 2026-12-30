@@ -91,9 +91,9 @@ const marksOf = async () => (await agents.progress(a.agent, 'scarblade')).marks.
   paid = await me.upgrade(a.agent, SWORD, 4),
   now = await marksOf();
 ok(
-  'an upgrade burns exactly 1 LOFI and raises the skill she chose by one, and no other',
+  'an upgrade costs 1 LOFI, burns half of it and raises the skill she chose by one, and no other',
   paid.sessions.length === 1 &&
-    (await me.lofi(a.agent)).burned - L.burned === LO &&
+    (await me.lofi(a.agent)).burned - L.burned === LO / 2n &&
     now.every((m, k) => m - was[k] === (k === 4 ? 1 : 0)),
   `${was.join(' ')} -> ${now.join(' ')}`,
 );
