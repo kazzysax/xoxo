@@ -10,7 +10,8 @@ const P = () => live.login.me.player, G = () => live.login.net.agents.games, gam
 /** Called once he is logged in and the network is up. Fills N.state with the player's own agents. */
 export async function begin(login) {
   live.on = true; live.login = login; N.goLive(login.me.address);
-  await Promise.all([sync(), houses().catch(e => console.error(e))]);
+  live.ready = houses().catch(e => console.error(e)); // two dozen rivals to read: only Scarblade has to wait for them
+  await sync();
 }
 /** Everybody he owns, as they stand on Sui right now. */
 export async function sync() {

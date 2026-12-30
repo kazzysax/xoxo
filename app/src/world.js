@@ -417,10 +417,10 @@ export async function poster(kind, w, h, look = {}) {
   U.open.value = 1; U.asp.value = asp; U.think.value = look.think ?? 0; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); shared.px.value.set(w / 2, h / 2); shared.sun.value.set(0.55, 0.8, 0.75).normalize(); r.setViewport(0, 0, w, h); r.setScissorTest(false); r.render(sc, cam); const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(r.domElement, 0, 0); return c.toDataURL('image/png');
 }
 
-// ---- the LOFI coin. Its face is one picture, art/lofi-coin.jpg (square): put the official logo there when the Lofi team allows it ----
+// ---- the LOFI coin. Its face is one picture, art/lofi-face.webp (square). Give a new one a new name: phones keep pictures for a month ----
 let coinage = null;
 const mintCoin = () => (coinage ??= (async () => {
-  const face = await new THREE.TextureLoader().loadAsync('art/lofi-coin.webp'); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
+  const face = await new THREE.TextureLoader().loadAsync('art/lofi-face.webp'); face.colorSpace = THREE.SRGBColorSpace; face.anisotropy = 8;
   const sc = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer()); sc.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; pm.dispose(); if (sizes.w) renderer().setSize(sizes.w, sizes.h, false);
   const gold = new THREE.MeshStandardMaterial({ color: new THREE.Color('#cdc6ff').convertSRGBToLinear(), metalness: 1, roughness: 0.24, envMapIntensity: 1.5 }), enamel = new THREE.MeshStandardMaterial({ map: face, metalness: 0.25, roughness: 0.32, envMapIntensity: 1.1 });
   const g = new THREE.Group(), N = 88, sh = new THREE.Shape(); for (let i = 0; i <= N * 4; i++) { const a = i / (N * 4) * Math.PI * 2, r = 1 + [0.012, 0.012, -0.012, -0.012][i % 4]; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }

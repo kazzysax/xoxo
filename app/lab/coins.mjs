@@ -1,4 +1,4 @@
-// The small turning LOFI coin (pack/art/coins.webp), and the still first picture of the hero (pack/art/hero-1*.webp), taken from the live 3D. Make them again after the coin's face (art/lofi-coin.webp), the agent or the hero changes:
+// The small turning LOFI coin (pack/art/lofi-turn.webp), and the still first picture of the hero (pack/art/hero-1*.webp), taken from the live 3D. Make them again after the coin's face (art/lofi-face.webp), the agent or the hero changes:
 // node app.mjs, then node lab/coins.mjs coins|hero|hero-s <out.png> (then save as webp)
 process.env.DIST = new URL('../dist-app', import.meta.url).pathname; const { open } = await import('../../tools/shot.mjs'); import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
 const [, , what, to] = process.argv, [w, h, dsf] = what === 'hero' ? [1800, 860, 1] : [390, 780, 1.6], { browser, page, errors } = await open({ width: w, height: h, dsf, touch: what !== 'hero' });

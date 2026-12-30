@@ -427,7 +427,7 @@ function go(to, { top = true, replay = null, force = false, popped = false } = {
 /** Between places the X O X O closes, and opens when the next place is ready: its words, its pictures and its 3D. */
 const settled = () => view === 'home' ? null : Promise.race([ // home has its still pictures, so nobody waits for its 3D
   Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
-const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
+const cover = to => { hold.on = true; return boot.cover(async step => { await Promise.all([pictures(to), to === 'scar' && N.live ? L.live.ready : null]); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
 /** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
 const real = () => !door.review && !!door.me, held = () => (real() ? L.purse.n : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
@@ -483,15 +483,25 @@ function render() {
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' || open === 'nfts' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { shows.card4?.close(); delete shows.card4; open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
 // The browser says 'closed' a moment late. If another sheet is open by then, its words must stay.
 $('sheet').addEventListener('close', () => { if ($('sheet').open) return; document.body.append($('toast')); shows.card4?.close(); delete shows.card4; open = null; if (dayReport) dayReport.fresh = false; $('sheet-body').innerHTML = ''; wakeFaces(); });
-const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from what he did in the last 7 days. Drag the card to turn it.</p>${awayBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
+/** The other wallet: the one that holds his LOFI NFTs. It is loaded when the profile opens, so that a press can open it at once. */
+let W = null, yetis = { of: null, n: null, state: 'new' };
+const other = () => (W && door.me ? W.kept(door.me.address) : null);
+const nftRow = () => (door.me ? `<button type="button" class="addr" data-act="nfts"><span><small>Your LOFI NFTs</small><b>${other() ? (yetis.n === null ? shortAddress(other().address) : many(yetis.n, 'Mystic Yeti')) : 'Connect the wallet that holds them'}</b></span><em>${other() ? 'Open' : 'Connect'}</em></button>` : '');
+const nftSheet = () => { const x = other(), up = '<button type="button" class="link up" data-open="about">Back to his profile</button>';
+  if (!x) return `${up}<p class="fine">Connect the wallet that holds your Mystic Yetis. XOXO only looks at what’s in it. It can’t move anything, and you still log in with Google.</p><div class="rivals">${W.wallets().map(w => `<button type="button" data-wallet="${esc(w.name)}"><img src="${esc(w.icon)}" alt="" width="40" height="40"><span><b>${esc(w.name)}</b></span></button>`).join('')}</div><p class="fine bad" id="send-note" role="alert"></p>`;
+  return `${up}<p class="big">${yetis.state === 'known' ? (yetis.n ? `This wallet holds <b>${many(yetis.n, 'Mystic Yeti')}</b>.` : 'There’s no Mystic Yeti in this wallet.') : yetis.state === 'failed' ? 'Sui didn’t answer just now.' : 'Looking in your wallet.'}</p><p class="fine">${esc(x.name)}, ${shortAddress(x.address)}</p><button type="button" class="btn line" data-act="nft-look">Look again</button><div class="links"><button type="button" class="link" data-act="nft-off">Disconnect this wallet</button></div>`; };
+const showNfts = () => { if (open === 'nfts' && $('sheet').open) $('sheet-body').innerHTML = nftSheet(); };
+async function look() { const x = other(); if (!x) return; if (yetis.of !== x.address) yetis = { of: x.address, n: null, state: 'reading' }; else if (yetis.state === 'failed') yetis.state = 'reading'; showNfts();
+  try { const n = await W.count(door.login.client.core, x.address); if (other()?.address === x.address) yetis = { of: x.address, n, state: 'known' }; } catch (e) { console.error(e); yetis.state = 'failed'; } showNfts(); }
+const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from what he did in the last 7 days. Drag the card to turn it.</p>${awayBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${nftRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
 const diary = () => panel('memory').replace('His diary. ', '');
-function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { sheet(`${a.name}\u2019s profile`, about(), 'about'); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
+function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { if (door.me && !W) import('./nft.js').then(m => { W = m; if (other()) return look(); }).then(() => { const b = document.querySelector('#sheet [data-act=nfts]'); if (b && other()) b.outerHTML = nftRow(); }).catch(e => console.error(e)); sheet(`${a.name}\u2019s profile`, about(), 'about'); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
 
 // ---- a duel ----
 let watch = null, showing = null;
@@ -533,6 +543,9 @@ async function act(name) {
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
   if (name === 'purse') return $('purse').click();
+  if (name === 'nfts') { try { W ??= await import('./nft.js'); } catch { return toast('That didn’t load. Check your connection.'); } sheet('Your LOFI NFTs', nftSheet(), 'nfts'); return look(); }
+  if (name === 'nft-look') return look();
+  if (name === 'nft-off') { await W.forget(door.me.address); yetis = { of: null, n: null, state: 'new' }; return showNfts(); }
   if (name === 'send') { if (!real()) return; if (sending) return toast('One moment, your last one is still going.'); return sendSheet('Send LOFI', parcel?.state === 'unsure' ? sendEnd(parcel) : sendForm()); }
   if (name === 'send-edit') return parcel && !sending ? sendSheet('Send LOFI', sendForm(parcel.to, parcel.amount.replaceAll(',', ''))) : undefined;
   if (name === 'send-now') return sendNow();
@@ -603,6 +616,7 @@ document.addEventListener('click', e => {
   if (d.rival !== undefined) { rival = d.rival || null; refresh(); shows.versus?.against(foeOf(N.current())).catch(e => console.error(e)); return; }
   if (d.dial) { const L = d.dial === 'when' ? [...RIVAL, ...SELF].map(x => x[0]) : DO, v = d.dial === 'when' ? when : move, n = L[(L.indexOf(v) + +d.by + L.length) % L.length]; if (d.dial === 'when') when = n; else { move = n; if (shows.versus) { shows.versus.demo = n; shows.versus.t0 = performance.now(); } } $('panel').innerHTML = panel('teach'); $('panel').querySelector(`[data-dial=${d.dial}][data-by="${d.by}"]`)?.focus({ preventScroll: true }); return; }
   if (d.act) return act(d.act);
+  if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
@@ -624,12 +638,12 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
-document.documentElement.style.setProperty('--coin', `url(${new URL('art/coins.webp', document.baseURI).href})`); // the small LOFI coins: a picture made once from the 3D coin (lab/coins.mjs)
+document.documentElement.style.setProperty('--coin', `url(${new URL('art/lofi-turn.webp', document.baseURI).href})`); // the small LOFI coins: a picture made once from the 3D coin (lab/coins.mjs)
 window.app = { N, go, act, enter, SHOW, clock, shows, openArena, get watch() { return watch; }, get table() { return table; }, get view() { return view; } };
 /** Called by the first page: a press on its buttons, a player who is still logged in, or one who comes back from Google. */
 export async function start(to, step) {
   if (door.back || pressed) to = 'login'; else if (to === 'login' && N.current()) to = 'home';
-  await pictures(to); go(to); step?.(0.7); await settled(); step?.(1);
+  await Promise.all([pictures(to), to === 'scar' && N.live ? L.live.ready : null]); go(to); step?.(0.7); await settled(); step?.(1);
   if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) letIn(); }); else if (pressed) press();
   setTimeout(() => warm(N.WHO.map(w => `faces/${w}.webp`)).catch(() => {}), 2500);
 }
