@@ -3,6 +3,8 @@
 //   node tools/upgrade.mjs --dry    only asks Sui what it would do and cost. Nothing is signed or changed.
 // Step 1 upgrades the contract. Step 2 moves the visits signed before it out of the first package's reach.
 // Step 3 sets LOFI up OFF: it takes the coin so the first package's `open` can never run, and leaves every purchase shut until the team turns LOFI on.
+// It also names the Walrus wallet that gets half of every skill upgrade (read from the server's public /network, never from its key) and
+// the one Mystic Yeti type that boosts an agent.
 import http from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -17,6 +19,15 @@ import { writeWhole, digestOf, lookUp, ask } from './signed.mjs';
 const EVERYTHING = { effects: true, events: true, objectTypes: true },
   HOST = '127.0.0.1',
   COMPATIBLE = 0;
+/** The collection on Tradeport. The type is read from Sui; the contract keeps its exact name. */
+export const YETI = '0xb07b09b016d28f989b6adda8069096da0c0a0ff6490f6e0866858c023b061bee::mystic_yeti::MysticYeti';
+/** The agents' server. It tells anyone, on /network, the public address of the wallet that pays for Walrus storage. */
+export const SERVER = 'https://xoxo-server.vercel.app';
+export async function walrusWallet(url = SERVER) {
+  const j = await (await fetch(url + '/network', { signal: AbortSignal.timeout(20_000) })).json();
+  if (!/^0x[0-9a-f]{64}$/.test(j.server ?? '')) throw new Error('The server did not give its address');
+  return j.server;
+}
 const at = f => fileURLToPath(new URL(f, import.meta.url));
 
 /** Authorise, upgrade and commit in one transaction. */
@@ -32,12 +43,17 @@ export function upgradeTx(code, a, sender) {
   tx.moveCall({ target: '0x2::package::commit_upgrade', arguments: [cap, receipt] });
   return tx;
 }
-/** Step 3: `lofi::set_up`. LOFI stays OFF. The floor is 80% of the price read now, so a falling price can never loosen the 50 dollar limits. */
-export function setUpTx(net, a, coin, price, sender) {
+/**
+ * Step 3: `lofi::set_up` and `yeti::allow`. LOFI stays OFF. The floor is 80% of the price read now, so a falling price can never loosen the
+ * 50 dollar limits. `recipient` is where half of each skill upgrade goes (the team can change it later with its key). `yeti` is the type of
+ * the NFT that boosts, or null to leave the boost off.
+ */
+export function setUpTx(net, a, coin, price, recipient, sender, yeti = YETI) {
   const tx = new Transaction();
   tx.setSender(sender);
   const A = new Agents(null, { ...net, agents: a });
-  A.call(tx, 'lofi::set_up', [tx.object(a.teamKey), tx.object(a.network), tx.pure.u64(price), tx.pure.u64(Math.floor(price * 0.8)), tx.object.clock()], [coin]);
+  A.call(tx, 'lofi::set_up', [tx.object(a.teamKey), tx.object(a.network), tx.pure.u64(price), tx.pure.u64(Math.floor(price * 0.8)), tx.pure.address(recipient), tx.object.clock()], [coin]);
+  if (yeti) A.call(tx, 'yeti::allow', [tx.object(a.teamKey), tx.object(a.network)], [yeti]);
   return tx;
 }
 /** Everyone's agent that still carries a visit signed with the first package. Read from Sui's public index. */
@@ -98,6 +114,8 @@ export async function upgrader({
   finish = null,
   now = Date.now,
   market = lofiPrice,
+  recipient = null,
+  yeti = YETI,
 } = {}) {
   mkdirSync(dir, { recursive: true });
   const path = dir + '/upgrade.json',
@@ -200,7 +218,8 @@ export async function upgrader({
       if ((object.owner?.AddressOwner ?? object.owner?.address) !== sender) wrong('This wallet does not hold the team key');
       const coin = net.lofi,
         price = await market(coin).catch(e => wrong('No safe price for LOFI right now: ' + e.message));
-      return { tx: setUpTx(net, state.a, coin, price, sender), coin };
+      const to = recipient ?? (await walrusWallet().catch(e => wrong('The server did not say which wallet pays for Walrus: ' + e.message)));
+      return { tx: setUpTx(net, state.a, coin, price, to, sender, yeti), coin, recipient: to };
     }
     const ids = (await list(state.a)).slice(0, 500);
     return { tx: ids.length ? moveTx(client, net, state.a, ids, sender) : null, agents: ids.length };
@@ -212,11 +231,11 @@ export async function upgrader({
     'POST /build': async ({ n, sender }) => {
       if (state.pending) wrong('A signed step is still waiting for Sui. Press "Check again"; do not sign anything new');
       if (!due(n)) wrong('That step is already done, or not ready yet');
-      const { tx, agents, coin } = await transaction(n, sender);
+      const { tx, agents, coin, recipient: to } = await transaction(n, sender);
       if (coin) state.coin = coin;
       if (!tx) return { nothing: true };
       const cost = await dryRun(client, tx).catch(e => wrong('Sui would refuse this, so there is nothing to sign: ' + e.message));
-      return { json: await tx.toJSON({ client }), cost, agents };
+      return { json: await tx.toJSON({ client }), cost, agents, recipient: to };
     },
     'POST /signed': ({ n, bytes, signature }) =>
       alone(async () => {
@@ -301,7 +320,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log('upgrade cap holder:', sender);
     console.log('step 1, cost in SUI:', await dryRun(client, upgradeTx(bytecode(), a, sender)));
     console.log('step 2, visits to move:', (await oldVisits(a)).length);
-    console.log('step 3 (LOFI set up, off) is built after step 1, from the new package, so it is priced on the page.');
+    console.log('step 3 (LOFI set up, off; Walrus wallet; Yeti type) is built after step 1, from the new package, so it is priced on the page.');
+    console.log('step 3 will send half of every skill upgrade to:', await walrusWallet().catch(e => 'unknown (' + e.message + ')'));
   } else {
     const l = await upgrader({ net, from });
     console.log(`Open http://${HOST}:${l.port} in the browser that has your Sui wallet.`);

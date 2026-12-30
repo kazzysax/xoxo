@@ -55,7 +55,7 @@ const step = (button, n) =>
       const b = await ask('/build', { n, sender: account.address });
       if (b.nothing) nothing = true;
       else {
-        say('say' + n, `About ${b.cost.total.toFixed(4)} SUI${b.agents ? `, for ${b.agents} agent(s)` : ''}. Approve it in your wallet.`);
+        say('say' + n, `About ${b.cost.total.toFixed(4)} SUI${b.agents ? `, for ${b.agents} agent(s)` : ''}${b.recipient ? `. Half of each skill upgrade will go to ${b.recipient}: check it is the wallet that pays for Walrus` : ''}. Approve it in your wallet.`);
         const { bytes, signature } = await wallet.features[SIGN].signTransaction({
           transaction: { toJSON: async () => b.json },
           account,

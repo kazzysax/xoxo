@@ -196,7 +196,7 @@ const BarT = struct('Bar', {
 });
 const PurseT = struct('Purse', { free: u64, held: u64 }),
   BoostersT = struct('Boosters', { coins: u64, cents: u64, ready_ms: option(u64) }),
-  VaultT = struct('Lofi', { id: Address, on: bool, burned: u64, price: u64, price_ms: u64, upgrade_burn: u64, energy_burn: u64, cap_cents: u64, purse_cents: u64, floor: u64 }),
+  VaultT = struct('Lofi', { id: Address, on: bool, burned: u64, price: u64, price_ms: u64, recipient: Address, upgrade_burn: u64, energy_burn: u64, cap_cents: u64, purse_cents: u64, floor: u64 }),
   ENERGY_PRICE = 10_000_000_000n; // 10 LOFI, as the contract has it
 const RulesT = struct('Rules', {
   full_energy: u16,
@@ -445,6 +445,27 @@ export class Agents {
     const tx = this.tx();
     this.call(tx, 'lofi::choose_cap', [tx.object(passport), tx.object(agent), tx.pure.u64(cents)]);
     return tx;
+  }
+  /**
+   * Binds a Mystic Yeti to an agent so his skills count 1.2 times (at most 100) in the matches pinned in the next six hours. The owner has
+   * to present the NFT every time: either the NFT itself (`nft`, an object in his wallet), or the NFT's id inside his kiosk (`kiosk`,
+   * `kioskCap`, `nft`). Binding it to another agent takes it off the first; a new owner's bind takes it off the old owner's agent.
+   */
+  bindYeti({ passport, agent, nft, type, kiosk, kioskCap }) {
+    const tx = this.tx();
+    if (kiosk)
+      this.call(tx, 'yeti::bind_from_kiosk', [tx.object(passport), tx.object(agent), this.net(tx), tx.object(kiosk), tx.object(kioskCap), tx.pure.id(nft), tx.object.clock()], [type]);
+    else this.call(tx, 'yeti::bind', [tx.object(passport), tx.object(agent), this.net(tx), tx.object(nft), tx.object.clock()], [type]);
+    return tx;
+  }
+  unbindYeti({ passport, agent }) {
+    const tx = this.tx();
+    this.call(tx, 'yeti::unbind', [tx.object(passport), tx.object(agent), this.net(tx)]);
+    return tx;
+  }
+  /** { nft, owner, until_ms } while a Yeti is bound to him, else null. It only counts while the book on the network still agrees. */
+  yeti(id) {
+    return this.#maybe(this.#added(id, 'yeti::HeldKey'), field(EmptyKey, struct('Held', { nft: Address, owner: Address, until_ms: u64 }))).then(f => f ?? null);
   }
   /** A full bar of energy, once a day: 10 LOFI, burned. */
   refill({ passport, agent, sender }) {
