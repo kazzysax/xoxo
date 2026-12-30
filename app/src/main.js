@@ -2,7 +2,7 @@
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
 import { sound } from './audio.js';
-import { Display, PlayerShow, coinStrip, clock, calm, FILES } from './world.js';
+import { Display, PlayerShow, clock, calm, FILES } from './world.js';
 import { helpOthers, warm, hold } from './load.js';
 import { FACE, SCAR, ME, WALL } from './tiny.js';
 import { idCard, frame } from './card.js';
@@ -29,7 +29,9 @@ let view = 'land', pick = 0, rival = null, when = 'rivalEnergyReady', move = 'DO
 let telling = null, playing = null, awayY = 0; const fresh = new Set(); // matches he played alone, new since his owner left home
 let lastLesson = null, dayReport = null, busy = false, again = false, boosting = false, words = null, open = null, side = 'play', born = false;
 
-function toast(text) { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4200); }
+/** A note has to lie over an open sheet, and a sheet lies over everything outside it: so the note goes into it. */
+const noteBox = () => { const t = $('toast'), home = $('sheet').open ? $('sheet') : document.body; if (t.parentNode !== home) home.append(t); return t; };
+function toast(text) { const t = noteBox(); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4200); }
 const tryIt = fn => { try { return fn(); } catch (e) { console.error(e); toast(e.message); return null; } };
 const breathe = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
 const face = (kind, cls = '') => `<img class="face ${cls}" src="faces/${N.WHO[kind]}.webp" loading="lazy" alt="" width="84" height="67">`;
@@ -100,7 +102,7 @@ async function letIn() {
   go(N.current() ? 'home' : 'create');
 }
 /** Work that the network does for him takes some seconds: one line says what is going on, and nothing can be pressed twice. */
-async function working(line, fn) { if (busy) return null; busy = true; document.body.classList.add('busy'); const t = $('toast'); t.textContent = line; t.classList.add('on', 'long'); clearTimeout(toast.t); try { const x = await fn(); t.classList.remove('on', 'long'); return x; } catch (e) { console.error(e); t.classList.remove('long'); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); } }
+async function working(line, fn) { if (busy) return null; busy = true; document.body.classList.add('busy'); const t = noteBox(); t.textContent = line; t.classList.add('on', 'long'); clearTimeout(toast.t); try { const x = await fn(); t.classList.remove('on', 'long'); return x; } catch (e) { console.error(e); t.classList.remove('long'); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); } }
 const waiting = () => !door.review && !!door.me && !door.login.live;
 /** The player's own address on Sui, made with his Google login. A tap copies the whole of it. */
 const addressRow = () => (door.me ? `<button type="button" class="addr" data-act="copy" aria-label="Copy your Sui address, ${esc(door.me.address)}"><span><small>Your Sui address</small><b>${shortAddress(door.me.address)}</b></span><em>Copy</em></button>` : door.review ? '<div class="addr"><span><small>Your Sui address</small><b>Made when you log in with Google</b></span></div>' : '');
@@ -394,17 +396,37 @@ const live = (id, opt) => { const c = $(id); if (!c) return null; const d = new 
 const muse = new Map(); // a private bout in his head, so what he weighs on the screen is his own mind at work
 const thoughts = a => { const k = a.id + a.diary.length; if (!muse.has(k)) { let t = []; try { t = good(N.muse(a)); } catch (e) { console.error(e); } muse.set(k, t.length ? t : good(SHOW.rec)); } return muse.get(k); };
 
-function go(to, { top = true, replay = null, force = false } = {}) {
+/** The phone's own Back button: each place is a step in the browser's history. The way in (login, making him, his card, choosing a fighter) leaves no step behind. */
+const ONWARD = new Set(['login', 'create', 'issue', 'fighter']), place = () => history.state?.xo ?? 'land'; let stepping = false;
+function step(from) {
+  if (from === view || (from === 'land' && place() === view)) return;
+  try {
+    history.scrollRestoration = 'manual'; // each place opens at its top
+    if (place() !== from) history.replaceState({ ...history.state, xo: from }, '');
+    const { prev } = history.state ?? {};
+    if (prev === view) { stepping = true; history.back(); } // he went back with a button on the page
+    else if (from !== 'land' && (ONWARD.has(from) || view === 'login')) history.replaceState({ xo: view, prev }, ''); else history.pushState({ xo: view, prev: from }, '');
+  } catch (e) { console.error(e); } // a frame may forbid it
+}
+const shutTop = () => $('sheet').open ? $('sheet').close() : $('docs').open ? $('docs').close() : !$('best').hidden ? closeBest() : !$('arena').hidden ? closeArena() : false;
+addEventListener('popstate', () => {
+  if (stepping) { stepping = false; return; } const to = place();
+  if (shutTop() !== false) { if (to !== view) history.pushState({ xo: view, prev: to }, ''); return; } // Back closes what lies on top, and he stays where he was
+  if (busy) return void history.pushState({ xo: view, prev: to }, ''); // his work goes on, and it ends where it began
+  if (to !== view) go(to, { popped: true }); else if (view !== 'land') history.back();
+});
+function go(to, { top = true, replay = null, force = false, popped = false } = {}) {
   const a = N.current(); if (to === 'scar' && a && a.look === undefined) to = 'fighter'; if (to === 'fighter' && a) trying = fighter(a);
   if (['home', 'scar', 'wall', 'issue', 'away', 'fighter'].includes(to) && !a) to = 'login';
   if (to === 'login' && a && !force) to = 'home';
   if (to === 'login' && !a && door.me) to = 'create'; if (to === 'create' && view !== 'create' && draft()) pick = draft().pick; if (to === 'create' && !door.review && !door.me) to = 'login'; if (to === 'login') openDoor();
   if (view === 'away' && to === 'wall') awayY = scrollY; const from = view; if (to === 'home') fresh.clear();
-  view = to; playing = replay; render(); if (top) scrollTo(0, to === 'away' && from === 'wall' ? awayY : 0);
+  view = to; playing = replay; if (!popped) step(from); else if (place() !== view) history.replaceState({ ...history.state, xo: view }, ''); render(); if (top) scrollTo({ top: to === 'away' && from === 'wall' ? awayY : 0, behavior: 'instant' }); // not the slow scroll of the first page
   if (to === 'home' || to === 'away') comeBack();
 }
 /** Between places the X O X O closes, and opens when the next place is ready: its words, its pictures and its 3D. */
-const settled = () => Promise.race([Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
+const settled = () => view === 'home' ? null : Promise.race([ // home has its still pictures, so nobody waits for its 3D
+  Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
 const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
 /** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
@@ -464,8 +486,9 @@ function render() {
 function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
-function sheet(title, body, name = null) { open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
-$('sheet').addEventListener('close', () => { shows.card4?.close(); delete shows.card4; open = null; if (dayReport) dayReport.fresh = false; $('sheet-body').innerHTML = ''; wakeFaces(); });
+function sheet(title, body, name = null) { shows.card4?.close(); delete shows.card4; open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
+// The browser says 'closed' a moment late. If another sheet is open by then, its words must stay.
+$('sheet').addEventListener('close', () => { if ($('sheet').open) return; document.body.append($('toast')); shows.card4?.close(); delete shows.card4; open = null; if (dayReport) dayReport.fresh = false; $('sheet-body').innerHTML = ''; wakeFaces(); });
 const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from what he did in the last 7 days. Drag the card to turn it.</p>${awayBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
 const diary = () => panel('memory').replace('His diary. ', '');
 function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { sheet(`${a.name}\u2019s profile`, about(), 'about'); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
@@ -601,7 +624,7 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
-coinStrip().then(u => document.documentElement.style.setProperty('--coin', `url(${u})`)).catch(e => console.error(e)); // the small LOFI coins
+document.documentElement.style.setProperty('--coin', `url(${new URL('art/coins.webp', document.baseURI).href})`); // the small LOFI coins: a picture made once from the 3D coin (lab/coins.mjs)
 window.app = { N, go, act, enter, SHOW, clock, shows, openArena, get watch() { return watch; }, get table() { return table; }, get view() { return view; } };
 /** Called by the first page: a press on its buttons, a player who is still logged in, or one who comes back from Google. */
 export async function start(to, step) {

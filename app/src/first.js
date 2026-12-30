@@ -5,14 +5,16 @@ const $ = id => document.getElementById(id), $$ = (s, r = document) => [...r.que
 const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(-1).isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '500px' }); o.observe(el); };
 const loop = async (el, step) => { let seen = false; new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(el); for (let i = 0; ; i++) { while (!seen) await wait(250); await step(i); if (still) return; } };
 const lands = (window.first = { lands: {} }).lands; boot.to(0.35);
+// What comes after the first screen: the browser fetches these while nobody is waiting, and runs them when they're wanted.
+const ask = f => { const l = document.createElement('link'); l.rel = /css$/.test(f) ? 'prefetch' : 'modulepreload'; if (/css$/.test(f)) l.as = 'style'; l.href = f; document.head.append(l); }, ahead = k => document.querySelector(`meta[name=xo-${k}]`)?.content.split(' ').filter(Boolean).forEach(ask), google = () => { if (!REVIEW) ask('chain/google.js'); }; // the big Google login file, only once he heads for the login
 const show = (k, d) => { lands[k] = d; d.ready?.catch(e => console.error(e)); return d; };
-let W = null; const live = import('./world.js').then(m => { W = m; m.renderer(); first.clock = m.clock; boot.to(0.7); return m; }), type = Promise.all(['900 20px XOPlay', '600 20px XOPlay', '500 20px XOMind'].map(f => document.fonts.load(f))).catch(() => {});
+let W = null, begin; const live = new Promise(r => { begin = r; }).then(() => import('./world.js')).then(m => { W = m; first.clock = m.clock; return m; }), font = l => Promise.all(l.map(f => document.fonts.load(f))).catch(() => {}), words1 = font(['900 20px XOPlay', '600 20px XOPlay']), pic = $('hero-still').decode().catch(() => {});
 const scene = (el, fn) => boot.opened.then(() => near(el, () => live.then(fn).catch(e => console.error(e)))); // the words never wait for the 3D
 
 // ---- the hero: he opens his eyes, weighs three moves and picks one. The same scene as before, in the new colours ----
 const PLAIN = { CUT: 'Attack', THRUST: 'Reach', RAISE: 'Wait', SMASH: 'Rush', FEINT: 'Bluff', GUARD: 'Hold', PARRY: 'Block', DODGE: 'Dodge', KICK: 'Push', STEP: 'Step back', BREATHE: 'Rest', ENERGY: 'Go all in' }, plain = m => PLAIN[m] ?? m;
 const THINK = [{ odds: [['DODGE', 58], ['PARRY', 27]], pick: 'DODGE' }, { odds: [['CUT', 46], ['FEINT', 33]], pick: 'CUT' }, { odds: [['THRUST', 30], ['FEINT', 52]], pick: 'FEINT' }];
-const start = live.then(({ Display }) => type.then(() => show('hero', new Display($('hero-live'), { who: 'agent-0', mode: slim ? 'stage' : 'hero', pal: 'night', name: plain, thoughts: THINK, quiet: true, tag: slim ? 0.85 : 0.62, rise: slim ? -0.36 : -0.42, zoom: slim ? 1.16 : 1.3 })).ready));
+const start = live.then(({ Display }) => Promise.all([words1, font(['500 20px XOMind'])]).then(() => show('hero', new Display($('hero-live'), { delay: 3.1, who: 'agent-0', mode: slim ? 'stage' : 'hero', pal: 'night', name: plain, thoughts: THINK, quiet: true, tag: slim ? 0.85 : 0.62, rise: slim ? -0.36 : -0.42, zoom: slim ? 1.16 : 1.3 })).ready)); // he takes over from his own still picture, at the moment it shows
 
 // ---- his ID card ----
 const fan = () => { $$('.ghostcard').forEach((g, i) => { g.innerHTML = `${frame()}<img src="art/face-${i ? 2 : 1}.webp" alt="">`; }); return (lands.cardTurn = idCard($('card'), { name: 'Echo', id: '7f3a91c2', skills: [13, 10, 14, 11, 7] }, { still })); };
@@ -93,7 +95,7 @@ const NIGHT = [
   scene(reel, ({ Display, PlayerShow }) => { show('duel', new Display($('aw-duel'), { who: 'samurai', foe: 'spearman', mode: 'stage', pal: 'red', name: m => ({ CUT: 'Cut', THRUST: 'Lunge', RAISE: 'Raise', PARRY: 'Parry', DODGE: 'Dodge', ENERGY: 'Energy slash' })[m] ?? m, thoughts: [NIGHT[0]], quiet: true, rise: slim ? -0.3 : -0.28, zoom: slim ? 0.96 : 1 })); show('duelWall', new PlayerShow($('aw-wall'), { wide: true })); loop(reel, () => show1(next)); }); }
 
 // ---- the two games, each in its own colour ----
-scene($('games'), ({ Display, PlayerShow }) => { show('scar', new Display($('g-scar'), { who: 'samurai', mode: 'card', pal: 'red', delay: -0.8, rise: -0.16, zoom: 1.06 })); show('wall', new PlayerShow($('g-wall'), { wide: true })); });
+scene($('games'), ({ Display, PlayerShow }) => { const d = show('scar', new Display($('g-scar'), { who: 'samurai', mode: 'card', pal: 'red', rise: -0.16, zoom: 1.06 })); d.T = { idle: 3.4, go: 1.7, rest: 1.2 }; d.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; /* as at home, never the dark close-up: it looks like an empty box */ show('wall', new PlayerShow($('g-wall'), { wide: true })); });
 scene($('coin'), ({ CoinShow }) => show('coin', new CoinShow($('coin'))));
 
 // ---- the developer docs: read here, or taken home ----
@@ -110,8 +112,8 @@ const toast = t => { const e = $('toast'); e.textContent = t; e.classList.add('o
 // ---- the way into the app. Its code is fetched when it's wanted: by a press, by a player who is still logged in, or by one who comes back from Google ----
 let app = null; const kept = k => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } };
 const css = f => new Promise((ok, no) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = f; l.onload = ok; l.onerror = no; document.head.append(l); });
-const load = () => (app ??= Promise.all([import('./main.js'), css('app.css'), css('hud.css')]).then(r => r[0]).catch(e => { app = null; throw e; }));
-let inside = false; const into = to => { if (ONLY) return toast('This is the design of the first page. The next screens are on the way.'); inside = true; if (W) W.hold.on = true; return boot.cover(async step => { const m = await load(); step(0.5); await m.start(to, step); if (W) W.hold.on = false; }).catch(e => { inside = false; if (W) W.hold.on = false; document.body.dataset.view = 'land'; console.error(e); toast('That didn’t load. Check your connection and try again.'); }); };
+const load = () => (app ??= Promise.all([import('./main.js'), css(APPCSS)]).then(r => r[0]).catch(e => { app = null; throw e; }));
+let inside = false; const into = to => { if (ONLY) return toast('This is the design of the first page. The next screens are on the way.'); inside = true; if (W) W.hold.on = true; return boot.cover(async step => { const m = await load(); step(0.5); if (to === 'login') google(); await m.start(to, step); if (W) W.hold.on = false; }).catch(e => { inside = false; if (W) W.hold.on = false; document.body.dataset.view = 'land'; console.error(e); toast('That didn’t load. Check your connection and try again.'); }); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b || inside) return; e.stopImmediatePropagation(); into(b.dataset.go); }, true);
 const home = (REVIEW && /"agents":\[\{/.test(kept('xoxo-agents-1'))) || /privy_oauth_/.test(location.search) || (() => { try { return !!sessionStorage.getItem('xoxo.press'); } catch { return false; } })();
 new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add('up')), { threshold: 0.45 }).observe($('row10'));
@@ -120,10 +122,13 @@ addEventListener('scroll', () => $('top').classList.toggle('solid', scrollY > 40
 document.body.classList.add('ok');
 
 // ---- open as soon as the first screen is there. If the 3D fails or drags, the words and a still picture go first; then the rest is fetched ahead, in the order of the page ----
-const instead = () => { if (!lands.hero?.b) $('hero').classList.add('plain'); };
-live.catch(() => document.body.classList.add('no3d')); start.catch(e => { console.error(e); instead(); }); type.then(() => boot.to(0.5));
-if (home) into('home'); else {
-await Promise.race([start.then(() => boot.to(1)).catch(() => {}), type.then(() => wait(9000)).then(instead)]); boot.open(); if (kept('xoxo.way')) load().then(m => { inside = true; return m.start('land'); }).catch(e => console.error(e)); }
+live.catch(() => document.body.classList.add('no3d')); start.then(() => wait(1000)).then(() => $('hero-still').classList.add('off')).catch(e => console.error(e)); words1.then(() => boot.to(0.7));
+if (home) { ahead('3d'); ahead('app'); begin(); into('home'); } else {
+  await Promise.race([Promise.all([words1, pic]), wait(6000)]); boot.to(1); ahead('3d'); await wait((performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 400) + 350 - performance.now()); boot.open(); // the brand is always seen, for a moment
+  await boot.opened; await wait(620); begin(); if (kept('xoxo.way')) { ahead('app'); load().then(m => { inside = true; google(); return m.start('land'); }).catch(e => console.error(e)); } }
 const A = (l, x = '') => l.map(f => `art/${f}${x}.webp`), S = matchMedia('(max-width:760px)').matches ? '-s' : '';
-boot.opened.then(() => live).then(async m => { if (home) return; await wait(600); await m.warm(A(['face-1', 'face-2'])); const saver = navigator.connection?.saveData;
-  await m.warm([...A(['pk-6', 'pk-6-shut']), ...A([9, 6, 3, 4, 5].flatMap(k => [`face-${k}`, `face-${k}-shut`])), ...A(['pk-1', 'pk-1-shut', 'pk-2', 'pk-2-shut', 'lofi-players'])]); if (!ONLY) load().catch(() => {}); if (!saver) await m.warm(['berserker', 'samurai', 'spearman'].map(f => `look/${f}.glb`)); await m.warm([...A(['lift-5', 'lofi-coin', 'yeti-boss', 'yeti-trader', 'yeti-farmer', 'row-shut' + S, 'row' + S])]); if (!saver) await m.warm(['look/yetis.glb']); }).catch(() => {});
+// then the way in, so that a press answers at once; and the pictures and fighters further down, from the first scroll on
+const moved = new Promise(r => ['scroll', 'wheel', 'touchmove', 'keydown'].forEach(e => addEventListener(e, r, { once: true, passive: true })));
+for (const e of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(e, x => { if (!inside && !ONLY && x.target.closest?.('[data-go]')) load().catch(() => {}); }, { passive: true });
+start.catch(() => {}).then(() => live).then(async m => { if (home) return; await wait(300); if (!ONLY) ahead('app'); await m.warm(A(['face-1', 'face-2'])); await moved; const saver = navigator.connection?.saveData;
+  await m.warm([...A(['pk-6', 'pk-6-shut']), ...A([9, 6, 3, 4, 5].flatMap(k => [`face-${k}`, `face-${k}-shut`])), ...A(['pk-1', 'pk-1-shut', 'pk-2', 'pk-2-shut', 'lofi-players'])]); if (!saver) await m.warm(['berserker', 'samurai', 'spearman'].map(f => `look/${f}.glb`)); await m.warm([...A(['lift-5', 'lofi-coin', 'yeti-boss', 'yeti-trader', 'yeti-farmer', 'row-shut' + S, 'row' + S])]); if (!saver) await m.warm(['look/yetis.glb']); }).catch(() => {});

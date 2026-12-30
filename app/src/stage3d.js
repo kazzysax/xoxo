@@ -15,7 +15,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const renderer = canvas => {
   const R = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
-  R.outputColorSpace = THREE.LinearSRGBColorSpace;
+  R.outputColorSpace = THREE.LinearSRGBColorSpace; R.debug.checkShaderErrors = false;
   return R;
 };
 
@@ -69,7 +69,7 @@ export class Watch {
     if (!this.on) { this.held ??= performance.now(); return; }
     if (this.held) { this.t0 += performance.now() - this.held; this.held = null; }
     const S = Math.min((performance.now() - this.t0) / 1000, this.stop < C.length ? this.stop : C.length + 0.2);
-    const w = this.box.querySelector('.field').clientWidth, h = this.box.querySelector('.field').clientHeight, s = Math.min(devicePixelRatio || 1, 1.75);
+    const w = this.box.querySelector('.field').clientWidth, h = this.box.querySelector('.field').clientHeight, s = Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.5 : 1.75);
     this.view.render(S, Math.round(w * s), Math.round(h * s));
     this.hud.update(S, this.view.cam, w, h);
     this.view.A?.forEach((a, i) => this.mark[i].position.set(a.root.position.x, 0.02, a.root.position.z));

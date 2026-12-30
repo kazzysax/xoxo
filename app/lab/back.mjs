@@ -1,0 +1,18 @@
+// The phone's Back button, sheets opened in a hurry, turning the phone, coming and going: node lab/back.mjs
+import { open } from '../../tools/shot.mjs'; import { readFileSync } from 'node:fs';
+const { browser, page, errors } = await open({ width: 360, height: 780, dsf: 1, store: process.argv[2] === 'new' ? null : ['xoxo-agents-1', readFileSync('/tmp/xo-store-gA.json', 'utf8')] });
+const gone = () => page.waitForFunction(() => document.getElementById('boot').classList.contains('gone'), null, { timeout: 40000 }), W = ms => page.waitForTimeout(ms), at = async n => console.log(n.padEnd(26), JSON.stringify(await page.evaluate(() => ({ view: document.body.dataset.view, st: history.state, len: history.length, y: scrollY, sheet: document.getElementById('sheet').open, arena: !document.getElementById('arena').hidden, best: !document.getElementById('best').hidden, body: document.getElementById('sheet-body').innerText.slice(0, 30), side: document.documentElement.scrollWidth - innerWidth }))));
+const tap = async q => { await page.locator(q).first().tap(); await W(600); }, back = async n => { await page.evaluate(() => history.back()); await W(900); await at(n); };
+await gone(); const go = process.argv[2] ?? 'a';
+if (go === 'new') { await at('start'); await tap('#hero .btn'); await gone(); await W(500); await at('login'); await tap('.google'); await at('create'); await page.fill('#nm', 'Echo'); await tap('#make .btn'); await at('issue'); await tap('#app [data-go=home]'); await W(500); await at('home'); await back('back from home'); await page.screenshot({ path: '/tmp/b0.png' }); await tap('#top .btn'); await W(300); await gone(); await at('in again'); }
+if (go === 'a') { await at('start'); await tap('#myid'); await at('profile');
+  await tap('[data-act=away]'); await page.screenshot({ path: '/tmp/b1.png' }); await tap('[data-act=away]');
+  await page.evaluate(() => { const s = document.getElementById('sheet'); s.close(); document.getElementById('purse').click(); }); await W(500); await at('reopened at once');
+  await page.mouse.move(180, 60); await page.mouse.wheel(0, 500); await W(400); await at('scrolled behind'); await tap('#sheet-x'); await at('closed');
+  await tap('#myid'); await back('back closes sheet');
+  await page.evaluate(() => scrollTo({ top: 500, behavior: 'instant' })); await tap('[data-enter=scar]'); await gone(); await W(1500); await at('scar');
+  await tap('.as'); await at('fighter'); await tap('[data-act=fightas]'); await gone(); await W(800); await at('scar again'); await back('back'); await at('home?');
+  await tap('.quick [data-go=away]'); await at('away'); await tap('.backb'); await at('page button home'); await W(300); await at('settled'); await back('back again'); }
+if (go === 'b') { await tap('[data-enter=scar]'); await gone(); await W(1000); await tap('[data-side=memory]'); await page.screenshot({ path: '/tmp/b2.png' }); await tap('[data-side=play]'); await tap('[data-act=watch]'); await page.waitForFunction(() => document.getElementById('wait').hidden, null, { timeout: 60000 }); await at('duel'); await back('back closes duel');
+  await page.setViewportSize({ width: 780, height: 360 }); await W(1500); await at('turned'); await page.screenshot({ path: '/tmp/b3.png' }); await tap('.backb'); await W(1500); await at('home turned'); await page.screenshot({ path: '/tmp/b4.png' }); await page.setViewportSize({ width: 360, height: 780 }); await W(1500); await page.screenshot({ path: '/tmp/b5.png' }); await tap('.quick [data-go=away]'); await at('away'); await page.reload(); await gone(); await W(1500); await at('reloaded'); }
+console.log(errors.length ? [...new Set(errors)].slice(0, 6) : 'no errors'); await browser.close();

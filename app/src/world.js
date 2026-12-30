@@ -30,18 +30,25 @@ const sizes = { w: 0, h: 0 };
 export function renderer() {
   if (R) return R;
   R = new THREE.WebGLRenderer({ antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
+  R.debug.checkShaderErrors = false; // asking for errors makes the page stand still until each shader is made
   R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.86; R.setPixelRatio(1); // only Lofi's own materials read these two; everything else writes its colour as it is
   return R;
 }
 export const clock = { manual: null, paused: false };
-let last = 0, slow = 0, cap = 2;
+let last = 0, slow = 0, cap = innerWidth < 760 ? 1.5 : 2, rest = 0;
+/** Makes a scene's shaders before it is drawn, without holding up the page, and one scene at a time. */
+let line = Promise.resolve();
+const prepare = (sc, cam) => (line = line.then(() => new Promise(r => setTimeout(r, 0))).then(() => { const R = renderer(); return R.extensions.has('KHR_parallel_shader_compile') ? Promise.race([R.compileAsync(sc, cam), new Promise(r => setTimeout(r, 6000))]) : R.compile(sc, cam); }).catch(() => {}));
 function tick(t) {
   requestAnimationFrame(tick);
-  if (clock.manual !== null || clock.paused || document.hidden) return;
+  if (clock.manual !== null || clock.paused || document.hidden || t < rest) return;
+  // a picture behind a sheet, a duel or the closed curtain stands still
+  const from = performance.now(), sheet = document.querySelector('dialog[open],#arena:not([hidden]),#best:not([hidden])'), shut = document.documentElement.classList.contains('booting');
   const dt = t - last; last = t;
   if (dt > 45 && dt < 400) slow++; else slow = Math.max(0, slow - 0.5);
   if (slow > 45 && cap > 1) { cap = Math.max(1, cap - 0.35); slow = 0; } // a slow phone gets softer pictures, not fewer moments
-  for (const c of cells) if (c.on && c.seen) try { c.draw((t - c.t0) / 1000); } catch (e) { c.on = false; console.error(e); } // one picture that fails doesn't stop the others
+  for (const c of cells) if (c.on && c.seen && !(c.drew && (shut || (sheet && !sheet.contains(c.canvas))))) try { c.draw((t - c.t0) / 1000); c.drew = !!(c.b ?? c.me); } catch (e) { c.on = false; console.error(e); } // one picture that fails doesn't stop the others
+  const cost = performance.now() - from; if (cost > 24) { rest = performance.now() + Math.min(cost, 250); if (cost > 45) slow += 3; } // a phone that struggles gets time for his fingers between two pictures
 }
 let ticking = false;
 export function drawAll(t) { for (const c of cells) if (c.on) c.draw(t + (c.shift ?? 0)); }
@@ -174,11 +181,13 @@ export class Display {
     if (this.who === who) return this.ready; this.who = who; const job = (this.job = (this.job ?? 0) + 1);
     this.ready = (async () => {
       const dir = this.o.light ? 'light/' : FILES.fighters, src = await get(who, dir), P = this.P; if (job !== this.job) return;
-      if (this.b) { this.sc.remove(this.b.scene); this.ghosts.forEach(x => this.sc.remove(x.scene)); this.b.busy = false; }
       let b = src; if (src.busy) { // the same fighter on two displays: each needs a body of its own
         b = await body(who, dir); if (job !== this.job) return; } b.busy = true;
       if (this.o.foe) await this.against(this.o.foe); if (job !== this.job) { b.busy = false; return; }
-      this.b = b; this.sc.add(b.scene); this.ghosts = this.o.mode === 'face' ? [] : [0, 1, 2].map(() => { const x = new Ghost(b, P.ghost); this.sc.add(x.scene); return x; });
+      const ghosts = this.o.mode === 'face' ? [] : [0, 1, 2].map(() => new Ghost(b, P.ghost)), come = [b, ...ghosts].map(x => x.scene); come.forEach(x => { x.visible = false; this.sc.add(x); }); this.land?.scene(this.sc); await prepare(this.sc, this.cam);
+      if (job !== this.job) { come.forEach(x => this.sc.remove(x)); b.busy = false; return; }
+      if (this.b) { this.sc.remove(this.b.scene); this.ghosts.forEach(x => this.sc.remove(x.scene)); this.b.busy = false; }
+      this.b = b; this.ghosts = ghosts; b.scene.visible = true;
       this.t0 = performance.now() - (this.o.delay ?? 0) * 1000; this.canvas.classList.add('ready');
     })();
     return this.ready;
@@ -218,7 +227,7 @@ export class Display {
     const col = Math.round(x / PITCH), next = (n + 1) * 2;
     this.board?.set(x, 0, (i, j, f) => (j === 0 && i <= col && i > col - 7 && ((i & 1) === 0) ? 0.75 - (col - i) * 0.1 : 0) + (ph === 'go' && j === 0 && i === next ? 0.9 : 0) + (f > 0.94 ? 0.6 * sm(0.2, 0.5, Math.sin(t * 1.3 + f * 900)) : 0));
     // ---- the ghosts
-    const G = this.ghosts, opts = mode === 'card' || this.demo ? [] : think?.odds ?? [], narrow = asp < 1.5, hero = mode === 'hero', spread = narrow ? 1.12 : hero ? 1.5 : 1.85;
+    const G = this.ghosts, all = mode === 'card' || this.demo ? [] : think?.odds ?? [], narrow = asp < 1.5, opts = foe && all.length > 2 ? [all[0], all.find((o, i) => i && o[0] === think.pick) ?? all[1]] : all, /* two is all that fits beside a rival: the third lands on the first */ hero = mode === 'hero', spread = narrow ? 1.12 : hero ? 1.5 : 1.85;
     const spots = foe ? [[-1.5, -0.2], [0.25, -2.7], [-1.5, 1.2]] : opts.length === 2 ? [[-spread * 0.82, 0.25], [spread * 0.82, 0.25]] : hero ? [[-1.2, -1.7], [1.35, -1.1], [0.05, -4.4]] : narrow ? [[-spread, -0.35], [spread, -0.35], [0.05, -3.3]] : [[-spread, 0.1], [spread, 0.1], [spread * 1.75, -1.5]];
     const labels = []; G.forEach((q, i) => {
       const o = opts[i]; let a = 0, p = 0; if (o && ph === 'weigh') { const s = k - 0.12 - i * 0.16; p = back(s / 0.5); a = sm(0, 0.3, s); } else if (o && ph === 'pick') { const did = o[0] === think.pick; p = did ? 1 - out(k / 0.2) : 1; a = did ? 1 - sm(0.08, 0.24, k) : 1 - out(k / 0.35); }
@@ -349,9 +358,9 @@ export class AtlasMap {
     this.board = new Board(this.sc, P); this.board.u.reach.value = 60; this.M = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.eul = new THREE.Euler();
     const way = []; const lay = (a, b, n) => { for (let i = 1; i < n; i++) way.push([mix(a[0], b[0], i / n), mix(a[1], b[1], i / n)]); }; const J = [0, -1.6]; lay(STOPS.hub, J, 3); way.push(J); for (const k of ['scar', 'wall', 'yours']) lay(J, STOPS[k], 5); this.way = way;
     new IntersectionObserver(es => { this.seen = es.at(-1).isIntersecting; }).observe(canvas); cells.add(this); if (!ticking) { ticking = true; requestAnimationFrame(tick); }
-    this.ready = Promise.all([opt.who ?? 'samurai', 'berserker'].map(async w => { const s = await get(w); const b = s.busy ? await body(w) : s; b.busy = true; this.sc.add(b.scene); return b; })).then(async ([me, rival]) => { Object.assign(this, { me, rival }); const g = new Ghost(me); this.sc.add(g.scene); this.unknown = g;
+    this.ready = Promise.all([opt.who ?? 'samurai', 'berserker'].map(async w => { const s = await get(w); const b = s.busy ? await body(w) : s; b.busy = true; this.sc.add(b.scene); return b; })).then(async ([me, rival]) => { const g = new Ghost(me); this.sc.add(g.scene); this.unknown = g;
       this.mini = new MiniBoard(); this.mini.g.position.set(STOPS.wall[0] + 0.75, 0.02, STOPS.wall[1] - 0.2); this.mini.g.scale.setScalar(0.92); this.sc.add(this.mini.g, new THREE.HemisphereLight('#ffffff', '#5a78ff', 2.4)); const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(3, 8, 6); this.sc.add(sun);
-      this.t0 = performance.now(); canvas.classList.add('ready'); });
+      await prepare(this.sc, this.cam); Object.assign(this, { me, rival }); this.t0 = performance.now(); canvas.classList.add('ready'); });
   }
   at(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.cam); return [(v.x + 1) / 2, (1 - v.y) / 2]; }
   tile(w, x, y, z, s, h, tall = 1, ry = 0) { const S = this.board.sets[w], i = this.k[w]++; this.eul.set(0, ry, 0); this.q.setFromEuler(this.eul); this.M.compose(new THREE.Vector3(x, y, z), this.q, new THREE.Vector3(s, tall, s)); S.setMatrixAt(i, this.M); S.geometry.attributes.h.setX(i, h); }
