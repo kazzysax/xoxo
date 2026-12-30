@@ -369,6 +369,7 @@ export class Service {
       await this.price(now.getTime()).catch(e => this.log('price', e.said ?? e.message));
       for (const { id } of [...this.state.open])
         await this.finish(id).catch(e => this.log('round', id, 'is still open:', e.message));
+      await this.moveVisits().catch(e => this.log('old visits', e.said ?? e.message));
     });
     if (!rest && now.getTime() - (this.state.lastAway ?? 0) >= this.every) {
       this.state.lastAway = now.getTime();
@@ -389,6 +390,17 @@ export class Service {
         this.save();
       });
     return out;
+  }
+  /** A visit signed with the first package (an old page still open) can be spent through it by anyone, until it is moved. */
+  async moveVisits() {
+    if (!this.agents.a.added) return; // not upgraded yet
+    const old = [];
+    for (const id of this.state.agents) if ((await this.agents.agent(id)).oldVisit) old.push(id);
+    for (let i = 0; i < old.length; i += 50) {
+      const tx = this.agents.tx();
+      for (const id of old.slice(i, i + 50)) this.agents.moveVisit(tx, id);
+      await this.server.send(tx);
+    }
   }
   /** The games he plays alone: reviewed, in his visit, and not switched off by his owner. */
   #his(games, a) {

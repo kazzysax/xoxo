@@ -225,6 +225,8 @@ const field = (K, V) => struct('Field', { id: Address, name: K, value: V });
 const NameKey = struct('K', { name: string }),
   NumberKey = struct('K', { number: u32 }),
   EmptyKey = struct('K', { dummy: bool });
+const Signed = struct('Signed', { owner: Address, visit: Visit }),
+  Entries = struct('Entries', { matches: vector(MatchT), sessions: vector(SessionT) });
 
 export const NOBODY = 255,
   SEALED = 0,
@@ -253,12 +255,14 @@ export function energyOf(agent, rules, now = Date.now()) {
 export const today = ms => Math.floor((ms ?? Date.now()) / 86_400_000);
 
 export class Agents {
-  /** net: { agents: { package, original, network, vault?, coin?, teamKey?, serverKey? } } from networks.json */
+  /** net: { agents: { package, original, added?, network, vault?, coin?, teamKey?, serverKey? } } from networks.json */
   constructor(client, net) {
     this.client = client;
     this.a = net.agents;
     if (!this.a?.package) throw new Error('This network has no contract yet. Launch it first: see LAUNCH.md');
     this.type = this.a.original ?? this.a.package;
+    // A type that came with an upgrade is named after the package that added it, not the first one. It never changes again.
+    this.added = this.a.added ?? this.type;
     this.shared = new Map();
   }
 
@@ -276,8 +280,16 @@ export class Agents {
     } = await this.client.getObjects({ objectIds: [id], include: { content: true } });
     return o instanceof Error || !o ? null : T.parse(o.content).value;
   }
-  agent(id) {
-    return this.#read(id, AgentT);
+  /** `visit` is the one that counts now. `oldVisit`: it was signed with the first package and still has to be moved (`moveVisit`). */
+  async agent(id) {
+    const a = await this.#read(id, AgentT);
+    if (a.visit) return Object.assign(a, { oldVisit: true });
+    const signed = await this.#maybe(this.#added(id, 'agent::VisitKey'), field(EmptyKey, Signed));
+    if (signed?.owner === a.owner) a.visit = signed.visit;
+    return a;
+  }
+  #added(parent, type) {
+    return deriveDynamicFieldID(parent, `${this.added}::${type}`, EmptyKey.serialize({ dummy: false }).toBytes());
   }
   /** Today's rules, straight from Sui. */
   async rules() {
@@ -286,8 +298,13 @@ export class Agents {
   game(id) {
     return this.#read(id, GameT);
   }
-  round(id) {
-    return this.#read(id, RoundT);
+  /** Only what was in it when it was sealed. Since the upgrade that is kept beside the round, where the first package can't add to it. */
+  async round(id) {
+    const [r, kept] = await Promise.all([
+      this.#read(id, RoundT),
+      this.#maybe(this.#added(id, 'round::EntriesKey'), field(EmptyKey, Entries)),
+    ]);
+    return kept ? Object.assign(r, kept) : r;
   }
   progress(id, book) {
     return this.#maybe(this.#child(id, 'agent::GameKey', NameKey, { name: book }), field(NameKey, ProgressT));
@@ -447,6 +464,10 @@ export class Agents {
     const tx = this.tx();
     this.call(tx, 'agent::end_visit', [tx.object(passport), tx.object(agent)]);
     return tx;
+  }
+  /** Anyone can send this. It changes nothing the owner signed for. */
+  moveVisit(tx, agent) {
+    this.call(tx, 'agent::move_visit', [tx.object(agent)]);
   }
   /** boosts: [[skill, marks], ...]. price is read from the game. */
   boost({ passport, agent, game, price, boosts }) {

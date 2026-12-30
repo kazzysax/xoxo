@@ -152,6 +152,11 @@ public struct Bar has store {
 public struct GameKey has copy, drop, store { name: String }
 public struct BarKey has copy, drop, store { number: u32 }
 public struct PurseKey has copy, drop, store {}
+/// Where a visit is kept. The first version of the package kept it in `Agent.visit`, and its round functions, which stay callable
+/// for ever, let anyone spend it. They find nothing there now, so they can't touch an agent's energy, training or purse.
+public struct VisitKey has copy, drop, store {}
+/// Who signed it, so it never passes on with the agent to a new owner.
+public struct Signed has copy, drop, store { owner: address, visit: Visit }
 
 public struct Enlisted has copy, drop { agent: ID, passport: ID, owner: address, name: String, kind: u8 }
 public struct HandedOver has copy, drop { agent: ID, from: address, to: address }
@@ -230,14 +235,41 @@ public fun visit(
     assert!(days >= 1 && days <= n.rules().longest_visit(), ETooLong);
     assert!(games.length() >= 1 && games.length() <= 20, EVisit);
     let until_ms = clock.timestamp_ms() + (days as u64) * 86_400_000;
-    a.visit = option::some(Visit { until_ms, games, spend, helper });
+    a.visit = option::none();
+    a.keep_visit(Visit { until_ms, games, spend, helper });
     event::emit(VisitSigned { agent: object::id(a), until_ms, spend });
 }
 
 /// The owner can stop everything at any time.
 public fun end_visit(p: &Passport, a: &mut Agent) {
     p.assert_his(a);
+    a.drop_visit();
+}
+
+/// Moves a visit signed with the first version of the package to where only this one can use it. Anyone may call it, since it
+/// changes nothing the owner signed for. The server does it for every agent that needs it.
+public fun move_visit(a: &mut Agent) {
+    if (a.visit.is_some()) {
+        let v = a.visit.extract();
+        a.keep_visit(v);
+    }
+}
+
+fun keep_visit(a: &mut Agent, visit: Visit) {
+    let signed = Signed { owner: a.owner, visit };
+    if (df::exists(&a.id, VisitKey {})) *df::borrow_mut(&mut a.id, VisitKey {}) = signed
+    else df::add(&mut a.id, VisitKey {}, signed);
+}
+fun drop_visit(a: &mut Agent) {
     a.visit = option::none();
+    if (df::exists(&a.id, VisitKey {})) { let _: Signed = df::remove(&mut a.id, VisitKey {}); };
+}
+/// The visit his present owner signed, run out or not.
+public fun visit_of(a: &Agent): Option<Visit> {
+    if (a.visit.is_some()) return a.visit;
+    if (!df::exists(&a.id, VisitKey {})) return option::none();
+    let s: &Signed = df::borrow(&a.id, VisitKey {});
+    if (s.owner == a.owner) option::some(s.visit) else option::none()
 }
 
 public fun heal(p: &Passport, a: &mut Agent, game_name: String, clock: &Clock) {
@@ -265,7 +297,7 @@ public fun start_over(p: &Passport, a: &mut Agent, g: &Game) {
 public fun hand_over(mut p: Passport, a: &mut Agent, to: address, ctx: &TxContext) {
     p.assert_his(a);
     assert!(!df::exists(&a.id, PurseKey {}) && a.boosted == 0, EMoneyInside);
-    a.visit = option::none();
+    a.drop_visit();
     a.owner = to;
     p.name = a.name;
     event::emit(HandedOver { agent: object::id(a), from: ctx.sender(), to });
@@ -304,7 +336,7 @@ public fun bar(
     a.points = vector[0, 0, 0, 0, 0];
     a.strikes = if (a.strikes < 200) a.strikes + 1 else a.strikes;
     a.barred_until = until_day;
-    a.visit = option::none();
+    a.drop_visit();
     let number = a.bars;
     a.bars = number + 1;
     df::add(&mut a.id, BarKey { number }, Bar {
@@ -412,8 +444,10 @@ public(package) fun assert_may_play(a: &Agent, day: u32) { assert!(day >= a.barr
 
 fun live_visit(a: &mut Agent, game_name: &String, clock: &Clock): &mut Visit {
     assert!(!a.house, EHouse);
-    assert!(a.visit.is_some(), EVisit);
-    let v = a.visit.borrow_mut();
+    a.move_visit();
+    assert!(a.visit_of().is_some(), EVisit);
+    let s: &mut Signed = df::borrow_mut(&mut a.id, VisitKey {});
+    let v = &mut s.visit;
     assert!(clock.timestamp_ms() < v.until_ms && v.games.contains(game_name), EVisit);
     v
 }
@@ -458,8 +492,9 @@ public(package) fun use_spend(a: &mut Agent, game_name: &String, cents: u64, clo
 }
 /// The same for something that belongs to no game.
 public(package) fun use_spend_anywhere(a: &mut Agent, cents: u64, clock: &Clock) {
-    assert!(a.visit.is_some(), EVisit);
-    let first = a.visit.borrow().games[0];
+    let v = a.visit_of();
+    assert!(v.is_some(), EVisit);
+    let first = v.borrow().games[0];
     a.use_spend(&first, cents, clock);
 }
 /// A bar he bought. It lies beside his own energy and is used after it. See `use_match` for what it can't do.
@@ -677,7 +712,8 @@ public fun progress(a: &Agent, name: String): &Progress { df::borrow(&a.id, Game
 public fun knows(a: &Agent, name: String): bool { df::exists(&a.id, GameKey { name }) }
 /// Who may speak for him to the server right now, if anyone.
 public fun helper(a: &Agent, clock: &Clock): Option<address> {
-    if (a.visit.is_some() && clock.timestamp_ms() < a.visit.borrow().until_ms) option::some(a.visit.borrow().helper) else option::none()
+    let v = a.visit_of();
+    if (v.is_some() && clock.timestamp_ms() < v.borrow().until_ms) option::some(v.borrow().helper) else option::none()
 }
 public fun owner(a: &Agent): address { a.owner }
 public fun is_house(a: &Agent): bool { a.house }
@@ -730,3 +766,11 @@ public fun bar_record(a: &Agent, number: u32): (String, u32, u32, bool) {
 #[test_only]
 public fun for_testing(n: &mut Network, clock: &Clock, ctx: &mut TxContext): Agent { build(n, b"Test".to_string(), 0, @0x1, false, clock, ctx) }
 public fun is_first(p: &Progress): bool { p.wins + p.losses + p.draws == 0 }
+/// What the first version of the package reads: its round functions abort with `EVisit` when this is empty.
+#[test_only]
+public fun legacy_visit_for_testing(a: &Agent): Option<Visit> { a.visit }
+/// What the first version's `visit` does.
+#[test_only]
+public fun sign_legacy_visit_for_testing(a: &mut Agent, games: vector<String>, until_ms: u64, spend: u64) {
+    a.visit = option::some(Visit { until_ms, games, spend, helper: @0x0 });
+}
