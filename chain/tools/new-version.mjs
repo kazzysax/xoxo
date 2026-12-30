@@ -1,9 +1,9 @@
-// Puts the new versions of the games in games/next/ on the network. The contract stays as it is.
+// Puts the new version of Scarblade in games/next/ on the network. The contract stays as it is.
 //   node tools/new-version.mjs      on the machine that made the launch, then open the address it prints in the browser with the launch wallet.
-// 1. This machine saves the two game files and their reviews on Walrus, paid by the game server's own wallet (data/<network>/server.key).
-// 2. The launch wallet signs once: it lists both new versions and reviews them with the same strengths. Signing twice can't list or charge
-//    them twice, because Sui refuses a version that is already there.
-// 3. It prints the new LAUNCHED value for the game server. Until that is changed, everybody goes on playing the old versions.
+// 1. This machine saves the game file and its review on Walrus, paid by the game server's own wallet (data/<network>/server.key).
+// 2. The launch wallet signs once: it lists the new version and reviews it with the same strengths. Signing twice can't list or charge
+//    it twice, because Sui refuses a version that is already there.
+// 3. It prints the new LAUNCHED value for the game server. Until that is changed, everybody goes on playing the old version.
 import http from 'node:http';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -16,10 +16,7 @@ import { Files } from '../client/files.mjs';
 import { LISTING } from '../games/listing.mjs';
 import * as kit from '../kit/play.mjs';
 
-const NEXT = [
-  ['scarblade', 'scarblade@1.0.0'],
-  ['wall-street', 'lofi-of-wall-street@2.0.0'],
-];
+const NEXT = [['scarblade', 'scarblade@1.0.0']];
 /** Each new version beside the old one's address. Nothing may differ but the file and the version. */
 export const next = () =>
   NEXT.map(([file, old]) => {
@@ -74,8 +71,8 @@ export const launched = (a, games, t) => {
   };
 };
 
-const PAGE = `<!doctype html><meta charset=utf-8><title>New game versions</title><style>body{font:16px/1.5 system-ui;max-width:640px;margin:40px auto;padding:0 16px}textarea{width:100%;height:9em}</style>
-<h1>New game versions</h1><p>One signature with the wallet that made the launch. It lists Scarblade 1.1.0 and Lofi of Wall Street 2.1.0. It costs a little SUI for storage. No LOFI or other coin leaves your wallet, and nothing here asks for a secret key.</p>
+const PAGE = `<!doctype html><meta charset=utf-8><title>New game version</title><style>body{font:16px/1.5 system-ui;max-width:640px;margin:40px auto;padding:0 16px}textarea{width:100%;height:9em}</style>
+<h1>New game version</h1><p>One signature with the wallet that made the launch. It lists Scarblade 1.1.0. It costs a little SUI for storage. No LOFI or other coin leaves your wallet, and nothing here asks for a secret key.</p>
 <p><select id=w></select> <button id=go>Connect and sign</button></p><p id=say></p><textarea id=out hidden readonly></textarea><script type=module src=/page.js></script>`;
 const SCRIPT = `import { getWallets, StandardConnect } from '@mysten/wallet-standard';
 const $ = id => document.getElementById(id), SIGN = 'sui:signTransaction';
@@ -88,7 +85,7 @@ $('go').onclick = async () => { $('go').disabled = true; $('say').textContent = 
   const account = (await w.features[StandardConnect].connect()).accounts[0], { json } = await ask('/build', { sender: account.address });
   const { bytes, signature } = await w.features[SIGN].signTransaction({ transaction: { toJSON: async () => json }, account, chain: 'sui:mainnet' });
   const { launched } = await ask('/signed', { bytes, signature });
-  $('say').textContent = 'Both are on Sui. Put this in the game server\\'s LAUNCHED value on Vercel, then redeploy it:'; $('out').value = launched; $('out').hidden = false;
+  $('say').textContent = 'It is on Sui. Put this in the game server\\'s LAUNCHED value on Vercel, then redeploy it:'; $('out').value = launched; $('out').hidden = false;
 } catch (e) { $('say').textContent = e.message; $('go').disabled = false; } };`;
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

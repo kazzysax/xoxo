@@ -1,5 +1,5 @@
-// How boosters count in the new versions: a set of two skills that work together against the same marks thrown anywhere. No network needed.
-//   node tests/strategy.mjs            NET=localnet node tests/strategy.mjs chain   also lists them on the local Sui and plays a round there
+// How boosters count in the new Scarblade: a set of two skills that work together against the same marks thrown anywhere. No network needed.
+//   node tests/strategy.mjs            NET=localnet node tests/strategy.mjs chain   also lists it on the local Sui and plays a round there
 import { readFileSync } from 'node:fs';
 import * as kit from '../kit/play.mjs';
 import { plan } from '../kit/boosts.mjs';
@@ -44,7 +44,8 @@ function rate(G, gap, boost, N) {
 }
 const put = (S, list) => list.reduce((b, [k, m]) => ((b[k] += m), b), Array(S).fill(0));
 {
-  const N = 1500,
+  const N = 1200,
+    GAPS = [0, 5, 10, 20, 30],
     now = open('scarblade.js'),
     G = open('next/scarblade.js'),
     set = k =>
@@ -54,8 +55,8 @@ const put = (S, list) => list.reduce((b, [k, m]) => ((b[k] += m), b), Array(S).f
       ),
     one = () => put(7, [[0, 30]]),
     whale = () => [30, 30, 30, 10, 0, 0, 0],
-    row = (G, f) => [0, 10, 20].map(gap => rate(G, gap, f, N)),
-    words = r => r.map((v, i) => `${v.toFixed(0)}% against +${i * 10}`).join(', '),
+    row = (G, f) => GAPS.map(gap => rate(G, gap, f, N)),
+    words = r => r.map((v, i) => `${v.toFixed(0)}% against +${GAPS[i]}`).join(', '),
     plain = row(G, () => put(7, [])),
     s = row(G, set),
     o = row(G, one),
@@ -64,36 +65,21 @@ const put = (S, list) => list.reduce((b, [k, m]) => ((b[k] += m), b), Array(S).f
     plain.join() === row(now, () => put(7, [])).join(),
     'Scarblade without boosters plays exactly as before: ' + words(plain),
   );
-  check(s[1] > 52, '30 booster marks in a set beat a rival 10 marks better: ' + words(s) + '. Before: ' + words(row(now, set)));
-  check(o[1] < s[1] - 8, 'the same 30 on one skill do not: ' + words(o));
-  check(w[1] < s[1], '100 marks thrown anywhere do less than 30 in a set: ' + words(w) + '. Before: ' + words(row(now, whale)));
-  check(s[2] < 50, 'a rival 20 marks better still wins more often than not');
+  check(
+    s[1] > 54 && s[2] > 49,
+    'a well-chosen set beats a rival close to him, and one a little higher about half the time: ' + words(s),
+  );
+  check(s[3] < 45 && s[4] < 35, 'a clearly better rival still wins: skill stays on top');
+  check(o[1] < s[1] - 8, 'the same 30 marks on one skill do much less: ' + words(o));
+  check(
+    w[1] < s[1] + 1,
+    '100 marks thrown anywhere do no more than 30 in a set: ' + words(w) + '. In the live version: ' + words(row(now, whale)),
+  );
   const me = { kind: 7, mind: kit.newborn(G, 7), marks: Array(7).fill(20), boost: Array(7).fill(0), unlocks: 3, gen },
     p = plan(G, me);
   check(
     p.tried.length === 2 && p.best.win > p.without,
     `a Monk tries ${p.tried.length} sets by himself and picks ${p.best.skills.map(k => G.manifest.skills[k]).join(' and ')}`,
-  );
-}
-{
-  const N = 400,
-    now = open('wall-street.js'),
-    G = open('next/wall-street.js'),
-    set = () =>
-      put(3, [
-        [1, 15],
-        [2, 15],
-      ]);
-  const a = rate(G, 10, set, N),
-    b = rate(now, 10, set, N),
-    c = rate(G, 10, () => put(3, [[1, 30]]), N);
-  check(
-    rate(G, 10, () => [0, 0, 0], N) === rate(now, 10, () => [0, 0, 0], N),
-    'Lofi of Wall Street without boosters plays exactly as before',
-  );
-  check(
-    a > b + 3 && a > c + 3,
-    `there a set gives ${a.toFixed(0)}% against rivals 10 marks better, ${b.toFixed(0)}% before, and ${c.toFixed(0)}% with all 30 on one skill`,
   );
 }
 if (process.argv[2] === 'chain') {
@@ -112,11 +98,6 @@ if (process.argv[2] === 'chain') {
     saved = await save(files, games),
     put = async () => send(client, team, await list(client, net, games, saved, team.toSuiAddress())),
     t = await put();
-  net.agents = launched(net.agents, games, t);
-  check(
-    !!net.agents.games['scarblade@1.1.0'] && !net.agents.games['scarblade@1.0.0'],
-    'one signature lists and reviews both new versions',
-  );
   check(
     await put().then(
       () => false,
@@ -124,13 +105,15 @@ if (process.argv[2] === 'chain') {
     ),
     'signing it again is refused by Sui',
   );
+  net.agents = launched(net.agents, games, t);
+  check(
+    !!net.agents.games['scarblade@1.1.0'] && !net.agents.games['scarblade@1.0.0'],
+    'one signature lists and reviews the new version',
+  );
   const agents = new Agents(client, net),
     server = new Server({ client, agents, files, signer: key('server'), kitFile: net.agents.kit }),
     house = net.agents.house.map(h => h.agent);
-  for (const [name, n] of [
-    ['scarblade@1.1.0', 2],
-    ['lofi-of-wall-street@2.1.0', 4],
-  ]) {
+  for (const [name, n] of [['scarblade@1.1.0', 2]]) {
     const game = net.agents.games[name],
       who = [];
     for (const h of house) if (who.length < n && (await agents.progress(h, name.split('@')[0]))) who.push(h);

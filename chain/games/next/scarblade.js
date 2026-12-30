@@ -502,9 +502,9 @@ return { FIGHTERS, BAL, K, FLAT, loadout, make, setSkills, copy, HOUSE, give }; 
 // The sword game behind the plug. Everything above this line is sim/v4, untouched; this part only translates.
 const E = M.engine, MI = M.mind, FI = M.fighters, CO = M.combos, W = E.NM; const hc = (s, j) => s.raised[j] ? 5 : s.next[j] ? 6 : s.st[j] < 30 ? 4 : s.raised[1 - j] ? 3 : s.near ? (s.hurt[j] ? 2 : 1) : 0;
 const buf = new Int32Array(32);
-// Boosters. Two boosted skills that work together make a set: up to SET marks on each of the two count two and a half times.
+// Boosters. Two boosted skills that work together make a set: up to SET marks on each of the two count double.
 // Only his best set counts. Every other booster mark counts a quarter. Trained marks always count in full, and no skill passes 100.
-const SET = 15, IN_SET = 250, LOOSE = 25;
+const SET = 15, IN_SET = 200, LOOSE = 25;
 const arranged = (x, sets) => { let m = 0, a = -1, b = -1; for (const [p, q] of sets) { const v = Math.min(x.boost[p], x.boost[q], SET); if (v > m) { m = v; a = p; b = q; } }
   return x.marks.map((v, k) => { const s = k === a || k === b ? m : 0; return Math.min(100, v + Math.trunc((s * IN_SET + (x.boost[k] - s) * LOOSE) / 100)); }); };
 // In Scarblade a set is the two skills of a combo that he has unlocked.
