@@ -1,6 +1,7 @@
 // The app behind the first page: the login that makes an ID, his home, the games, duels and past matches. It's fetched when somebody heads for it (first.js).
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
+import { sound } from './audio.js';
 import { Display, PlayerShow, coinStrip, clock, calm, FILES } from './world.js';
 import { helpOthers, warm, hold } from './load.js';
 import { FACE, SCAR, ME, WALL } from './tiny.js';
@@ -236,7 +237,7 @@ async function showChain(a, m, full) {
   if (full && m.game === 'scar' && m.chain.seat === 0) { const rec = await working('Fetching the match from Walrus', async () => { await L.tape(m); return N.replay(a, m); }); if (rec) return openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m }); }
   await working('Fetching the match from Walrus', async () => { const { fromChain } = await bestPlayer(); const rec = await L.record(a, m, fromChain); if (!$('arena').hidden) shutArena(); $('best').hidden = false; clock.paused = true; try { await films.open(rec, { full }); } catch (e) { closeBest(); throw e; } });
 }
-async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); films ??= code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); return code; }
+async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); if (!films) { films = code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); sound.onMute(m => films.setSound(!m)); } return code; }
 let films = null;
 function closeBest() { films?.close(); $('best').hidden = true; clock.paused = false; }
 async function best3(a, m, rec) {
@@ -272,7 +273,7 @@ function vTable(a) {
 const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
 let table = null;
-const closeWall = () => { table?.stop(); table = null; clock.paused = false; };
+const closeWall = () => { if (table) sound.hush(); table?.stop(); table = null; clock.paused = false; };
 const rest = a => { const full = N.ENERGY.full, left = Math.floor(N.energy(a)); return { left, full, match: N.ENERGY.match, ready: N.canPlay(a), rest: left >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}` }; };
 async function openWall(a, replay) {
   if (N.live) return;
@@ -281,7 +282,8 @@ async function openWall(a, replay) {
   if (!awayMatch && !N.canPlay(a)) { toast(`He’s resting. Next match in ${hrs(N.restFor(a))}.`); return go('home'); }
   const back = () => go(replay ? 'away' : 'home');
   clock.paused = true; const g = await mount($('wall'), { files, agent: who(a), record: N.forGame(a, GAME.id), day: N.today, energy: () => rest(a), ...(replay && { replay: replay.match, ...(replay.from !== null && { from: replay.from, to: replay.to }) }), onRecord: (record, report) => { if (!replay) N.fromGame(a, GAME, record, report); }, onExit: back });
-  if (view === 'wall') table = g; else g.stop();
+  if (view !== 'wall') return g.stop(); table = g; sound.load('wall'); sound.music('wall', 1);
+  const b = $('wall').shadowRoot?.querySelector('[data-a=sound]'); if (b) { b.onclick = () => sound.setMuted(!sound.muted); let off; off = sound.onMute(m => { if (!b.isConnected) return off?.(); b.dataset.off = m; b.setAttribute('aria-label', m ? 'Turn the sound on' : 'Turn the sound off'); }); }
 }
 /** Who stands opposite him: the one you chose, or the fair match. */
 /** A balance that always fits the header: 9,999, then 12.5K, then 1.2M, never rounded up. */
@@ -411,6 +413,7 @@ function render() {
   $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : view === 'fighter' ? vFighter(a) : vLofi(a);
   if (view === 'login') { live('shut', { mode: 'face', who: agentOf(0), shut: true }); }
   if (view === 'create') { $('pd').innerHTML = pickWords(); live('pick-live', { who: agentOf(pick), mode: 'stage', pal: 'night', drag: true, delay: 1.95, quiet: true, thoughts: [], ...(innerWidth >= 760 && { rise: -0.42, zoom: 1.34 }) }); }
+  if (view === 'scar' || view === 'fighter') setTimeout(() => { if ((view === 'scar' || view === 'fighter') && sound.x) { sound.load('scar'); sound.loadSong('scar'); } }, 1500); // ahead of the duel, and after the pictures
   if (view === 'issue') card(a);
   if (view === 'fighter') { const d = live('fight-live', { light: true, who: N.WHO[trying], mode: 'stage', pal: 'red', drag: true, quiet: true, thoughts: [], rise: innerWidth >= 760 ? -0.34 : -0.22, zoom: innerWidth >= 760 ? 1.25 : 0.96 }); still1(d); ahead(); }
   if (view === 'home') {
@@ -442,7 +445,7 @@ function mindAt(box, b, rec, me = 0) {
 function openArena(rec, result) {
   dress(N.current(), rec); showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
   box.hidden = false; box.classList.remove('over'); $('verdict').hidden = true; $('wait').hidden = false; $('skip').hidden = false; $('arena-mind').innerHTML = `<p class="sees"><small>${esc(rec.names[0])} sees</small><b>${esc(rec.names[1])}. Not close yet.</b></p>`;
-  $('snd').textContent = 'Sound off'; $('snd').setAttribute('aria-pressed', 'false'); document.body.classList.add('fighting'); clock.paused = true;
+  document.body.classList.add('fighting'); clock.paused = true;
   try { watch ??= new Watch(box, verdict, (b, r) => mindAt($('arena-mind'), b, r)); } catch (e) { return noShow(e); }
   const h = result.hl; titleCard(h); box.classList.toggle('hl', !!h);
   watch.open(structuredClone(rec), { replay: result.replay, ...(h && { from: h.from, to: h.to }) }).then(() => { $('wait').hidden = true; $('hlcap')?.classList.add('go'); }).catch(noShow);
@@ -523,8 +526,9 @@ async function tally(t) {
 }
 function choose(i) { pick = (i + AGENTS.length) % AGENTS.length; $('pd').innerHTML = pickWords(); $$('.make .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === pick)); $$('.make .faces button')[pick].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); shows['pick-live']?.show(agentOf(pick)).catch(e => console.error(e)); }
 
+sound.onMute(m => { $('snd').textContent = m ? 'Sound off' : 'Sound on'; $('snd').setAttribute('aria-pressed', !m); });
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; if (view === 'scar' || view === 'fighter') { sound.wake(); sound.play('scar', 'tap', { vol: 0.5 }); }
   if (d.enter) return enter(d.enter);
   if (d.go) { if ($('sheet').open) $('sheet').close(); return view === 'land' ? cover(d.go) : go(d.go); }
   if (d.step) return choose(pick + +d.step);
@@ -549,7 +553,7 @@ document.addEventListener('click', e => {
     case 'purse': return sheet('LOFI', `<i class="lc big" aria-hidden="true"></i><p class="big">${N.state.lofi ? `You have <b>${N.state.lofi.toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.'}</p><ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>`);
     case 'sheet-x': return $('sheet').close();
     case 'leave': return closeArena(); case 'skip': return watch?.skip();
-    case 'snd': return (async () => { if (!watch) return; try { if (watch.snd.on) watch.snd.stop(); else await watch.snd.start(); } catch {} b.textContent = watch.snd.on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', watch.snd.on); })();
+    case 'snd': return sound.setMuted(!sound.muted);
   }
 });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); });

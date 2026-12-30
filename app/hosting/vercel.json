@@ -27,6 +27,10 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000, stale-while-revalidate=604800" }]
     },
     {
+      "source": "/(.*)\\.mp3",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }, { "key": "Content-Type", "value": "audio/mpeg" }]
+    },
+    {
       "source": "/(.*)\\.glb",
       "headers": [{ "key": "Content-Type", "value": "model/gltf-binary" }]
     },
