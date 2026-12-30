@@ -20,6 +20,55 @@ export const blobIdToInt = id =>
 export const json = value => new TextEncoder().encode(JSON.stringify(value));
 export const unjson = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
+/** How many earlier pages a diary page names, `before` and `back` together, so that a reader can fetch them at once. */
+export const BACK = 10;
+/** A file named by a page: one without a blob sits in the same save as that page. */
+export const besides = (page, f) => (f.blob ? f : { ...page, hash: f.hash });
+/** What a new page writes as `back`: the pages before `page`, his newest one until now, which sits in `file`. Only a hint, `before` is the link. */
+export const backOf = (page, file) =>
+  (page ? [page.before, ...(page.back ?? [])] : [])
+    .filter(Boolean)
+    .slice(0, BACK - 1)
+    .map(f => besides(file, f));
+/** Does `work` for every item, at most `most` at a time. Answers in the same order. */
+export async function pool(list, work, most = 8) {
+  const out = [];
+  let next = 0;
+  const one = async () => {
+    while (next < list.length) {
+      const i = next++;
+      out[i] = await work(list[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(most, list.length) }, one));
+  return out;
+}
+/** A browser's own lasting store for files, or null where there is none. Files never change, so nothing in it gets old. */
+export function browserCache(name = 'walrus-files') {
+  if (typeof caches === 'undefined') return null;
+  const at = key => 'https://walrus.files/' + key,
+    open = () => caches.open(name);
+  return {
+    get: async key => {
+      const a = await (await open()).match(at(key));
+      return a && new Uint8Array(await a.arrayBuffer());
+    },
+    set: async (key, bytes) => (await open()).put(at(key), new Response(bytes)),
+  };
+}
+/** The bytes of an answer, given up as soon as there are too many. */
+async function upTo(a, most) {
+  const parts = [];
+  let size = 0;
+  for await (const c of a.body) {
+    if ((size += c.length) > most) throw new Error('too big');
+    parts.push(c);
+  }
+  const all = new Uint8Array(size);
+  parts.reduce((at, c) => (all.set(c, at), at + c.length), 0);
+  return all;
+}
+
 /** Why a file could not be read, in words a player can be shown. */
 export class FileGone extends Error {
   constructor(state, file, detail) {
@@ -40,19 +89,25 @@ export class Files {
   /**
    * walrus: a Sui client extended with @mysten/walrus. signer: only needed to write.
    * readers: web addresses of Walrus aggregators, tried first because they are quick. No reader has to be trusted: the hash is always checked.
+   * server: a game server whose /file door is asked before them. hedge: after how many ms without an answer the next one is asked too.
+   * cache: { get(key), set(key, bytes) }, both async, for files that outlive this page. Its bytes are checked like any other's.
    * epochs: how long to pay for. Two weeks each on the main network, 53 at most.
    */
   constructor({
     client,
     signer = null,
     readers = [],
+    server = null,
+    cache = null,
+    hedge = 400,
     epochs = 30,
     keep = 500,
     fetcher = (...a) => fetch(...a),
     timeout = 15000,
   }) {
-    Object.assign(this, { client, signer, readers, epochs, keep, fetcher, timeout });
+    Object.assign(this, { client, signer, readers, server, cache, hedge, epochs, keep, fetcher, timeout });
     this.near = new Map();
+    this.flying = new Map();
   }
 
   /** Saves files and gives back what Sui needs: { blob, hash, until }, in the same order. Same bytes, same entry. More files than fit in one save go in several. */
@@ -98,48 +153,136 @@ export class Files {
     return names.map(hash => ({ blob: blobIdToInt(blobId).toString(), hash, until, object: blobObject.id }));
   }
 
-  /** Gives the bytes, or throws a FileGone that says why. */
+  /** Gives the bytes, or throws a FileGone that says why. Everybody who wants the same file at the same moment shares one reading. */
   async get(file) {
     const id = blobIdFromInt(BigInt(file.blob)),
       key = id + '/' + file.hash;
     if (this.near.has(key)) return this.near.get(key);
-    let state = 'unreachable',
-      detail = '';
-    const good = b => {
-      if (hashOf(b) === file.hash) return true;
-      state = 'changed';
-      return false;
-    };
-    for (const r of this.readers) {
-      try {
-        const a = await this.fetcher(`${r}/v1/blobs/by-quilt-id/${id}/${file.hash}`, {
-          signal: AbortSignal.timeout(this.timeout),
-        });
-        if (a.ok) {
-          const b = new Uint8Array(await a.arrayBuffer());
-          if (good(b)) return this.#remember(id, file.hash, b);
-        } else if (a.status === 404 && state === 'unreachable') state = 'missing';
-      } catch (e) {
-        detail = e.message;
-      }
+    try {
+      return await this.#shared(key, () => this.#read(file, id, key));
+    } catch (e) {
+      if (e.state === 'missing' && file.until && (await this.epoch().catch(() => 0)) >= file.until)
+        throw new FileGone('expired', file, '');
+      throw e;
     }
-    if (this.client?.walrus) {
+  }
+  /** For the game server's /file door: only from memory or the readers, never more than `most` bytes, and strangers' files are not kept. */
+  async door(id, hash, most) {
+    const key = id + '/' + hash;
+    return (
+      this.near.get(key) ??
+      this.#shared('door ' + key, async () => {
+        const why = { state: 'unreachable', detail: '' },
+          b = await this.#ask(id, hash, why, most);
+        if (b) return b;
+        throw new FileGone(why.state, { blob: blobIdToInt(id).toString(), hash }, why.detail);
+      })
+    );
+  }
+  #shared(key, read) {
+    if (!this.flying.has(key))
+      this.flying.set(
+        key,
+        read().finally(() => this.flying.delete(key)),
+      );
+    return this.flying.get(key);
+  }
+  async #read(file, id, key) {
+    const kept = await this.cache?.get(key).catch(() => null);
+    if (kept && hashOf(kept) === file.hash) return this.#remember(id, file.hash, kept);
+    const why = { state: 'unreachable', detail: '' };
+    let b = await this.#ask(id, file.hash, why);
+    if (!b && this.client?.walrus) {
       try {
         // straight from the storage nodes, with nobody in between
         const blob = await this.client.walrus.getBlob({ blobId: id }),
           [f] = await blob.files({ identifiers: [file.hash] });
         if (f) {
-          const b = await f.bytes();
-          if (good(b)) return this.#remember(id, file.hash, b);
-        } else if (state === 'unreachable') state = 'missing';
+          b = await f.bytes();
+          if (hashOf(b) !== file.hash) {
+            why.state = 'changed';
+            b = null;
+          }
+        } else if (why.state === 'unreachable') why.state = 'missing';
       } catch (e) {
-        detail = e.message;
-        if (/not (found|certified|registered)|does not exist|NotFound/i.test(e.message + e.name) && state === 'unreachable')
-          state = 'missing';
+        why.detail = e.message;
+        if (/not (found|certified|registered)|does not exist|NotFound/i.test(e.message + e.name) && why.state === 'unreachable')
+          why.state = 'missing';
       }
     }
-    if (state === 'missing' && file.until && (await this.epoch().catch(() => 0)) >= file.until) state = 'expired';
-    throw new FileGone(state, file, state === 'unreachable' ? detail : '');
+    if (!b) throw new FileGone(why.state, file, why.state === 'unreachable' ? why.detail : '');
+    this.cache?.set(key, b).catch(() => {});
+    return this.#remember(id, file.hash, b);
+  }
+  /** The first good answer, or null. The next reader starts when the one before fails, or is slow. `why` collects what went wrong. */
+  #ask(id, hash, why, most) {
+    const asks = this.readers.map(r => () => this.#one(`${r}/v1/blobs/by-quilt-id/${id}/${hash}`, hash, why, most));
+    if (this.server) asks.unshift(() => this.#server(id, hash));
+    return new Promise(done => {
+      let next = 0,
+        open = 0,
+        over = false,
+        timer;
+      const go = () => {
+        clearTimeout(timer);
+        if (over) return;
+        if (next === asks.length) return open || done(null);
+        open++;
+        const ask = asks[next++];
+        if (next < asks.length) timer = setTimeout(go, this.hedge);
+        ask().then(b => {
+          open--;
+          if (!b) return go();
+          over = true;
+          clearTimeout(timer);
+          done(b);
+        });
+      };
+      go();
+    });
+  }
+  async #one(url, hash, why, most) {
+    try {
+      const a = await this.fetcher(url, { signal: AbortSignal.timeout(this.timeout) });
+      if (a.ok) {
+        const b = most ? await upTo(a, most) : new Uint8Array(await a.arrayBuffer());
+        if (hashOf(b) === hash) return b;
+        why.state = 'changed';
+      } else if (a.status === 404 && why.state === 'unreachable') why.state = 'missing';
+    } catch (e) {
+      why.detail = e.message;
+    }
+    return null;
+  }
+  /** The game server is only a shortcut: what it can't give says nothing about the file. One without this door is asked once. */
+  async #server(id, hash) {
+    try {
+      const a = await this.fetcher(`${this.server}/file/${id}/${hash}`, { signal: AbortSignal.timeout(this.timeout) });
+      if (a.ok) {
+        const b = new Uint8Array(await a.arrayBuffer());
+        if (hashOf(b) === hash) return b;
+        this.server = null;
+      } else if (a.status === 404 && !(await a.json().catch(() => null))?.state) this.server = null;
+    } catch {}
+    return null;
+  }
+
+  /**
+   * A diary from its newest page back, page by page. What a page calls `before` decides; its `back` only says what to start reading early.
+   * most: how many pages the caller wants. Throws what `get` throws.
+   */
+  async *diary(file, most = Infinity) {
+    const asked = new Set();
+    for (let f = file, n = 1; f && f.blob !== '0' && n <= most; n++) {
+      const page = await this.getJson(f);
+      for (const b of (page.back ?? []).slice(0, Math.min(BACK, Math.max(0, most - n - 1))))
+        if (b?.hash && !asked.has(b.hash)) {
+          asked.add(b.hash);
+          this.get(besides(f, b)).catch(() => {});
+        }
+      yield page;
+      f = page.before && besides(f, page.before);
+    }
   }
   async getJson(file) {
     return unjson(await this.get(file));

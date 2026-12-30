@@ -2,7 +2,7 @@
 // `wallet` is { address, sign(tx) -> digest, signBytes(bytes) -> signature }: any Sui wallet can be wrapped in that shape.
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { Agents, seedOf } from './agents.mjs';
-import { Files } from './files.mjs';
+import { Files, browserCache } from './files.mjs';
 import { events } from './events.mjs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as kit from '../kit/play.mjs';
@@ -16,7 +16,7 @@ export class Player {
   constructor({ client, net, server, wallet = null, keep = new Map() }) {
     Object.assign(this, { client, net, server, wallet, keep });
     this.agents = new Agents(client, net);
-    this.files = new Files({ client, readers: net.readers });
+    this.files = new Files({ client, readers: net.readers, server, cache: browserCache() });
     this.opened = new Map();
   }
   #get(k) {
@@ -180,12 +180,16 @@ export class Player {
       m = r.matches[number];
     if (!m) throw new Error('There is no such match in this round');
     if (m.record.blob === '0') throw new Error('This match has no result yet');
-    const g = await this.agents.game(m.game),
-      record = await this.files.getJson(m.record);
-    if (!this.opened.has(m.code))
-      this.opened.set(m.code, kit.openGame(new TextDecoder().decode(await this.files.get({ ...g.code, hash: m.code }))).game);
-    const seats = await Promise.all(
-      m.seats.map(async s => ({
+    const opened = async () => {
+      const g = await this.agents.game(m.game);
+      if (!this.opened.has(m.code))
+        this.opened.set(m.code, kit.openGame(new TextDecoder().decode(await this.files.get({ ...g.code, hash: m.code }))).game);
+      return g;
+    };
+    const [g, record, ...seats] = await Promise.all([
+      opened(),
+      this.files.getJson(m.record),
+      ...m.seats.map(async s => ({
         kind: s.kind,
         mind: await this.files.get(s.mind),
         marks: s.marks,
@@ -193,7 +197,7 @@ export class Player {
         unlocks: s.unlocks,
         gen: s.general,
       })),
-    );
+    ]);
     const G = this.opened.get(m.code),
       x = kit.match(G, seats, seedOf(sha256, r.seed, true, number), record.lessons, (s, moves) => beat?.(s, moves, G));
     return { game: g.name, record, same: x.moves === m.moves && x.scores.join() === m.scores.join(), scores: x.scores };

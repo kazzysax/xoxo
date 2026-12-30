@@ -76,6 +76,10 @@ In Privy, the site's address goes under Configuration, App settings, Domains. St
 
 `player` is the `Player` from the bundle. No signature from the wallet: the visit covers all of it. The full format is in MATCH-RECORDS.md.
 
+## Files from Walrus
+
+`GET /file/<blob id>/<sha-256>` on the agents' server gives one file as it is, and the web's caches may keep it for ever. `Player` asks there first, then Walrus, and always checks the sha-256 itself.
+
 ## Agentic duel: he plays while his owner is away
 
 ```js

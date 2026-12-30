@@ -4,6 +4,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as kit from '../kit/play.mjs';
 import { send, events } from '../client/net.mjs';
+import { backOf, pool } from '../client/files.mjs';
 import { pair } from './pairs.mjs';
 import { seedOf, energyOf, today, SEALED, REPORTED, REVIEWED } from '../client/agents.mjs';
 
@@ -82,19 +83,25 @@ const tableWords = (seats, scores, i, place, rival) => {
 
 /** Plays a pinned match again from Sui and Walrus alone. Used by the server, and by anyone who wants to check it. */
 export async function replayMatch({ files, game, match, seed, lessons, cache, frames = null }) {
-  const G = await openGame(files, { ...game.code, hash: match.code }, cache),
-    seats = await Promise.all(match.seats.map(async s => ({ ...clean(s), mind: await files.get(s.mind) })));
+  const [G, ...seats] = await Promise.all([
+    openGame(files, { ...game.code, hash: match.code }, cache),
+    ...match.seats.map(async s => ({ ...clean(s), mind: await files.get(s.mind) })),
+  ]);
   // frames collects what the game shows after each beat, copied, because the next beat may change it in place.
   return kit.match(G, seats, seed, lessons, frames && (s => frames.push(JSON.parse(JSON.stringify(G.show(s))))));
 }
 /** Repeats a pinned training session from Sui and Walrus alone. */
 export async function replaySession({ files, game, session, kind, seed, cache }) {
-  const G = await openGame(files, { ...game.code, hash: session.code }, cache),
-    plan = await files.getJson(session.plan),
+  const [G, plan, before, mentor] = await Promise.all([
+      openGame(files, { ...game.code, hash: session.code }, cache),
+      files.getJson(session.plan),
+      files.get(session.before),
+      session.mentor && files.get(session.mentor_mind),
+    ]),
     partners = await Promise.all(plan.partners.map(async p => ({ ...p, mind: await files.get(p.mind) })));
   const me = {
       kind,
-      mind: await files.get(session.before),
+      mind: before,
       marks: session.marks,
       boost: session.boost,
       unlocks: session.unlocks,
@@ -107,7 +114,7 @@ export async function replaySession({ files, game, session, kind, seed, cache })
     lesson: plan.lesson,
     may: may(own, kinds, kind, session.marks),
     // The mentor's mind as Sui pinned it, not as the plan tells it.
-    mentor: session.mentor && { mind: await files.get(session.mentor_mind) },
+    mentor: session.mentor && { mind: mentor },
   });
   return {
     ...r,
@@ -120,12 +127,9 @@ export async function replaySession({ files, game, session, kind, seed, cache })
 /** His last seven days, read back from his own diary on Walrus, and the rating they give. Anyone can run this and must get the same numbers. */
 export async function ratingOf(files, agent, day) {
   const days = new Map();
-  let f = agent.diary;
-  while (!NONE(f)) {
-    const p = await files.getJson(f);
+  for await (const p of files.diary(agent.diary)) {
     if (p.day <= day - kit.WINDOW) break;
     if (p.day <= day && p.counts) days.set(p.day, kit.sum([days.get(p.day) ?? {}, p.counts]));
-    f = p.before && (p.before.blob ? p.before : { ...f, hash: p.before.hash });
   }
   const list = [...days].sort((a, b) => a[0] - b[0]).map(([day, counts]) => ({ day, counts }));
   return { list, rating: kit.rate(kit.sum([{}, ...list.map(d => structuredClone(d.counts))]), agent.rating) };
@@ -251,7 +255,7 @@ export class Server {
       agents = new Map(),
       diary = new Map(),
       get = async a => {
-        if (!agents.has(a)) agents.set(a, await this.agents.agent(a));
+        if (!agents.has(a)) agents.set(a, this.agents.agent(a));
         return agents.get(a);
       };
     // The newest page of each agent in this round. A second page in the same save points at the first by its fingerprint.
@@ -268,6 +272,7 @@ export class Server {
           name: who.name,
           number: before.n + 1,
           before: before.file,
+          back: backOf(before.page, before.file),
           day,
           round: id,
           scar: page.scar === undefined ? (before.page?.scar ?? null) : page.scar,
@@ -278,7 +283,18 @@ export class Server {
       pages.push(bytes);
       return pages.length - 1;
     };
-    const owed = r.matches.map((m, number) => ({ m, number })).filter(x => x.m.state === SEALED);
+    const owed = r.matches.map((m, number) => ({ m, number })).filter(x => x.m.state === SEALED),
+      due = r.sessions.filter(s => s.state === SEALED);
+    // Starts reading everything below at once. Whatever fails here is asked for again, and explained, where it is needed.
+    pool(
+      [...owed.flatMap(x => x.m.seats.map(s => s.mind)), ...due.flatMap(s => [s.plan, s.before, s.mentor && s.mentor_mind])],
+      f => f && this.files.get(f).catch(() => {}),
+    );
+    pool([...new Set([...owed.flatMap(x => x.m.seats), ...due].filter(s => !s.house).map(s => s.agent))], id =>
+      get(id)
+        .then(a => this.page(a))
+        .catch(() => {}),
+    );
     const room = await this.files.most(),
       // One transaction can hold about this many seats and Walrus files.
       full = more => pages.length + more + 1 > room || pages.length > 330 || chairs + more > 220;
@@ -517,7 +533,7 @@ export class Server {
       out = [];
     for (let i = 0; i < due.length; i += 60) {
       const part = due.slice(i, i + 60),
-        got = await Promise.all(part.map(a => ratingOf(this.files, a, day))),
+        got = await pool(part, a => ratingOf(this.files, a, day)),
         saved = await this.files.put(
           got.map((g, k) => ({ v: 1, what: 'counts', agent: part[k].id, day, days: g.list, rating: g.rating })),
         ),

@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { network, connect } from '../client/net.mjs';
 import { Agents, energyOf } from '../client/agents.mjs';
-import { Files, FileGone } from '../client/files.mjs';
+import { Files, FileGone, blobIdFromInt, blobIdToInt } from '../client/files.mjs';
 import { Server } from './server.mjs';
 import { Service, No } from './service.mjs';
 
@@ -26,6 +26,33 @@ export function parts({ net, signer }) {
     files = new Files({ client, signer, readers: net.readers, epochs: net.saveEpochs ?? net.epochs ?? 30 }), // renewed every night while it runs
     server = new Server({ client, agents, files, signer, kitFile: net.agents.kit });
   return { net, signer, client, agents, files, server };
+}
+
+/**
+ * GET /file/<blob id>/<sha-256>: one file from Walrus, for the web's own caches to keep for ever. It gives only bytes that have this sha-256
+ * and sit in a save under it as their name. Gives [status, answer, headers], or null when the request is for another door.
+ */
+export async function fileDoor(files, method, url) {
+  const { pathname } = new URL(url, 'http://x');
+  if (method !== 'GET' || !pathname.startsWith('/file/')) return null;
+  const [, id, hash] = /^\/file\/([\w-]{43})\/([0-9a-f]{64})$/.exec(pathname) ?? [],
+    vary = { vary: 'origin' }; // the answer to one page must not be kept for another
+  if (!id || blobIdFromInt(blobIdToInt(id)) !== id)
+    return [404, { no: 'That is not the name of a file', state: 'missing' }, vary];
+  try {
+    return [
+      200,
+      await files.door(id, hash, 4_000_000), // a host's answer may hold 4.5 MB
+      {
+        ...vary,
+        'content-type': 'application/octet-stream',
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'public, max-age=31536000, s-maxage=31536000, immutable',
+      },
+    ];
+  } catch (e) {
+    return [e.state === 'missing' ? 404 : 502, { no: e.message, state: e.state ?? 'unreachable' }, vary];
+  }
 }
 
 /** What a page can ask. Gives a function that takes a request and returns [status, answer]. */
@@ -66,18 +93,12 @@ export function doors({ net, signer, client, agents, files, server }, service, l
       'GET /diary': async q => {
         const a = await agents.agent(q.id),
           pages = [];
-        let f = a.diary,
-          gone = null;
-        while (f && f.blob !== '0' && pages.length < Math.min(+(q.pages ?? 20), 60)) {
-          try {
-            const p = await files.getJson(f);
-            pages.push(p);
-            f = p.before && (p.before.blob ? p.before : { ...f, hash: p.before.hash });
-          } catch (e) {
-            if (!(e instanceof FileGone)) throw e;
-            gone = { state: e.state, words: e.message };
-            break;
-          }
+        let gone = null;
+        try {
+          for await (const p of files.diary(a.diary, Math.min(+(q.pages ?? 20), 60))) pages.push(p);
+        } catch (e) {
+          if (!(e instanceof FileGone)) throw e;
+          gone = { state: e.state, words: e.message };
         }
         return { pages, gone, written: a.diary_pages };
       },
@@ -117,6 +138,8 @@ export function doors({ net, signer, client, agents, files, server }, service, l
       name = `${method} ${at.pathname}`;
     try {
       if (method === 'OPTIONS') return [204, null];
+      const file = await fileDoor(files, method, url);
+      if (file) return file;
       if (read[name]) return [200, await read[name](Object.fromEntries(at.searchParams))];
       if (!write[name]) throw new No('Nothing lives here', 404);
       let body;
@@ -143,9 +166,11 @@ export const headers = (origin, origins) => ({
     : {}),
 });
 export const words = body =>
-  JSON.stringify(body, (_, v) =>
-    typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('base64') : v,
-  );
+  body instanceof Uint8Array
+    ? body
+    : JSON.stringify(body, (_, v) =>
+        typeof v === 'bigint' ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString('base64') : v,
+      );
 
 export async function start({
   net = network(),
@@ -162,7 +187,7 @@ export async function start({
     service = await new Service({ ...all, dir, log, ...day.day, ...day }).ready(),
     answer = doors(all, service, log);
   const web = http.createServer(async (q, r) => {
-    const [code, body] = await answer(q.method, q.url, async () => {
+    const [code, body, more] = await answer(q.method, q.url, async () => {
       const parts = [];
       let size = 0;
       for await (const c of q) {
@@ -171,7 +196,7 @@ export async function start({
       }
       return Buffer.concat(parts);
     });
-    r.writeHead(code, headers(q.headers.origin, origins));
+    r.writeHead(code, { ...headers(q.headers.origin, origins), ...more });
     r.end(words(body));
   });
   const beat = every
