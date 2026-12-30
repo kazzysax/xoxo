@@ -1,11 +1,13 @@
 // The app behind the first page: the login that makes an ID, his home, the games, duels and past matches. It's fetched when somebody heads for it (first.js).
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
+import { sound } from './audio.js';
 import { Display, PlayerShow, coinStrip, clock, calm, FILES } from './world.js';
 import { helpOthers, warm, hold } from './load.js';
 import { FACE, SCAR, ME, WALL } from './tiny.js';
 import { idCard, frame } from './card.js';
 import * as L from './live.js'; // the real network, once it's up
+import * as S from './send.js'; // LOFI out of his own wallet
 import { door, onDoor, openDoor, expected, press, pressed, words as doorWords } from './login.js';
 import SHOW from './show.json';
 import KIT from './kit.json';
@@ -236,7 +238,7 @@ async function showChain(a, m, full) {
   if (full && m.game === 'scar' && m.chain.seat === 0) { const rec = await working('Fetching the match from Walrus', async () => { await L.tape(m); return N.replay(a, m); }); if (rec) return openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m }); }
   await working('Fetching the match from Walrus', async () => { const { fromChain } = await bestPlayer(); const rec = await L.record(a, m, fromChain); if (!$('arena').hidden) shutArena(); $('best').hidden = false; clock.paused = true; try { await films.open(rec, { full }); } catch (e) { closeBest(); throw e; } });
 }
-async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); films ??= code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); return code; }
+async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); if (!films) { films = code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); sound.onMute(m => films.setSound(!m)); } return code; }
 let films = null;
 function closeBest() { films?.close(); $('best').hidden = true; clock.paused = false; }
 async function best3(a, m, rec) {
@@ -272,7 +274,7 @@ function vTable(a) {
 const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
 let table = null;
-const closeWall = () => { table?.stop(); table = null; clock.paused = false; };
+const closeWall = () => { if (table) sound.hush(); table?.stop(); table = null; clock.paused = false; };
 const rest = a => { const full = N.ENERGY.full, left = Math.floor(N.energy(a)); return { left, full, match: N.ENERGY.match, ready: N.canPlay(a), rest: left >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}` }; };
 async function openWall(a, replay) {
   if (N.live) return;
@@ -281,7 +283,8 @@ async function openWall(a, replay) {
   if (!awayMatch && !N.canPlay(a)) { toast(`He’s resting. Next match in ${hrs(N.restFor(a))}.`); return go('home'); }
   const back = () => go(replay ? 'away' : 'home');
   clock.paused = true; const g = await mount($('wall'), { files, agent: who(a), record: N.forGame(a, GAME.id), day: N.today, energy: () => rest(a), ...(replay && { replay: replay.match, ...(replay.from !== null && { from: replay.from, to: replay.to }) }), onRecord: (record, report) => { if (!replay) N.fromGame(a, GAME, record, report); }, onExit: back });
-  if (view === 'wall') table = g; else g.stop();
+  if (view !== 'wall') return g.stop(); table = g; sound.load('wall'); sound.music('wall', 1);
+  const b = $('wall').shadowRoot?.querySelector('[data-a=sound]'); if (b) { b.onclick = () => sound.setMuted(!sound.muted); let off; off = sound.onMute(m => { if (!b.isConnected) return off?.(); b.dataset.off = m; b.setAttribute('aria-label', m ? 'Turn the sound on' : 'Turn the sound off'); }); }
 }
 /** Who stands opposite him: the one you chose, or the fair match. */
 /** A balance that always fits the header: 9,999, then 12.5K, then 1.2M, never rounded up. */
@@ -404,13 +407,47 @@ function go(to, { top = true, replay = null, force = false } = {}) {
 const settled = () => Promise.race([Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
 const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
-function header(a) { $('myid').hidden = !a; $('purse').hidden = !a || N.live; $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
+/** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
+const real = () => !door.review && !!door.me, held = () => (real() ? L.purse.n : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
+function purseChip(a = N.current()) {
+  const p = $('purse'); p.hidden = !(a || real()); if (p.hidden) return;
+  p.innerHTML = `${coin}<b>${purseKnown() ? short(held()) : L.purse.state === 'failed' ? '?' : '\u2026'}</b> <span>LOFI</span>`; p.setAttribute('aria-label', purseKnown() ? `You have ${held().toLocaleString('en')} LOFI` : 'Your LOFI');
+  if (real() && Date.now() - L.purse.at > 30_000) freshPurse();
+}
+const freshPurse = () => L.readPurse(door.login).then(() => { purseChip(); if (open === 'purse' && $('sheet').open) $('sheet-body').innerHTML = purseSheet(); });
+const purseSheet = () => `<i class="lc big" aria-hidden="true"></i><p class="big">${purseKnown() ? (held() ? `You have <b>${held().toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.') : L.purse.state === 'failed' ? 'Sui didn\u2019t answer just now.' : 'Reading your LOFI on Sui.'}</p>${real() ? `${L.purse.state === 'failed' ? '<button type="button" class="btn line" data-act="purse">Try again</button>' : ''}<p class="fine">This is the LOFI at your own address on Sui. Using it in games opens later.</p>${purseKnown() && held() ? '<button type="button" class="btn" data-act="send">Send LOFI</button>' : ''}${addressRow()}` : '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>'}`;
+/** Sending: what and where, then one look at the whole of it, then the send itself. One at a time, and never twice. */
+let parcel = null, sending = false;
+const back = '<button type="button" class="link" data-act="purse">Back to my LOFI</button>', whole = a => `<b class="whole">${a.match(/.{1,4}/g).map((x, i) => `<i${i < 2 || i > 14 ? ' class="end"' : ''}>${x}</i>`).join('')}</b>`;
+const sendForm = (to = '', n = '') => `<form id="send" class="send" novalidate autocomplete="off"><label>To a Sui address<textarea id="send-to" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="0x">${esc(to)}</textarea></label><label>How much LOFI<input id="send-n" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(n)}"></label><button type="button" class="link" data-act="send-all">All of it</button><p class="fine bad" id="send-note" role="alert"></p><button type="submit" class="btn">Check it</button></form>${back}`;
+const sendLook = p => `<p class="big">Send <b>${p.amount}</b> LOFI?</p><div class="send"><small>To this address</small>${whole(p.to)}<small>Sui’s fee</small><b>${p.fee} SUI at most</b></div><p class="fine">Check every part of the address. Nobody can undo this, not even us.</p><p class="fine bad" id="send-note" role="alert"></p><button type="button" class="btn" data-act="send-now">Send ${p.amount} LOFI</button><button type="button" class="link" data-act="send-edit">Change it</button>`;
+const sendEnd = p => p.state === 'sent' ? `<p class="big"><b>${p.amount}</b> LOFI is sent.</p><div class="send"><small>To this address</small>${whole(p.to)}</div>${back}`
+  : p.state === 'failed' ? `<p class="big">Nothing was sent.</p><p class="fine">Sui didn’t take it, and your LOFI is still yours. Try once more from the start.</p>${back}`
+  : p.state === 'refused' ? `<p class="big">Sui refused it.</p><p class="fine">Your LOFI didn’t move. Sui may have kept its small fee.</p>${back}`
+  : `<p class="big">Sui hasn’t confirmed it yet.</p><p class="fine">It may still go through. Check again here, and don’t send it a second time. Checking can never send it twice.</p><button type="button" class="btn" data-act="send-now">Check again</button>`;
+const sendSheet = (title, body) => sheet(title, body, 'send');
+const sendNote = t => { const n = $('send-note'); if (n) n.textContent = t; else toast(t); };
+const plainly = e => { console.error(e); return e.plain || e.code === 'again' ? e.message : 'Sui didn’t answer, so nothing was sent. Try again.'; };
+async function sendCheck() {
+  if (sending) return; const to = $('send-to').value, n = $('send-n').value, b = $('send').querySelector('[type=submit]'); sending = true; b.disabled = true; b.textContent = 'Checking with Sui'; sendNote('');
+  try { const p = await S.prepare(door.login, to, n); parcel = p; if (open === 'send' && $('sheet').open) sendSheet('Send LOFI', sendLook(p)); }
+  catch (e) { sendNote(plainly(e)); if (b.isConnected) { b.disabled = false; b.textContent = 'Check it'; } }
+  finally { sending = false; }
+}
+async function sendNow() {
+  const p = parcel; if (sending || !p || !['ready', 'unsure'].includes(p.state)) return; sending = true; $$('#sheet-body button').forEach(b => { b.disabled = true; }); const b = document.querySelector('[data-act=send-now]'); if (b) b.textContent = p.state === 'unsure' ? 'Checking' : 'Sending';
+  try { await S.send(door.login, p); if (p.state !== 'unsure') parcel = null; const seen = open === 'send' && $('sheet').open; if (seen) sendSheet('Send LOFI', sendEnd(p)); else toast(p.state === 'sent' ? `${p.amount} LOFI is sent.` : p.state !== 'unsure' ? 'Your LOFI didn’t move.' : 'Sui hasn’t confirmed your LOFI yet. Open LOFI to check.'); L.purse.at = 0; await freshPurse(); }
+  catch (e) { console.error(e); if (open === 'send' && $('sheet').open) sendSheet('Send LOFI', sendLook(p)); sendNote(e.code === 'again' ? e.message : 'Your wallet didn’t sign, so nothing was sent. Try again.'); }
+  finally { sending = false; }
+}
+function header(a) { $('myid').hidden = !a; purseChip(a); $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); }
 function render() {
   const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
   header(a); if (view === 'land') { $('app').innerHTML = ''; return; }
   $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : view === 'fighter' ? vFighter(a) : vLofi(a);
   if (view === 'login') { live('shut', { mode: 'face', who: agentOf(0), shut: true }); }
   if (view === 'create') { $('pd').innerHTML = pickWords(); live('pick-live', { who: agentOf(pick), mode: 'stage', pal: 'night', drag: true, delay: 1.95, quiet: true, thoughts: [], ...(innerWidth >= 760 && { rise: -0.42, zoom: 1.34 }) }); }
+  if (view === 'scar' || view === 'fighter') setTimeout(() => { if ((view === 'scar' || view === 'fighter') && sound.x) { sound.load('scar'); sound.loadSong('scar'); } }, 1500); // ahead of the duel, and after the pictures
   if (view === 'issue') card(a);
   if (view === 'fighter') { const d = live('fight-live', { light: true, who: N.WHO[trying], mode: 'stage', pal: 'red', drag: true, quiet: true, thoughts: [], rise: innerWidth >= 760 ? -0.34 : -0.22, zoom: innerWidth >= 760 ? 1.25 : 0.96 }); still1(d); ahead(); }
   if (view === 'home') {
@@ -424,7 +461,7 @@ function render() {
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : panel(open); if (open === 'about') card(N.current(), 'card4'); const a = N.current(); if (a) $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
@@ -442,7 +479,7 @@ function mindAt(box, b, rec, me = 0) {
 function openArena(rec, result) {
   dress(N.current(), rec); showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
   box.hidden = false; box.classList.remove('over'); $('verdict').hidden = true; $('wait').hidden = false; $('skip').hidden = false; $('arena-mind').innerHTML = `<p class="sees"><small>${esc(rec.names[0])} sees</small><b>${esc(rec.names[1])}. Not close yet.</b></p>`;
-  $('snd').textContent = 'Sound off'; $('snd').setAttribute('aria-pressed', 'false'); document.body.classList.add('fighting'); clock.paused = true;
+  document.body.classList.add('fighting'); clock.paused = true;
   try { watch ??= new Watch(box, verdict, (b, r) => mindAt($('arena-mind'), b, r)); } catch (e) { return noShow(e); }
   const h = result.hl; titleCard(h); box.classList.toggle('hl', !!h);
   watch.open(structuredClone(rec), { replay: result.replay, ...(h && { from: h.from, to: h.to }) }).then(() => { $('wait').hidden = true; $('hlcap')?.classList.add('go'); }).catch(noShow);
@@ -472,7 +509,12 @@ async function act(name) {
   if (busy) return telling ? toast('He’s telling you about it.') : undefined;
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
-  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); $('sheet').close(); words = null; return go('login', { force: true }); }
+  if (name === 'purse') return $('purse').click();
+  if (name === 'send') { if (!real()) return; if (sending) return toast('One moment, your last one is still going.'); return sendSheet('Send LOFI', parcel?.state === 'unsure' ? sendEnd(parcel) : sendForm()); }
+  if (name === 'send-edit') return parcel && !sending ? sendSheet('Send LOFI', sendForm(parcel.to, parcel.amount.replaceAll(',', ''))) : undefined;
+  if (name === 'send-now') return sendNow();
+  if (name === 'send-all') { try { const { have, places } = await S.held(door.login); if ($('send-n')) $('send-n').value = S.show(have, places, false); } catch (e) { sendNote(plainly(e)); } return; }
+  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
@@ -523,8 +565,9 @@ async function tally(t) {
 }
 function choose(i) { pick = (i + AGENTS.length) % AGENTS.length; $('pd').innerHTML = pickWords(); $$('.make .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === pick)); $$('.make .faces button')[pick].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); shows['pick-live']?.show(agentOf(pick)).catch(e => console.error(e)); }
 
+sound.onMute(m => { $('snd').textContent = m ? 'Sound off' : 'Sound on'; $('snd').setAttribute('aria-pressed', !m); });
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset; if (view === 'scar' || view === 'fighter') { sound.wake(); sound.play('scar', 'tap', { vol: 0.5 }); }
   if (d.enter) return enter(d.enter);
   if (d.go) { if ($('sheet').open) $('sheet').close(); return view === 'land' ? cover(d.go) : go(d.go); }
   if (d.step) return choose(pick + +d.step);
@@ -546,15 +589,15 @@ document.addEventListener('click', e => {
   switch (b.id) {
     case 'home': return go(view === 'land' && N.current() ? 'land' : ['login', 'create'].includes(view) || view === 'home' ? 'land' : N.current() && view !== 'land' ? 'home' : 'land');
     case 'myid': return openPanel('about');
-    case 'purse': return sheet('LOFI', `<i class="lc big" aria-hidden="true"></i><p class="big">${N.state.lofi ? `You have <b>${N.state.lofi.toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.'}</p><ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>`);
+    case 'purse': if (real()) { if (L.purse.state === 'failed') L.purse.state = 'reading'; void freshPurse(); } return sheet('LOFI', purseSheet(), 'purse');
     case 'sheet-x': return $('sheet').close();
     case 'leave': return closeArena(); case 'skip': return watch?.skip();
-    case 'snd': return (async () => { if (!watch) return; try { if (watch.snd.on) watch.snd.stop(); else await watch.snd.start(); } catch {} b.textContent = watch.snd.on ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', watch.snd.on); })();
+    case 'snd': return sound.setMuted(!sound.muted);
   }
 });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } const by = /^Arrow(Left|Right)$/.test(e.key) && e.target.tagName !== 'INPUT' ? (e.key === 'ArrowRight' ? 1 : -1) : 0; if (by && view === 'create') choose(pick + by); if (by && view === 'fighter') tryOn(trying + by); });
-document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id !== 'make') return; const nm = $('nm');
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'send') return void sendCheck(); if (e.target.id !== 'make') return; const nm = $('nm');
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 

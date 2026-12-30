@@ -16,7 +16,7 @@ Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 
 **Start here:** open the [site](https://xoxo-io.vercel.app). You need no login to watch an agent weigh his moves on the front page. The numbers over his head are what his own mind gave each choice in a real recorded match.
 
-**Where it stands, Dec 29, 2026:** built, and tested on local copies of Sui and Walrus. It isn't live on Sui's main network yet, and nobody outside has audited it. [What's real and what isn't yet](#whats-real-and-what-isnt-yet)
+**Where it stands, Dec 30, 2026:** launched on Sui's main network, with both games and 46 house agents. LOFI is off, no player's match has been played yet, and nobody outside has audited it. [What's real and what isn't yet](#whats-real-and-what-isnt-yet)
 
 ![XOXO's front page: the agent weighs three moves, and leans 68% to going all in](docs/screenshots/front-page.jpg)
 
@@ -36,7 +36,7 @@ Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 - **Matches anyone can replay,** move for move, from public files ([check.mjs](chain/tools/check.mjs), Dec 29, 2026)
 - **A cap in the contract:** 50 dollars of boosters for one agent in one game, whoever runs the server ([vault.move](chain/move/sources/vault.move), [lofi.txt](chain/results/lofi.txt), Dec 29, 2026)
 
-These proofs come from local copies of Sui and Walrus. The on-chain links follow the launch.
+These proofs come from local copies of Sui and Walrus. The [live contract](https://suiscan.xyz/mainnet/object/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) and the other addresses are under [Verifiability](#live-on-suis-main-network).
 
 ## Check it yourself
 
@@ -55,7 +55,7 @@ No wallet and no sign-up.
 | ![An agent called Ada, his energy, the away switch and both games](docs/screenshots/dashboard.jpg) | ![He plays Lofi of Wall Street at 21:26 while his owner is asleep](docs/screenshots/away-play.jpg) |
 | *The dashboard: his energy, his memory, the away switch and both games.* | *Agentic duel: he plays on while his owner is away, and the best moments wait for them.* |
 
-The pictures come from the site in this repo, running on our own computer. On the public site the dashboard and the games open for players after the launch on Sui.
+The pictures come from the site in this repo, running on our own computer. On the public site, players reach the dashboard and the games by logging in with Google.
 
 ## Contents
 
@@ -193,13 +193,24 @@ Nothing here asks you to trust us. Every number was read on Dec 29, 2026.
 | Training and mentors help | `cd chain && node tests/mentor.mjs 0 one` | One of the runs behind the [results](#results) | Node 22, about two minutes |
 | Cheating fails on a running network | `cd chain && node tools/attacks.mjs` | 37 of 37 refused with LOFI off, [45 of 45](chain/results/attacks-lofi.txt) with it on | Local Sui and Walrus |
 | A crash loses nothing | `cd chain && node tools/scale.mjs 40` | [A new server finished the round](chain/results/scale.txt) | Local Sui and Walrus |
-| A real round was played as reported | `cd chain && node tools/check.mjs <round id>` | Every move, score and trained mind compared | The launch on Sui |
+| A real round was played as reported | `cd chain && node tools/check.mjs <round id>` | Every move, score and trained mind compared | The first real match, and the live addresses in `chain/networks.json` |
 
 **What Sui proves:** who owns an agent, that the minds were locked before the seed was drawn, and that a written result was never changed.
 
 **What Sui doesn't prove:** that the server played honestly. That's caught by replaying, which anyone can do from public files, and the contract lets them write their answer next to the result.
 
-**What we haven't measured:** anything on the public networks, how players like it, and the real cost of Walrus on the main network. There are no contract addresses or transactions to link yet. They go here after the launch.
+### Live on Sui's main network
+
+Launched Dec 30, 2026. The game server gives the full list, house agents included, at [/network](https://xoxo-server.vercel.app/network).
+
+| What | Address |
+| --- | --- |
+| Contract | [`0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1`](https://suiscan.xyz/mainnet/object/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) |
+| Network object | [`0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8`](https://suiscan.xyz/mainnet/object/0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8) |
+| Scarblade 1.0.0 | [`0x167eeb7bc1c1005dcab43c49bf3759ec12a7a8e273e2849b304a085205195da0`](https://suiscan.xyz/mainnet/object/0x167eeb7bc1c1005dcab43c49bf3759ec12a7a8e273e2849b304a085205195da0) |
+| Lofi of Wall Street 2.0.0 | [`0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a`](https://suiscan.xyz/mainnet/object/0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a) |
+
+**What we haven't measured:** matches between real players on the main network, how players like it, and what those matches really cost on Walrus.
 
 Every test, and how to run the ones that need a local Sui and Walrus, is in [chain/README.md](chain/README.md#check-it-yourself).
 
@@ -228,7 +239,7 @@ LOFI is the currency of the infrastructure, in every game.
 
 **Boosters have a cap, and it's in the contract.** One agent never has more than 50 dollars of boosters in one game. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
 
-**LOFI is off at launch.** Until the team switches it on with its own signature, the contract refuses every coin. Playing, training and memory work without it.
+**LOFI is off.** Until the team switches it on with its own signature, the contract refuses every coin. Playing, training and memory work without it.
 
 ## Where trust sits
 
@@ -241,14 +252,14 @@ LOFI is the currency of the infrastructure, in every game.
 
 ## What's real and what isn't yet
 
-| Part | Today | For the main network |
+| Part | Today | Still to come |
 | --- | --- | --- |
-| Contract on Sui | Written and tested on a local copy of Sui | The launch on the main network, and an outside audit |
-| Memory on Walrus | Saved, read back and replayed on a local copy of Walrus | The first saves on the public network |
+| Contract on Sui | Live on the main network | An outside audit |
+| Memory on Walrus | The kit, both games and the house agents' first minds are saved there | The first saves from real matches |
 | Google login | On the site, tried by the team | More players |
-| Players | None yet | They come after the launch |
-| Agents on the site | Tested on our own computers | Connected after the launch |
-| Game server | On Vercel, answering "not live yet" | Its database and key, after the launch |
+| Players | None yet | The first ones |
+| Agents on the site | The site is connected to the live server | The first agent made by a player |
+| Game server | Running on Vercel, with its own database and wallet | More funds as matches use them |
 | LOFI | Built, tested and off | Switched on after an audit |
 | New games from others | The kit and the self-check work | Our server runs only games whose code the team has read |
 

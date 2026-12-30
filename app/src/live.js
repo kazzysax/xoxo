@@ -79,3 +79,20 @@ export async function tape(m) {
   const p = P(), r = await p.agents.round(m.chain.round), x = r.matches[m.chain.number], rec = await p.files.getJson(x.record), seats = await Promise.all(x.seats.map(async s => ({ kind: num(s.kind), mind: new Uint8Array(await p.files.get(s.mind)), marks: s.marks.map(num), boost: s.boost.map(num), unlocks: num(s.unlocks), gen: s.general.map(num) })));
   return (m.tape = N.tapeOf(seats, rec.seed)); // N.replay plays it and checks that the scores come out as Sui has them
 }
+
+// ---- his LOFI: the real coin on Sui, only read ----
+/** The coin's own type on Sui mainnet, the same as in the network's chain/networks.json. */
+export const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
+export const purse = { state: 'new', n: 0, at: 0 }; // state: new, reading, known, failed
+let scale = null, asking = null;
+/** Reads what his own address holds right now. It signs nothing and moves nothing. */
+export const readPurse = login => (asking ??= (async () => {
+  if (purse.state !== 'known') purse.state = 'reading';
+  try {
+    const core = login.client.core, late = new Promise((_, no) => setTimeout(() => no(new Error('Sui took too long to answer')), 20_000));
+    const [{ balance }, d] = await Promise.race([Promise.all([core.getBalance({ owner: login.me.address, coinType: LOFI }), scale ?? core.getCoinMetadata({ coinType: LOFI }).then(m => m.coinMetadata.decimals)]), late]);
+    scale = d; const cut = Math.max(0, d - 2); // two places are plenty, and never rounded up
+    purse.n = Number(BigInt(balance.balance) / 10n ** BigInt(cut)) / 10 ** (d - cut); purse.state = 'known';
+  } catch (e) { console.error(e); purse.state = 'failed'; }
+  purse.at = Date.now(); asking = null;
+})());
