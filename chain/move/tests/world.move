@@ -7,7 +7,7 @@ use agents::file::{Self, File};
 use agents::game::{Self, Game};
 use agents::network::{Self, Network, ServerKey, TeamKey};
 use agents::round::{Self, Round};
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
 use std::string::String;
 use sui::clock::{Self, Clock};
 use sui::coin::{Self, Coin};
@@ -18,6 +18,8 @@ use sui::test_scenario::{Self as ts, Scenario};
 public struct TLOFI has drop {}
 /// Half a cent for one coin.
 public fun price(): u64 { 5_000 }
+/// The team's lowest price for LOFI.
+public fun floor(): u64 { 4_000 }
 
 public fun team(): address { @0xA1 }
 public fun server(): address { @0xB2 }
@@ -65,11 +67,19 @@ public fun start(): (Scenario, Clock) {
         let old = sc.take_from_sender<ServerKey>();
         let mut n = sc.take_shared<Network>();
         key.replace_server(&mut n, server(), sc.ctx());
-        key.open<TLOFI>(&mut n, price(), &clock, sc.ctx());
+        key.set_up<TLOFI>(&mut n, price(), floor(), &clock, sc.ctx());
         network::set_kit(&key, &mut n, f(4));
         sc.return_to_sender(key);
         sc.return_to_sender(old);
         ts::return_shared(n);
+    };
+    sc.next_tx(team());
+    {
+        let key = sc.take_from_sender<TeamKey>();
+        let mut l = sc.take_shared<Lofi<TLOFI>>();
+        key.turn_on(&mut l);
+        sc.return_to_sender(key);
+        ts::return_shared(l);
     };
     add_game(&mut sc, team(), b"scarblade", b"1.0.0", 2, sword_rules(2), 7);
     add_game(&mut sc, team(), b"ice-circuit", b"1.0.0", 2, plain_rules(), 2);
@@ -91,7 +101,8 @@ public fun start(): (Scenario, Clock) {
 
 use fun network::replace_server as TeamKey.replace_server;
 use fun network::post_middle as ServerKey.post_middle;
-use fun vault::open as TeamKey.open;
+use fun lofi::set_up as TeamKey.set_up;
+use fun lofi::turn_on as TeamKey.turn_on;
 use fun agent::add_house as TeamKey.add_house;
 use fun game::review as TeamKey.review;
 
@@ -326,13 +337,13 @@ public fun plan_paid(sc: &mut Scenario, clock: &Clock, who: ID, skill: u8): ID {
     sc.next_tx(server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let g = game(sc, b"scarblade@1.0.0", &n);
     let r = sc.take_shared<Random>();
     let mut a = sc.take_shared_by_id<Agent>(who);
     let mut round = round::begin(&sk, &n, sc.ctx());
     let id = object::id(&round);
-    round.train_paid<TLOFI>(&mut a, &v, &g, skill, f(50), clock);
+    round.skill_upgrade<TLOFI>(&mut a, &v, &g, skill, f(50), clock);
     round.seal_for_testing(&n, &r, clock, sc.ctx());
     ts::return_shared(a);
     ts::return_shared(r);
@@ -347,11 +358,11 @@ public fun deliver_paid(sc: &mut Scenario, clock: &Clock, round: ID, who: ID, mi
     sc.next_tx(server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
     let g = game(sc, b"scarblade@1.0.0", &n);
     let mut r = sc.take_shared_by_id<Round>(round);
     let mut a = sc.take_shared_by_id<Agent>(who);
-    round::trained_paid<TLOFI>(&sk, &n, &mut r, 0, &mut a, &mut v, &g, f(mind), f(mind + 1), vector[2, 3], vector[], clock, sc.ctx());
+    round::skill_upgraded<TLOFI>(&sk, &n, &mut r, 0, &mut a, &mut v, &g, f(mind), f(mind + 1), vector[2, 3], vector[], clock, sc.ctx());
     ts::return_shared(a);
     ts::return_shared(r);
     ts::return_shared(g);
@@ -366,8 +377,8 @@ public fun fresh(sc: &mut Scenario, clock: &Clock) { set_price(sc, clock, price(
 public fun set_price(sc: &mut Scenario, clock: &Clock, price: u64) {
     sc.next_tx(team());
     let key = sc.take_from_sender<TeamKey>();
-    let mut v = sc.take_shared<Vault<TLOFI>>();
-    vault::set_price(&key, &mut v, price, clock);
+    let mut v = sc.take_shared<Lofi<TLOFI>>();
+    lofi::set_price(&key, &mut v, price, clock);
     ts::return_shared(v);
     sc.return_to_sender(key);
 }
@@ -376,9 +387,9 @@ public fun fill(sc: &mut Scenario, clock: &Clock, owner: address, who: ID, amoun
     sc.next_tx(owner);
     let c = coins(sc, clock, amount);
     let p = sc.take_from_sender<Passport>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let mut a = sc.take_shared_by_id<Agent>(who);
-    vault::fill(&p, &mut a, &v, c, clock);
+    lofi::fill(&p, &mut a, &v, c, clock);
     ts::return_shared(a);
     ts::return_shared(v);
     sc.return_to_sender(p);
@@ -388,11 +399,11 @@ public fun boost(sc: &mut Scenario, clock: &Clock, owner: address, who: ID, skil
     sc.next_tx(owner);
     let c = coins(sc, clock, amount);
     let p = sc.take_from_sender<Passport>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let n = sc.take_shared<Network>();
     let g = game(sc, b"scarblade@1.0.0", &n);
     let mut a = sc.take_shared_by_id<Agent>(who);
-    vault::boost(&p, &mut a, &v, &g, skill, marks, c, clock);
+    lofi::boost(&p, &mut a, &v, &g, skill, marks, c, clock);
     ts::return_shared(a);
     ts::return_shared(g);
     ts::return_shared(n);

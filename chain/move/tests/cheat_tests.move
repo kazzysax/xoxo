@@ -8,7 +8,7 @@ use agents::game;
 use agents::network::{Self, Network, ServerKey, TeamKey};
 use agents::round::{Self, Round};
 use agents::rules;
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
 use agents::world::{Self as w, TLOFI, s, f, h};
 use std::unit_test::assert_eq;
 use sui::test_scenario as ts;
@@ -188,7 +188,7 @@ fun nobody_can_take_lofi_out_of_someone_elses_agent() {
     sc.next_tx(w::bayo());
     let p = sc.take_from_sender<Passport>();
     let mut a = sc.take_shared_by_id<Agent>(kaze);
-    transfer::public_transfer(vault::take_out<TLOFI>(&p, &mut a, sc.ctx()), w::bayo());
+    transfer::public_transfer(lofi::take_out<TLOFI>(&p, &mut a, sc.ctx()), w::bayo());
     abort 0
 }
 
@@ -469,17 +469,17 @@ fun a_paused_game_takes_no_new_matches() {
 
 // ---- LOFI ----
 
-#[test, expected_failure(abort_code = network::ECoinAlreadySet)]
+#[test, expected_failure(abort_code = lofi::EAlready)]
 fun a_fake_coin_cannot_open_a_second_vault() {
     let (mut sc, clock) = w::start();
     sc.next_tx(w::team());
     let team = sc.take_from_sender<TeamKey>();
     let mut n = sc.take_shared<Network>();
-    vault::open<FAKE>(&team, &mut n, 1, &clock, sc.ctx());
+    lofi::set_up<FAKE>(&team, &mut n, 1, 1, &clock, sc.ctx());
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EShort)]
+#[test, expected_failure(abort_code = lofi::EShort)]
 fun a_paid_session_needs_the_coins_first() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -499,15 +499,15 @@ fun an_unreviewed_game_cannot_take_lofi() {
     sc.next_tx(w::server());
     let sk = sc.take_from_sender<ServerKey>();
     let n = sc.take_shared<Network>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let g = w::game(&sc, b"ridge-run@1.0.0", &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
     let mut r = round::begin(&sk, &n, sc.ctx());
-    r.train_paid<TLOFI>(&mut a, &v, &g, 2, f(50), &clock);
+    r.skill_upgrade<TLOFI>(&mut a, &v, &g, 2, f(50), &clock);
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::EPrice)]
+#[test, expected_failure(abort_code = lofi::EPrice)]
 fun boosters_cost_the_full_price() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -516,7 +516,7 @@ fun boosters_cost_the_full_price() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ELimit)]
+#[test, expected_failure(abort_code = lofi::ELimit)]
 fun one_skill_holds_thirty_boosters_at_most() {
     let (mut sc, clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -525,7 +525,7 @@ fun one_skill_holds_thirty_boosters_at_most() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ELimit)]
+#[test, expected_failure(abort_code = lofi::ELimit)]
 fun a_hundred_boosters_at_most_in_total() {
     let (mut sc, mut clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -537,7 +537,7 @@ fun a_hundred_boosters_at_most_in_total() {
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ENotReady)]
+#[test, expected_failure(abort_code = lofi::ENotReady)]
 fun booster_coins_wait_three_days() {
     let (mut sc, mut clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -548,13 +548,13 @@ fun booster_coins_wait_three_days() {
     let n = sc.take_shared<Network>();
     let g = w::game(&sc, SWORD, &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
-    vault::ask_back<TLOFI>(&p, &mut a, &g, &clock);
+    lofi::ask_back<TLOFI>(&p, &mut a, &g, &n, &clock);
     w::pass(&mut clock, 3 * w::day() - 1);
-    w::burn(vault::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
+    w::burn(lofi::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
     abort 0
 }
 
-#[test, expected_failure(abort_code = vault::ENothing)]
+#[test, expected_failure(abort_code = lofi::ENothing)]
 fun boosters_cannot_be_collected_twice() {
     let (mut sc, mut clock) = w::start();
     let kaze = w::enlist(&mut sc, &clock, w::ada());
@@ -565,10 +565,10 @@ fun boosters_cannot_be_collected_twice() {
     let n = sc.take_shared<Network>();
     let g = w::game(&sc, SWORD, &n);
     let mut a = sc.take_shared_by_id<Agent>(kaze);
-    vault::ask_back<TLOFI>(&p, &mut a, &g, &clock);
+    lofi::ask_back<TLOFI>(&p, &mut a, &g, &n, &clock);
     w::pass(&mut clock, 3 * w::day());
-    w::burn(vault::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
-    w::burn(vault::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
+    w::burn(lofi::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
+    w::burn(lofi::collect<TLOFI>(&p, &mut a, s(b"scarblade"), &clock, sc.ctx()));
     abort 0
 }
 

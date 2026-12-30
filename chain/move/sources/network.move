@@ -6,6 +6,7 @@ use agents::rules::{Self, Rules};
 use std::string::String;
 use std::type_name::{Self, TypeName};
 use sui::clock::Clock;
+use sui::dynamic_field as df;
 use sui::event;
 use sui::package;
 use sui::table::{Self, Table};
@@ -166,6 +167,11 @@ public(package) fun choose_coin<C>(n: &mut Network) {
     assert!(n.coin.is_none(), ECoinAlreadySet);
     n.coin.fill(type_name::with_defining_ids<C>());
 }
+
+/// Whether the team has set LOFI up through `lofi`. It is a mark on the network that the first package never reads or writes.
+public struct LofiSetUp has copy, drop, store {}
+public(package) fun mark_set_up(n: &mut Network) { df::add(&mut n.id, LofiSetUp {}, true); }
+public(package) fun is_set_up(n: &Network): bool { df::exists(&n.id, LofiSetUp {}) }
 
 // ---- reading ----
 

@@ -13,7 +13,8 @@ use agents::agent::Agent;
 use agents::file::{Self, File};
 use agents::game::Game;
 use agents::network::{Self, Network, ServerKey};
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
+use agents::vault::Vault;
 use std::hash;
 use std::string::String;
 use sui::bcs;
@@ -282,13 +283,17 @@ public fun train_with(r: &mut Round, a: &mut Agent, mentor: &Agent, g: &Game, pl
     s.mentor_mind = p.mind();
 }
 
+/// The first version's skill upgrade. It asked for a `Vault`, which can never exist any more: see `skill_upgrade`.
+public fun train_paid<C>(_r: &mut Round, _a: &mut Agent, _v: &Vault<C>, _g: &Game, _skill: u8, _plan: File, _clock: &Clock) {
+    abort EReviewed
+}
+
 /// A skill upgrade: one extra session that puts one mark on the skill his owner chose. The coins are set aside now and only burned when
-/// the training is delivered.
-public fun train_paid<C>(r: &mut Round, a: &mut Agent, v: &Vault<C>, g: &Game, skill: u8, plan: File, clock: &Clock) {
+/// the training is delivered, and only if it gave him the mark. LOFI has to be on.
+public fun skill_upgrade<C>(r: &mut Round, a: &mut Agent, l: &Lofi<C>, g: &Game, skill: u8, plan: File, clock: &Clock) {
     assert!(g.is_reviewed(), EReviewed);
-    let price = g.rules().burn_price();
-    assert!(price > 0, EPaid);
-    vault::hold<C>(a, v, g, price, clock);
+    assert!(g.rules().burn_price() > 0, EPaid);
+    let price = lofi::hold<C>(a, l, g, clock);
     r.pin_session(a, g, price, skill, plan, clock);
 }
 
@@ -461,21 +466,28 @@ public fun trained_with(
     });
 }
 
-/// The same for a paid one. This is the only moment its coins are burned.
+/// The first version's delivery. See `skill_upgraded`.
 public fun trained_paid<C>(
-    key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, v: &mut Vault<C>, g: &Game, after: File,
+    _key: &ServerKey, _n: &Network, _r: &mut Round, _number: u64, _a: &mut Agent, _v: &mut Vault<C>, _g: &Game, _after: File,
+    _page: File, _credit: vector<u8>, _landed: vector<u16>, _clock: &Clock, _ctx: &mut TxContext,
+) { abort EReviewed }
+
+/// The same for a paid one. The coins are burned only if the training gave him the mark. If he was barred in between, or the mark
+/// could not land anywhere, they go back to his purse.
+public fun skill_upgraded<C>(
+    key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, l: &mut Lofi<C>, g: &Game, after: File,
     page: File, credit: vector<u8>, landed: vector<u16>, clock: &Clock, ctx: &mut TxContext,
 ) {
     let (price, name) = (r.sessions()[number].price, r.sessions()[number].book);
     assert!(price > 0, EPaid);
-    r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock);
-    vault::burn_held(a, v, price, name, ctx);
+    if (r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock)) lofi::burn_held(a, l, price, name, ctx)
+    else lofi::give_back<C>(a, price);
 }
 
 fun deliver(
     r: &mut Round, key: &ServerKey, n: &Network, number: u64, a: &mut Agent, g: &Game, after: File, page: File,
     credit: vector<u8>, landed: vector<u16>, lesson: Option<u8>, clock: &Clock,
-) {
+): bool {
     n.assert_server(key);
     let day = network::day(clock);
     let s = &mut r.sessions_mut()[number];
@@ -495,13 +507,14 @@ fun deliver(
         a.grow_by_session(n.rules(), &g.strengths(), n.middle(), day);
     };
     let kind = a.kind();
-    if (day < a.barred_until()) return;
+    if (day < a.barred_until()) return !paid;
+    let mut marked = true;
     let p = a.progress_mut(name);
     p.roll(day);
     let o = g.rules();
     if (paid) {
         // The skill he paid for. If a match in between moved it out of reach, the next best one he practised.
-        if (!p.add_mark(o, chosen)) { credit.any!(|k| p.add_mark(o, *k)); };
+        marked = p.add_mark(o, chosen) || credit.any!(|k| p.add_mark(o, *k));
     } else if (!p.is_hurt(day)) {
         // One mark for each skill, on his best ones only.
         let mut left = o.session_marks();
@@ -518,6 +531,7 @@ fun deliver(
     };
     if (!paid) p.land(&landed, MOST_LANDINGS);
     p.check_unlocks(g, kind);
+    marked
 }
 
 // ---- if the server never delivers ----
@@ -544,11 +558,14 @@ public fun release_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, 
 }
 
 /// A paid session that never came gives the coins back to his purse.
-public fun release_paid<C>(r: &mut Round, number: u64, a: &mut Agent, _: &Vault<C>, g: &Game, clock: &Clock) {
+public fun release_paid<C>(_r: &mut Round, _number: u64, _a: &mut Agent, _: &Vault<C>, _g: &Game, _clock: &Clock) { abort EReviewed }
+
+/// A paid session that never came gives the coins back to his purse. It works with LOFI off.
+public fun release_upgrade<C>(r: &mut Round, number: u64, a: &mut Agent, _: &Lofi<C>, g: &Game, clock: &Clock) {
     let price = r.sessions()[number].price;
     assert!(price > 0, EPaid);
     r.free_session(number, a, g, clock);
-    vault::give_back<C>(a, price);
+    lofi::give_back<C>(a, price);
 }
 
 fun free_session(r: &mut Round, number: u64, a: &mut Agent, g: &Game, clock: &Clock) {

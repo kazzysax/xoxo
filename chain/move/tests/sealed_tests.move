@@ -5,7 +5,7 @@ module agents::sealed_tests;
 use agents::agent::{Self, Agent, Passport};
 use agents::network::{Network, ServerKey};
 use agents::round::{Self, Round};
-use agents::vault::{Self, Vault};
+use agents::lofi::{Self, Lofi};
 use agents::world::{Self as w, TLOFI, s};
 use std::unit_test::assert_eq;
 use sui::clock::Clock;
@@ -18,14 +18,14 @@ const SWORD: vector<u8> = b"scarblade@1.0.0";
 fun attack(sc: &mut Scenario, clock: &Clock, old: ID, victim: ID, how: u8) {
     sc.next_tx(w::stranger());
     let n = sc.take_shared<Network>();
-    let v = sc.take_shared<Vault<TLOFI>>();
+    let v = sc.take_shared<Lofi<TLOFI>>();
     let g = w::game(sc, SWORD, &n);
     let mut r = sc.take_shared_by_id<Round>(old);
     let mut a = sc.take_shared_by_id<Agent>(victim);
     if (how == 0) round::add_match(&mut r, &g, false)
     else if (how == 1) round::seat(&mut r, &n, &mut a, &g, clock)
     else if (how == 2) round::train(&mut r, &mut a, &g, w::f(99), clock)
-    else round::train_paid<TLOFI>(&mut r, &mut a, &v, &g, 6, w::f(99), clock);
+    else round::skill_upgrade<TLOFI>(&mut r, &mut a, &v, &g, 6, w::f(99), clock);
     ts::return_shared(a);
     ts::return_shared(r);
     ts::return_shared(g);
