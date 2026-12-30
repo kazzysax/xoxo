@@ -24,7 +24,7 @@ export const RULES = { sessionsADay: 1, worth: { session: 1, win: 0.6, loss: 0.3
 export const ENERGY = { full: 100, match: 10, beating: 20, perHour: 100 / 24 }, AWAY = 6; // AWAY: matches he plays on his own, the rest of the bar is his owner's
 export const energy = a => Math.min(ENERGY.full, (a.energy?.left ?? ENERGY.full) + Math.max(0, now() - (a.energy?.at ?? 0)) / 3_600_000 * ENERGY.perHour);
 const spend = (a, n = ENERGY.match) => { a.energy = { left: Math.max(0, energy(a) - n), at: Math.max(now(), a.energy?.at ?? 0) }; };
-export const canPlay = a => energy(a) >= ENERGY.match;
+export const canPlay = a => energy(a) >= ENERGY.match || (a.bought ?? 0) >= ENERGY.match; // his own first, then the bar he was bought
 /** Hours until he has enough for one more match, or until he is full. */
 export const restFor = (a, to = ENERGY.match) => Math.max(0, (to - energy(a)) / ENERGY.perHour);
 export const cost = level => (RULES.costBase + Math.trunc(level / RULES.costStep)) * 100;

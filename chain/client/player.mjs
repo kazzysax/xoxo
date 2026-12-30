@@ -67,13 +67,14 @@ export class Player {
     if (t.FailedTransaction) throw new Error(t.FailedTransaction.status.error?.message ?? 'Sui refused it');
     return t.Transaction;
   }
-  #visit(v) {
+  /** sameKey: signed again for a visit that goes on, so this browser keeps the helper it has. If he doesn't sign, nothing is lost. */
+  #visit(v, sameKey = false) {
     return {
       games: ['scarblade', 'lofi-of-wall-street'],
       days: 7,
       spend: 0,
       ...v,
-      helper: this.#helper(true).toSuiAddress(),
+      helper: this.#helper(!sameKey).toSuiAddress(),
     };
   }
 
@@ -187,6 +188,33 @@ export class Player {
   /** Raises one of his skills in this game by one, for 1 LOFI from his purse. Half is burned, half goes to the Walrus wallet. Twice a day in each game, and no signature. */
   upgrade(agent, game, skill) {
     return this.train(agent, game, { paid: true, skill });
+  }
+  /**
+   * The same, paid from his owner's wallet. An upgrade is paid from the agent's purse, inside what his owner signed for, so this first puts in what is
+   * missing and signs for that price: one signature, which also starts his next 7 days. None when both are already in place.
+   * If the training doesn't come or gives him nothing, the LOFI is back in his purse: `takeOut` brings it home, or the next upgrade uses it.
+   */
+  async raise({ agent, passport, game, skill }) {
+    const [a, purse, vault, g] = await Promise.all([this.agents.agent(agent), this.agents.purse(agent), this.agents.vault(), this.agents.game(game)]),
+      price = BigInt(vault.upgrade_burn),
+      worth = BigInt(vault.price) > BigInt(vault.floor) ? BigInt(vault.price) : BigInt(vault.floor),
+      cents = Number((price * worth + 9_999_999_999_999n) / 10_000_000_000_000n),
+      free = BigInt(purse?.free ?? 0),
+      lofi = price > free ? price - free : 0n,
+      v = a.visit,
+      signed =
+        v &&
+        !a.oldVisit &&
+        Number(v.until_ms) > Date.now() + 60_000 &&
+        Number(v.spend) >= cents &&
+        v.games.includes(g.name) &&
+        v.helper === this.#helper().toSuiAddress();
+    if (!signed) {
+      const visit = this.#visit({ spend: cents }, true);
+      await this.#sign(this.agents.visit({ agent, passport, visit, lofi, sender: this.wallet.address }));
+      await this.ask('/know', { agent });
+    } else if (lofi) await this.fill({ agent, passport, lofi });
+    return this.upgrade(agent, game, skill);
   }
   /** Who can teach in this game, most trained first. With `agent`, only those who can teach him today, and who the server would choose. */
   mentors(game, agent = null) {
