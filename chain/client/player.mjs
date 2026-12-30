@@ -6,6 +6,7 @@ import { Files, browserCache } from './files.mjs';
 import { events } from './events.mjs';
 import { sha256 } from '@noble/hashes/sha2.js';
 import * as kit from '../kit/play.mjs';
+import { plan } from '../kit/boosts.mjs';
 import { highlights } from '../highlights/find.mjs';
 import { moments } from '../highlights/tidy.mjs';
 
@@ -132,6 +133,31 @@ export class Player {
     const { own } = await this.agents.game(game);
     await this.#sign(this.agents.boost({ agent, passport, game, price: own.boost_price, boosts }));
   }
+  /**
+   * He works out by himself where boosters help him most: he tries each set in private matches here, against `rival` or an equal of his own.
+   * marks: how many booster marks to place. Gives { best: { skills, boosts, win }, tried, without }, wins in per cent, and `boosts` fits `boost`.
+   * null where the game has no sets, or he has unlocked none yet.
+   */
+  async plan(agent, game, { marks = 30, rival = null } = {}) {
+    const g = await this.#open(game),
+      seat = async id => {
+        const [a, p] = await Promise.all([this.agents.agent(id), this.agents.progress(id, g.name)]);
+        return (
+          p && {
+            kind: a.kind,
+            mind: await this.files.get(p.mind),
+            marks: p.marks,
+            boost: p.boost,
+            unlocks: p.unlocks,
+            gen: a.general,
+          }
+        );
+      },
+      [me, foe] = await Promise.all([seat(agent), rival && seat(rival)]);
+    if (!me) return null;
+    const out = plan(this.opened.get(g.code.hash), me, { rival: foe, marks, each: Number(g.own.boost_each) });
+    return out.best && out;
+  }
   async askBack({ agent, passport, game }) {
     await this.#sign(this.agents.askBack({ agent, passport, game }));
   }
@@ -175,19 +201,21 @@ export class Player {
     const { record, same, scores } = await this.#replay(round, number, beat);
     return { record, same, scores };
   }
+  /** Reads a game from Sui and opens its file from Walrus, once. */
+  async #open(game, code) {
+    const g = await this.agents.game(game),
+      hash = code ?? g.code.hash;
+    if (!this.opened.has(hash))
+      this.opened.set(hash, kit.openGame(new TextDecoder().decode(await this.files.get({ ...g.code, hash }))).game);
+    return g;
+  }
   async #replay(round, number, beat) {
     const r = await this.agents.round(round),
       m = r.matches[number];
     if (!m) throw new Error('There is no such match in this round');
     if (m.record.blob === '0') throw new Error('This match has no result yet');
-    const opened = async () => {
-      const g = await this.agents.game(m.game);
-      if (!this.opened.has(m.code))
-        this.opened.set(m.code, kit.openGame(new TextDecoder().decode(await this.files.get({ ...g.code, hash: m.code }))).game);
-      return g;
-    };
     const [g, record, ...seats] = await Promise.all([
-      opened(),
+      this.#open(m.game, m.code),
       this.files.getJson(m.record),
       ...m.seats.map(async s => ({
         kind: s.kind,
