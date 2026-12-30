@@ -406,7 +406,16 @@ function go(to, { top = true, replay = null, force = false } = {}) {
 const settled = () => Promise.race([Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
 const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
-function header(a) { $('myid').hidden = !a; $('purse').hidden = !a || N.live; $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
+/** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
+const real = () => !door.review && !!door.me, held = () => (real() ? L.purse.n : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
+function purseChip(a = N.current()) {
+  const p = $('purse'); p.hidden = !(a || real()); if (p.hidden) return;
+  p.innerHTML = `${coin}<b>${purseKnown() ? short(held()) : L.purse.state === 'failed' ? '?' : '\u2026'}</b> <span>LOFI</span>`; p.setAttribute('aria-label', purseKnown() ? `You have ${held().toLocaleString('en')} LOFI` : 'Your LOFI');
+  if (real() && Date.now() - L.purse.at > 30_000) freshPurse();
+}
+const freshPurse = () => L.readPurse(door.login).then(() => { purseChip(); if (open === 'purse' && $('sheet').open) $('sheet-body').innerHTML = purseSheet(); });
+const purseSheet = () => `<i class="lc big" aria-hidden="true"></i><p class="big">${purseKnown() ? (held() ? `You have <b>${held().toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.') : L.purse.state === 'failed' ? 'Sui didn\u2019t answer just now.' : 'Reading your LOFI on Sui.'}</p>${real() ? `${L.purse.state === 'failed' ? '<button type="button" class="btn line" data-act="purse">Try again</button>' : ''}<p class="fine">This is the LOFI at your own address on Sui. Using it here and sending it out open later, so keep the rest where it is for now.</p>${addressRow()}` : '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>'}`;
+function header(a) { $('myid').hidden = !a; purseChip(a); $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); }
 function render() {
   const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
   header(a); if (view === 'land') { $('app').innerHTML = ''; return; }
@@ -427,7 +436,7 @@ function render() {
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : panel(open); if (open === 'about') card(N.current(), 'card4'); const a = N.current(); if (a) $('purse').innerHTML = `${coin}<b>${short(N.state.lofi)}</b> <span>LOFI</span>`; $('purse').setAttribute('aria-label', `${N.state.lofi.toLocaleString('en')} LOFI`); }
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
@@ -550,7 +559,7 @@ document.addEventListener('click', e => {
   switch (b.id) {
     case 'home': return go(view === 'land' && N.current() ? 'land' : ['login', 'create'].includes(view) || view === 'home' ? 'land' : N.current() && view !== 'land' ? 'home' : 'land');
     case 'myid': return openPanel('about');
-    case 'purse': return sheet('LOFI', `<i class="lc big" aria-hidden="true"></i><p class="big">${N.state.lofi ? `You have <b>${N.state.lofi.toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.'}</p><ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>`);
+    case 'purse': if (real()) { if (L.purse.state === 'failed') L.purse.state = 'reading'; void freshPurse(); } return sheet('LOFI', purseSheet(), 'purse');
     case 'sheet-x': return $('sheet').close();
     case 'leave': return closeArena(); case 'skip': return watch?.skip();
     case 'snd': return sound.setMuted(!sound.muted);
