@@ -7,6 +7,7 @@ import { helpOthers, warm, hold } from './load.js';
 import { FACE, SCAR, ME, WALL } from './tiny.js';
 import { idCard, frame } from './card.js';
 import * as L from './live.js'; // the real network, once it's up
+import * as S from './send.js'; // LOFI out of his own wallet
 import { door, onDoor, openDoor, expected, press, pressed, words as doorWords } from './login.js';
 import SHOW from './show.json';
 import KIT from './kit.json';
@@ -414,7 +415,31 @@ function purseChip(a = N.current()) {
   if (real() && Date.now() - L.purse.at > 30_000) freshPurse();
 }
 const freshPurse = () => L.readPurse(door.login).then(() => { purseChip(); if (open === 'purse' && $('sheet').open) $('sheet-body').innerHTML = purseSheet(); });
-const purseSheet = () => `<i class="lc big" aria-hidden="true"></i><p class="big">${purseKnown() ? (held() ? `You have <b>${held().toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.') : L.purse.state === 'failed' ? 'Sui didn\u2019t answer just now.' : 'Reading your LOFI on Sui.'}</p>${real() ? `${L.purse.state === 'failed' ? '<button type="button" class="btn line" data-act="purse">Try again</button>' : ''}<p class="fine">This is the LOFI at your own address on Sui. Using it here and sending it out open later, so keep the rest where it is for now.</p>${addressRow()}` : '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>'}`;
+const purseSheet = () => `<i class="lc big" aria-hidden="true"></i><p class="big">${purseKnown() ? (held() ? `You have <b>${held().toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.') : L.purse.state === 'failed' ? 'Sui didn\u2019t answer just now.' : 'Reading your LOFI on Sui.'}</p>${real() ? `${L.purse.state === 'failed' ? '<button type="button" class="btn line" data-act="purse">Try again</button>' : ''}<p class="fine">This is the LOFI at your own address on Sui. Using it in games opens later.</p>${purseKnown() && held() ? '<button type="button" class="btn" data-act="send">Send LOFI</button>' : ''}${addressRow()}` : '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Burnt.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>'}`;
+/** Sending: what and where, then one look at the whole of it, then the send itself. One at a time, and never twice. */
+let parcel = null, sending = false;
+const back = '<button type="button" class="link" data-act="purse">Back to my LOFI</button>', whole = a => `<b class="whole">${a.match(/.{1,4}/g).map((x, i) => `<i${i < 2 || i > 14 ? ' class="end"' : ''}>${x}</i>`).join('')}</b>`;
+const sendForm = (to = '', n = '') => `<form id="send" class="send" novalidate autocomplete="off"><label>To a Sui address<textarea id="send-to" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="0x">${esc(to)}</textarea></label><label>How much LOFI<input id="send-n" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(n)}"></label><button type="button" class="link" data-act="send-all">All of it</button><p class="fine bad" id="send-note" role="alert"></p><button type="submit" class="btn">Check it</button></form>${back}`;
+const sendLook = p => `<p class="big">Send <b>${p.amount}</b> LOFI?</p><div class="send"><small>To this address</small>${whole(p.to)}<small>Sui’s fee</small><b>${p.fee} SUI at most</b></div><p class="fine">Check every part of the address. Nobody can undo this, not even us.</p><p class="fine bad" id="send-note" role="alert"></p><button type="button" class="btn" data-act="send-now">Send ${p.amount} LOFI</button><button type="button" class="link" data-act="send-edit">Change it</button>`;
+const sendEnd = p => p.state === 'sent' ? `<p class="big"><b>${p.amount}</b> LOFI is sent.</p><div class="send"><small>To this address</small>${whole(p.to)}</div>${back}`
+  : p.state === 'failed' ? `<p class="big">Nothing was sent.</p><p class="fine">Sui didn’t take it, and your LOFI is still yours. Try once more from the start.</p>${back}`
+  : p.state === 'refused' ? `<p class="big">Sui refused it.</p><p class="fine">Your LOFI didn’t move. Sui may have kept its small fee.</p>${back}`
+  : `<p class="big">Sui hasn’t confirmed it yet.</p><p class="fine">It may still go through. Check again here, and don’t send it a second time. Checking can never send it twice.</p><button type="button" class="btn" data-act="send-now">Check again</button>`;
+const sendSheet = (title, body) => sheet(title, body, 'send');
+const sendNote = t => { const n = $('send-note'); if (n) n.textContent = t; else toast(t); };
+const plainly = e => { console.error(e); return e.plain || e.code === 'again' ? e.message : 'Sui didn’t answer, so nothing was sent. Try again.'; };
+async function sendCheck() {
+  if (sending) return; const to = $('send-to').value, n = $('send-n').value, b = $('send').querySelector('[type=submit]'); sending = true; b.disabled = true; b.textContent = 'Checking with Sui'; sendNote('');
+  try { const p = await S.prepare(door.login, to, n); parcel = p; if (open === 'send' && $('sheet').open) sendSheet('Send LOFI', sendLook(p)); }
+  catch (e) { sendNote(plainly(e)); if (b.isConnected) { b.disabled = false; b.textContent = 'Check it'; } }
+  finally { sending = false; }
+}
+async function sendNow() {
+  const p = parcel; if (sending || !p || !['ready', 'unsure'].includes(p.state)) return; sending = true; $$('#sheet-body button').forEach(b => { b.disabled = true; }); const b = document.querySelector('[data-act=send-now]'); if (b) b.textContent = p.state === 'unsure' ? 'Checking' : 'Sending';
+  try { await S.send(door.login, p); if (p.state !== 'unsure') parcel = null; const seen = open === 'send' && $('sheet').open; if (seen) sendSheet('Send LOFI', sendEnd(p)); else toast(p.state === 'sent' ? `${p.amount} LOFI is sent.` : p.state !== 'unsure' ? 'Your LOFI didn’t move.' : 'Sui hasn’t confirmed your LOFI yet. Open LOFI to check.'); L.purse.at = 0; await freshPurse(); }
+  catch (e) { console.error(e); if (open === 'send' && $('sheet').open) sendSheet('Send LOFI', sendLook(p)); sendNote(e.code === 'again' ? e.message : 'Your wallet didn’t sign, so nothing was sent. Try again.'); }
+  finally { sending = false; }
+}
 function header(a) { $('myid').hidden = !a; purseChip(a); $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); }
 function render() {
   const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
@@ -436,7 +461,7 @@ function render() {
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
@@ -484,7 +509,12 @@ async function act(name) {
   if (busy) return telling ? toast('He’s telling you about it.') : undefined;
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
-  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); $('sheet').close(); words = null; return go('login', { force: true }); }
+  if (name === 'purse') return $('purse').click();
+  if (name === 'send') { if (!real()) return; if (sending) return toast('One moment, your last one is still going.'); return sendSheet('Send LOFI', parcel?.state === 'unsure' ? sendEnd(parcel) : sendForm()); }
+  if (name === 'send-edit') return parcel && !sending ? sendSheet('Send LOFI', sendForm(parcel.to, parcel.amount.replaceAll(',', ''))) : undefined;
+  if (name === 'send-now') return sendNow();
+  if (name === 'send-all') { try { const { have, places } = await S.held(door.login); if ($('send-n')) $('send-n').value = S.show(have, places, false); } catch (e) { sendNote(plainly(e)); } return; }
+  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
@@ -567,7 +597,7 @@ document.addEventListener('click', e => {
 });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } const by = /^Arrow(Left|Right)$/.test(e.key) && e.target.tagName !== 'INPUT' ? (e.key === 'ArrowRight' ? 1 : -1) : 0; if (by && view === 'create') choose(pick + by); if (by && view === 'fighter') tryOn(trying + by); });
-document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id !== 'make') return; const nm = $('nm');
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'send') return void sendCheck(); if (e.target.id !== 'make') return; const nm = $('nm');
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
