@@ -23,6 +23,7 @@ const shared = process.env.SHARED ? { store: new Shared(await fakeRedis()) } : {
     dir,
     port: 0,
     every: 0,
+    lobbyWait: 0, // these tests want the house at once; tests/matchmaking.mjs covers the lobby
     log: (...x) => /power went|broken highlight/.test(x.join(' ')) || console.log('      server:', x.join(' ').slice(0, 200)),
     ...shared,
   }),

@@ -12,6 +12,8 @@ export async function begin(login) {
   live.on = true; live.login = login; N.goLive(login.me.address);
   await Promise.all([sync(), houses().catch(e => console.error(e))]);
 }
+/** Logging out: forget this player, so the next login (on this page, any account) reads its own agents again. */
+export function end() { live.on = false; live.login = null; live.houses = []; purse.state = 'new'; purse.n = 0; asking = null; }
 /** Everybody he owns, as they stand on Sui right now. */
 export async function sync() {
   const list = await Promise.all(live.login.me.agents.map(shape)), was = N.state.current;
@@ -23,7 +25,7 @@ export async function again(a) { const e = live.login.me.agents.find(x => x.agen
 const TITLE = { decided: 'What decided it', swing: 'The big swing', turn: 'The turn', comeback: 'The comeback', end: 'The end', finish: 'The finish' };
 function entry(m) {
   const others = m.seats.filter((_, i) => i !== m.seat), at = m.moments?.[0] ?? null, order = [m.seat, ...m.seats.map((_, i) => i).filter(i => i !== m.seat)];
-  return { id: m.round.slice(2, 14) + '-' + m.number, at: num(m.at), game: TAB[m.game] ?? 'scar', away: !!m.away, seen: !m.new, result: m.result, place: m.of > 2 ? m.place : null, rivals: others.map(s => ({ name: s.name, kind: s.kind })), scores: order.map(i => num(m.scores[i])), words: m.words,
+  return { id: m.round.slice(2, 14) + '-' + m.number, at: num(m.at), game: TAB[m.game] ?? 'scar', away: !!m.away, seen: !m.new, result: m.result, place: m.of > 2 ? m.place : null, rivals: others.map(s => ({ name: s.name, kind: s.kind, house: s.house === undefined ? undefined : !!s.house })), scores: order.map(i => num(m.scores[i])), words: m.words,
     hl: at ? { title: TITLE[at.kind] ?? 'The big moment', line: at.words, from: at.from, to: at.to } : { title: 'The last moves', line: m.words, from: Math.max(0, m.beats - 4), to: m.beats - 1 }, tape: null, chain: { round: m.round, number: m.number, seat: m.seat } };
 }
 async function shape(e) {
@@ -56,7 +58,8 @@ const tenths = p => p.marks.map((v, k) => v * 10 + (p.tenths[k] ?? 0));
 /** One match on the network. Gives back what the screens show after a duel, read from what changed on Sui. */
 export async function play(a, game, rival = null) {
   const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), done = await P().play(a.chain.agent, gameId(game), rival ?? undefined);
-  await again(a); const m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); if (!m) throw new Error('The match is played, and its record is on its way. Look in Replays in a minute.');
+  let m = null; for (let i = 0; i < 5 && !m; i++) { if (i) await new Promise(r => setTimeout(r, 1500)); await again(a); m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); } // a match another player's call made may take a moment to be listed
+  if (!m) throw new Error('The match is played, and its record is on its way. Look in Replays in a minute.');
   m.seen = true; P().seen(a.chain.agent).catch(() => {});
   const x = tenths(was), y = tenths(a.p), got = [], gone = []; y.forEach((v, k) => { if (v > x[k]) got.push({ k, n: v - x[k] }); else if (v < x[k]) gone.push({ k, n: x[k] - v }); });
   return { kind: 'match', entry: m, rival: { id: null, ...m.rivals[0] }, chosen: !!rival, scores: m.scores, won: m.result === 'won', lost: m.result === 'lost', got, gone, medals: a.p.medals - was.medals, hurt: a.p.injuredUntil > was.injuredUntil, lessonMark: null, free: m.result === 'lost' && was.wins + was.losses + was.draws === 0, page: a.diary[0] ?? { words: m.words } };

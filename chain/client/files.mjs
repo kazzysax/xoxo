@@ -36,6 +36,56 @@ export class FileGone extends Error {
   }
 }
 
+/** The first answer that is not null, or null when every one of them is. */
+function firstGood(list) {
+  return new Promise(done => {
+    let left = list.length;
+    if (!left) return done(null);
+    for (const p of list)
+      p.then(
+        v => (v ? done(v) : --left || done(null)),
+        () => --left || done(null),
+      );
+  });
+}
+
+/** A small store of files in the browser's IndexedDB, newest kept. Returns null where there is none (a server, a private window). */
+export function browserDisk({ name = 'xoxo-files', most = 400 } = {}) {
+  if (typeof indexedDB === 'undefined') return null;
+  let open = null;
+  const db = () =>
+    (open ??= new Promise((ok, no) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('f');
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    }).catch(e => ((open = null), Promise.reject(e))));
+  const run = async (mode, f) => {
+    const store = (await db()).transaction('f', mode).objectStore('f');
+    return new Promise((ok, no) => {
+      const q = f(store);
+      q.onsuccess = () => ok(q.result);
+      q.onerror = () => no(q.error);
+    });
+  };
+  let wrote = 0;
+  return {
+    get: async key => (await run('readonly', s => s.get(key)))?.bytes ?? null,
+    async put(key, bytes) {
+      await run('readwrite', s => s.put({ bytes, at: Date.now() }, key));
+      if (++wrote % 50 === 0) await this.prune();
+    },
+    async prune() {
+      const keys = await run('readonly', s => s.getAllKeys());
+      if (keys.length <= most) return;
+      const all = await run('readonly', s => s.getAll());
+      const old = keys.map((k, i) => [k, all[i].at]).sort((a, b) => a[1] - b[1]).slice(0, keys.length - most);
+      for (const [k] of old) await run('readwrite', s => s.delete(k));
+    },
+    clear: () => run('readwrite', s => s.clear()),
+  };
+}
+
 export class Files {
   /**
    * walrus: a Sui client extended with @mysten/walrus. signer: only needed to write.
@@ -50,9 +100,13 @@ export class Files {
     keep = 500,
     fetcher = (...a) => fetch(...a),
     timeout = 15000,
+    disk,
   }) {
     Object.assign(this, { client, signer, readers, epochs, keep, fetcher, timeout });
     this.near = new Map();
+    this.flying = new Map();
+    /** Files are named by their own hash, so a copy kept in this browser can never be out of date. null where there is no IndexedDB. */
+    this.disk = disk === undefined ? browserDisk() : disk;
   }
 
   /** Saves files and gives back what Sui needs: { blob, hash, until }, in the same order. Same bytes, same entry. More files than fit in one save go in several. */
@@ -98,11 +152,31 @@ export class Files {
     return names.map(hash => ({ blob: blobIdToInt(blobId).toString(), hash, until, object: blobObject.id }));
   }
 
-  /** Gives the bytes, or throws a FileGone that says why. */
-  async get(file) {
-    const id = blobIdFromInt(BigInt(file.blob)),
-      key = id + '/' + file.hash;
-    if (this.near.has(key)) return this.near.get(key);
+  /** Gives the bytes, or throws a FileGone that says why. The same file asked for twice at once is fetched once. */
+  get(file) {
+    const key = blobIdFromInt(BigInt(file.blob)) + '/' + file.hash;
+    if (this.near.has(key)) return Promise.resolve(this.near.get(key));
+    if (!this.flying.has(key)) this.flying.set(key, this.#fetch(file, key).finally(() => this.flying.delete(key)));
+    return this.flying.get(key);
+  }
+  /** Fetches files ahead of time, a few at once, so a replay opens from memory. Never throws: a file that fails is simply fetched again when it is needed. */
+  async warm(files, { width = 4, onProgress } = {}) {
+    const list = [...new Map(files.filter(Boolean).map(f => [f.blob + '/' + f.hash, f])).values()];
+    let done = 0, at = 0;
+    const one = async () => {
+      while (at < list.length) {
+        const f = list[at++];
+        await this.get(f).catch(() => {});
+        onProgress?.(++done, list.length);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(width, list.length) }, one));
+    return list.length;
+  }
+  async #fetch(file, key) {
+    const id = key.split('/')[0];
+    const stored = await this.disk?.get(key).catch(() => null);
+    if (stored && hashOf(stored) === file.hash) return this.#remember(id, file.hash, stored, false);
     let state = 'unreachable',
       detail = '';
     const good = b => {
@@ -110,19 +184,24 @@ export class Files {
       state = 'changed';
       return false;
     };
-    for (const r of this.readers) {
-      try {
-        const a = await this.fetcher(`${r}/v1/blobs/by-quilt-id/${id}/${file.hash}`, {
-          signal: AbortSignal.timeout(this.timeout),
-        });
-        if (a.ok) {
-          const b = new Uint8Array(await a.arrayBuffer());
-          if (good(b)) return this.#remember(id, file.hash, b);
-        } else if (a.status === 404 && state === 'unreachable') state = 'missing';
-      } catch (e) {
-        detail = e.message;
-      }
-    }
+    // Every reader is asked at once and the first good answer wins, so one slow aggregator never holds up a fast one.
+    const hit = await firstGood(
+      this.readers.map(async r => {
+        try {
+          const a = await this.fetcher(`${r}/v1/blobs/by-quilt-id/${id}/${file.hash}`, {
+            signal: AbortSignal.timeout(this.timeout),
+          });
+          if (a.ok) {
+            const b = new Uint8Array(await a.arrayBuffer());
+            if (good(b)) return b;
+          } else if (a.status === 404 && state === 'unreachable') state = 'missing';
+        } catch (e) {
+          detail = e.message;
+        }
+        return null;
+      }),
+    );
+    if (hit) return this.#remember(id, file.hash, hit);
     if (this.client?.walrus) {
       try {
         // straight from the storage nodes, with nobody in between
@@ -190,8 +269,9 @@ export class Files {
     return Number((await this.client.walrus.getBlobObject(objectId)).storage.end_epoch);
   }
 
-  #remember(id, hash, b) {
+  #remember(id, hash, b, save = true) {
     this.near.set(id + '/' + hash, b);
+    if (save) this.disk?.put(id + '/' + hash, b).catch(() => {});
     if (this.near.size > this.keep) this.near.delete(this.near.keys().next().value);
     return b;
   }

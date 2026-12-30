@@ -1,0 +1,21 @@
+// The file reader: a file asked for twice is fetched once, the disk copy is used before the network, and a bad copy is refused.
+import { Files, hashOf } from '../client/files.mjs';
+import { blobIdToInt } from '../client/files.mjs';
+const bytes = new TextEncoder().encode('a match'), hash = hashOf(bytes), blob = blobIdToInt('zIue54QHmmXw31PpoZkVnNAktSAJBg7I').toString();
+let calls = 0;
+const fetcher = async () => (calls++, await new Promise(r => setTimeout(r, 20)), new Response(bytes));
+const mem = new Map(), disk = { get: async k => mem.get(k) ?? null, put: async (k, v) => void mem.set(k, v) };
+const ok = (n, c) => { if (!c) { console.log('FAIL ', n); process.exit(1); } console.log('ok   ', n); };
+const f = new Files({ client: null, readers: ['http://a', 'http://b'], fetcher, disk }), file = { blob, hash };
+await Promise.all([f.get(file), f.get(file), f.get(file)]);
+ok('three asks at once go out as one fetch per reader', calls === 2);
+await new Promise(r => setTimeout(r, 5));
+ok('the file is kept on disk', mem.size === 1);
+const g = new Files({ client: null, readers: ['http://a'], fetcher: async () => { throw new Error('offline'); }, disk });
+ok('a new page reads it from disk with the network down', hashOf(await g.get(file)) === hash);
+mem.set([...mem.keys()][0], new TextEncoder().encode('tampered'));
+const h = new Files({ client: null, readers: ['http://a'], fetcher, disk }); calls = 0;
+ok('a bad disk copy is ignored', hashOf(await h.get(file)) === hash && calls === 1);
+const seen = []; await new Files({ client: null, readers: ['http://a'], fetcher, disk: null }).warm([file, file, { blob, hash: 'x' }], { onProgress: (d, n) => seen.push(d + '/' + n) });
+ok('warm reports progress and never throws', seen.join() === '1/2,2/2');
+console.log('all ok');
