@@ -19,11 +19,11 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     },
     {
-      "source": "/((?!part-|first-|page-|app-).*)\\.(js|css|html|json|txt)",
+      "source": "/((?!part-|first-|page-|app-|extras-).*)\\.(js|css|html|json|txt)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
     },
     {
-      "source": "/(part|first|page|app)-([A-Za-z0-9]+)\\.(js|css)",
+      "source": "/(part|first|page|app|extras)-([A-Za-z0-9]+)\\.(js|css)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {

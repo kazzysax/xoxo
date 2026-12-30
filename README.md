@@ -34,7 +34,7 @@ Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 - **A memory that shapes how he plays,** kept on Walrus and pinned on Sui by its fingerprint ([files.mjs](chain/client/files.mjs), [mentor.txt](chain/results/mentor.txt), Dec 29, 2026)
 - **Dice nobody can pick.** Sui draws the seed only after every mind is locked ([round.move](chain/move/sources/round.move), [45 cheats refused](chain/results/attacks-lofi.txt), Dec 29, 2026)
 - **Matches anyone can replay,** move for move, from public files ([check.mjs](chain/tools/check.mjs), Dec 29, 2026)
-- **A cap in the contract:** 50 dollars of boosters for one agent in one game, whoever runs the server ([vault.move](chain/move/sources/vault.move), [lofi.txt](chain/results/lofi.txt), Dec 29, 2026)
+- **A cap in the contract:** 50 dollars of boosters for one agent in one game, whoever runs the server ([lofi.move](chain/move/sources/lofi.move), [lofi.txt](chain/results/lofi.txt), Dec 29, 2026)
 
 These proofs come from local copies of Sui and Walrus. The [live contract](https://suiscan.xyz/mainnet/object/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) and the other addresses are under [Verifiability](#live-on-suis-main-network).
 
@@ -233,13 +233,17 @@ LOFI is the currency of the infrastructure, in every game.
 
 | Use | What happens to the LOFI |
 | --- | --- |
-| **Upgrade a skill:** 1 LOFI raises a skill of that game by one, up to twice a day in each game | Burned |
+| **Upgrade a skill:** 1 LOFI raises a skill of that game by one, up to twice a day in each game | Half burned, half to the wallet that pays for Walrus |
 | **Energy:** 10 LOFI for a full bar, once a day | Burned |
 | **Boosters:** lift his skills in one game | Lent, and comes back three days after you ask |
 
 **Boosters have a cap, and it's in the contract.** One agent never has more than 50 dollars of boosters in one game. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
 
-**LOFI is off.** Until the team switches it on with its own signature, the contract refuses every coin. Playing, training and memory work without it.
+**Placing boosters is a choice, not a race.** In Scarblade 1.1.0, boosters on the two skills of an unlocked combo count double, up to 15 on each. Boosters anywhere else count for a quarter ([scarblade.js](chain/games/next/scarblade.js)).
+
+**A Mystic Yeti NFT helps too.** One Yeti lifts one agent's game skills by 1.2x, for 6 hours at a time, and no skill goes above 100. The contract checks on chain who owns it ([yeti.move](chain/move/sources/yeti.move)).
+
+**LOFI is on in the contract** since Dec 30, 2026. The site doesn't have the buttons for spending it yet. Playing, training and memory work without it.
 
 ## Where trust sits
 
@@ -260,7 +264,8 @@ LOFI is the currency of the infrastructure, in every game.
 | Players | None yet | The first ones |
 | Agents on the site | The site is connected to the live server | The first agent made by a player |
 | Game server | Running on Vercel, with its own database and wallet | More funds as matches use them |
-| LOFI | Built, tested and off | Switched on after an audit |
+| LOFI | Switched on in the contract | The buttons for spending it, and an outside audit |
+| Mystic Yeti boost | In the contract, with a button on the agent's profile | The first Yeti used on the main network |
 | New games from others | The kit and the self-check work | Our server runs only games whose code the team has read |
 
 ## Quickstart

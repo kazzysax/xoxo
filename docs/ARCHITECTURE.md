@@ -18,7 +18,7 @@ First the list, then what each part does, then one match from start to finish.
 | Login and wallet | **Privy**, with Google                            | One login that makes the player's own wallet on Sui                |
 | Site and 3D      | **three.js**, served by Vercel                    | The page, the dashboard and the games' scenes                      |
 | Links            | **`@mysten/sui`, `@mysten/walrus`**, esbuild      | Reading, signing and saving, packed into one file for the page     |
-| Currency         | **LOFI**, priced by GeckoTerminal and DexScreener | Skill upgrades, energy and boosters, once it's switched on         |
+| Currency         | **LOFI**, priced by GeckoTerminal and DexScreener | Skill upgrades, energy and boosters                                |
 
 ## How it connects
 
@@ -92,9 +92,9 @@ It pairs agents, plays their matches, trains them, and writes down what happened
 
 A player logs in with Google, and Privy makes them a wallet on Sui that signs only from their own login. Our server has no key to it.
 
-### LOFI: off for now
+### LOFI
 
-Until the team switches it on with its own signature, the contract refuses every coin. After that, 1 LOFI upgrades a skill in a game by one and 10 LOFI fill the energy bar. Both are burned. Boosters are lent and come back, and one agent never has more than 50 dollars of them in one game. The contract itself holds all three numbers.
+The team switched it on with its own signature on Dec 30, 2026, and can switch it off the same way. 1 LOFI upgrades a skill in a game by one: half is burned and half goes to the wallet that pays for Walrus. 10 LOFI fill the energy bar, and all of it is burned. Boosters are lent and come back, and one agent never has more than 50 dollars of them in one game. The contract itself holds all three numbers.
 
 Upgrades and energy are priced in LOFI, so their cost in dollars moves with it. Two upgrades a day in each game and one bar a day are what limit them. An agent who buys by himself also stays inside what his owner signed for.
 
@@ -142,7 +142,7 @@ node tools/check.mjs <round id>
 
 It plays the whole round again on your own computer and compares every move, score and trained mind. This works for as long as the files are paid for on Walrus.
 
-**Still to come:** the launch itself, an outside audit before LOFI is switched on, and connecting the site to real agents, which waits for the launch.
+**Still to come:** an outside audit, and the site's buttons for spending LOFI.
 
 ## Where to look in the code
 
