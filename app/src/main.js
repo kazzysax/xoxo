@@ -614,7 +614,7 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
 coinStrip().then(u => document.documentElement.style.setProperty('--coin', `url(${u})`)).catch(e => console.error(e)); // the small LOFI coins
-window.app = { N, go, act, enter, SHOW, clock, shows, openArena, get watch() { return watch; }, get table() { return table; }, get view() { return view; } };
+window.app = { N, live: L.live, go, act, enter, SHOW, clock, shows, openArena, get watch() { return watch; }, get table() { return table; }, get view() { return view; } };
 /** Called by the first page: a press on its buttons, a player who is still logged in, or one who comes back from Google. */
 export async function start(to, step) {
   if (door.back || pressed) to = 'login'; else if (to === 'login' && N.current()) to = 'home';
