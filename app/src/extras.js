@@ -1,4 +1,4 @@
-// In-game skills (with boosters and the Yeti boost), where the agent is, and the Yeti bind.
+// Where the agent is, the Yeti bind, and the skills each seat had in a past match. His skills today are inside each game (main.js, panelSkills).
 // Self-contained on purpose: the page's own bundle only has to expose `window.app` (N and live). Loaded as <script type="module" src="extras.js">.
 // It reads only. The one thing it can send is yeti::bind / unbind, and only when the upgraded contract is live (see yetiLive()).
 const GAMES = { scar: 'Scarblade', wall: 'Lofi of Wall Street' }, WALL = ['Haggling', 'Building', 'Collecting'];
@@ -22,9 +22,6 @@ export function skillsHtml(g, marks, boost, yeti, who = '') {
   if (!rows.length) return '<p class="sk-none">No skills yet in this game.</p>';
   return `<div class="sk-game" data-g="${g}"><h4>${GAMES[g]}${yeti ? ' <em class="yb">Yeti 1.2×</em>' : ''}</h4><ul>${rows.map((r, k) => `<li title="${esc(nm[k] ?? 'Skill ' + (k + 1))} ${r[0]}${r[1] ? ' + ' + r[1] + ' booster' : ''}${r[2] ? ' + ' + r[2] + ' Yeti' : ''} = ${r[3]}"><span class="n">${esc(nm[k] ?? 'Skill ' + (k + 1))}</span><span class="v">${chips(r)}${r[1] || r[2] ? ` <small>= ${r[3]}</small>` : ''}</span><u style="--w:${r[3]}%;--b:${Math.min(100, r[0])}%"></u></li>`).join('')}</ul></div>`;
 }
-const miniBars = (sets, who) => `<span class="sk-mini" aria-hidden="true">${sets.map(s => sums(s.marks, s.boost, s.yeti).map(r => `<u style="--h:${Math.max(6, r[3])}%" class="${r[2] ? 'y' : r[1] ? 'b' : ''}"></u>`).join('')).join('<s></s>')}</span>`;
-const box = (label, sets, tail = '') => `<details class="sk"><summary><span class="sk-t">${label}</span>${miniBars(sets)}</summary><div class="sk-body">${sets.map(s => skillsHtml(s.g, s.marks, s.boost, s.yeti)).join('')}${tail}<p class="sk-fine">Only this game's own skills. The five core skills are not shown here.</p></div></details>`;
-
 // ---- what the page has about an agent ----
 const cache = new Map();
 /** The server's own /agent answer (read-only): wall marks and boosters, the visit, barred, energy, and the lobby if the server says. */
@@ -38,14 +35,6 @@ async function yeti(a) {
   let v = null; try { const y = await player().agents.yeti?.('0x' + a.id); if (y && Number(y.until_ms) > Date.now()) v = { nft: y.nft, owner: y.owner, until: Number(y.until_ms) }; } catch { /* the old contract has no yeti */ }
   yetiOf.set(a.id, { at: Date.now(), v }); return v;
 }
-export async function setsOf(a) {
-  const r = await raw(a), y = await yeti(a), n = N().SKILLS.length;
-  const sc = r?.games?.scarblade ?? { marks: a.p.marks, boost: a.p.boost }, wl = r?.games?.['lofi-of-wall-street'];
-  const out = [{ g: 'scar', marks: sc.marks.map(Number), boost: sc.boost.map(Number), yeti: !!y }];
-  if (wl) out.push({ g: 'wall', marks: wl.marks.map(Number), boost: wl.boost.map(Number), yeti: !!y });
-  return { sets: out, y, r, n };
-}
-
 // ---- where he is ----
 const dateOf = ms => new Date(ms).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export function where(a, r, busy) {
@@ -62,8 +51,8 @@ export function where(a, r, busy) {
 const busy = () => (document.querySelector('#toast.on')?.textContent.includes('Looking for an opponent') ? 'lobby' : /^(scar|wall)$/.test(document.body.dataset.view) && window.app?.watch ? 'match' : null);
 
 async function fill(host, a) {
-  const { sets, y, r } = await setsOf(a), w = where(a, r, busy());
-  host.innerHTML = `<p class="where ${w[0]}" role="status"><i></i>${esc(w[1])}</p>${box('Skills', sets)}${y ? `<p class="sk-fine">A Yeti is bound until ${dateOf(y.until)}.</p>` : ''}`;
+  const r = await raw(a), y = await yeti(a), w = where(a, r, busy()); // his skills in each game are inside that game
+  host.innerHTML = `<p class="where ${w[0]}" role="status"><i></i>${esc(w[1])}</p>${y ? `<p class="sk-fine">A Yeti is bound until ${dateOf(y.until)}.</p>` : ''}`;
 }
 /** A past match: his seat and the rivals', as the round record on Sui has them. */
 async function fillMatch(host, m) {
@@ -141,11 +130,11 @@ async function yetiAct(kind) {
   } catch (e) { say(e.said ?? e.message ?? 'That did not go through.'); } finally { busyY = null; }
 }
 async function yetiHost() {
-  const a = me(), sb = document.querySelector('#sheet-body'); if (!a || !live()?.login?.me || !sb || !sb.querySelector('.holder') || sb.querySelector('.yeti-box')) return;
+  const a = me(), sb = document.querySelector('#sheet-body'); if (!a || !live()?.login?.me || !sb || !sb.querySelector('.holder') || sb.querySelector('.yeti-slot')) return; // the slot goes in first: the box takes a moment, and one is enough
   const t = sb.querySelector('.sk-host') ?? sb.querySelector('.holder'), tmp = document.createElement('div'); tmp.className = 'yeti-slot'; t.after(tmp); tmp.innerHTML = await yetiBox(a);
 }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-yeti]'); if (b) { e.preventDefault(); yetiAct(b.dataset.yeti); } });
 
 let tick = null;
 new MutationObserver(() => { clearTimeout(tick); tick = setTimeout(() => { if (!N() || !me()) return; pastRows(); agentHosts().then(yetiHost).catch(e => console.error(e)); }, 150); }).observe(document.documentElement, { childList: true, subtree: true });
-window.xoxoExtras = { sums, where, bindTx, yetiLive, setsOf };
+window.xoxoExtras = { sums, where, bindTx, yetiLive };

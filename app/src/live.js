@@ -4,25 +4,31 @@
 import * as N from './net.js';
 const DAY = 86_400_000, BOOK = { scar: 'scarblade', wall: 'lofi-of-wall-street' }, TAB = { scarblade: 'scar', 'lofi-of-wall-street': 'wall' };
 const zeros = n => new Array(n).fill(0), num = v => Number(v ?? 0), b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 4096) s += String.fromCharCode(...bytes.subarray(i, i + 4096)); return btoa(s); };
-export const live = { on: false, login: null, houses: [], lofi: false, boost: 0 }, ONE = 1e9; // lofi: the contract has LOFI switched on. boost: what one booster mark costs there
+export const live = { on: false, login: null, houses: [], lofi: false, own: {}, trains: false }, ONE = 1e9; // trains: the server knows which coin LOFI is, so it can pay for an upgrade from his purse. Without that every LOFI call here broke before anything was signed.
+// lofi: the contract has LOFI switched on. own: each game's own rules there (what one booster mark costs, upgrades a day)
 const P = () => live.login.me.player, G = () => live.login.net.agents.games, gameId = g => G()[Object.keys(G()).find(k => k.split('@')[0] === BOOK[g])];
 
 /** Called once he is logged in and the network is up. Fills N.state with the player's own agents. */
 export async function begin(login) {
-  live.on = true; live.login = login; live.lofi = P().agents.lofi; N.goLive(login.me.address);
-  live.ready = houses().catch(e => console.error(e)); // two dozen rivals to read: only Scarblade has to wait for them
-  if (live.lofi) live.boost = await P().agents.game(gameId('scar')).then(g => num(g.own.boost_price) / ONE).catch(e => { console.error(e); return 0; });
+  live.on = true; live.login = login; live.lofi = P().agents.lofi; const A = P().agents.a; live.trains = !!A.coin; A.coin ??= LOFI; N.goLive(login.me.address);
+  live.ready = houses().catch(e => console.error(e)); // two dozen rivals to read: nobody waits for them, they join the list in Scarblade when they're here
+  if (live.lofi) await Promise.all(Object.keys(BOOK).filter(gameId).map(g => rules(g).catch(e => console.error(e))));
   await sync();
 }
 /** Logging out: forget this player, so the next login (on this page, any account) reads its own agents again. */
-export function end() { live.on = false; live.login = null; live.houses = []; live.lofi = false; live.boost = 0; purse.state = 'new'; purse.n = 0; asking = null; }
+export function end() { live.on = false; live.login = null; live.houses = []; live.lofi = false; live.own = {}; purse.state = 'new'; purse.n = 0; asking = null; }
+/** What LOFI buys in one game, as the game's own rules on Sui have it. */
+const rules = async g => { const o = (await P().agents.game(gameId(g))).own; return (live.own[g] = { price: num(o.boost_price) / ONE, each: num(o.boost_each), most: num(o.boost_most), ups: num(o.burns_a_day), top: num(o.ceiling), lead: num(o.lead) }); };
+/** The fighter each agent goes in as: this browser remembers it, so nobody chooses twice. */
+const LOOKS = 'xoxo.looks', looks = () => { try { return JSON.parse(localStorage.getItem(LOOKS)) ?? {}; } catch { return {}; } };
+export function dress(a, k) { a.look = k; try { localStorage.setItem(LOOKS, JSON.stringify({ ...looks(), [a.id]: k })); } catch {} }
 /** Everybody he owns, as they stand on Sui right now. */
 export async function sync() {
   const list = await Promise.all(live.login.me.agents.map(shape)), was = N.state.current;
   N.state.agents = list; N.state.current = list.some(a => a.id === was) ? was : list[0]?.id ?? null; return N.current();
 }
 /** One agent read again after he played or trained. The object stays the same one, so the screens keep hold of him. */
-export async function again(a) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e); for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b); }
+export async function again(a) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e), look = a.look; for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b, look !== undefined && { look }); }
 
 const TITLE = { decided: 'What decided it', swing: 'The big swing', turn: 'The turn', comeback: 'The comeback', end: 'The end', finish: 'The finish' };
 function entry(m) {
@@ -30,19 +36,20 @@ function entry(m) {
   return { id: m.round.slice(2, 14) + '-' + m.number, at: num(m.at), game: TAB[m.game] ?? 'scar', away: !!m.away, seen: !m.new, result: m.result, place: m.of > 2 ? m.place : null, rivals: others.map(s => ({ name: s.name, kind: s.kind, house: s.house === undefined ? undefined : !!s.house })), scores: order.map(i => num(m.scores[i])), words: m.words,
     hl: at ? { title: TITLE[at.kind] ?? 'The big moment', line: at.words, from: at.from, to: at.to } : { title: 'The last moves', line: m.words, from: Math.max(0, m.beats - 4), to: m.beats - 1 }, tape: null, chain: { round: m.round, number: m.number, seat: m.seat } };
 }
+const back = l => (l?.ready_ms ? { amount: num(l.coins) / ONE, readyAt: num(l.ready_ms) } : null);
 async function shape(e) {
-  const p = P(), [d, diary, list, pocket, lent] = await Promise.all([p.ask('/agent?id=' + e.agent), p.diary(e.agent, 20).catch(() => ({ pages: [] })), p.matches(e.agent, { limit: 30 }).catch(() => ({ matches: [] })), live.lofi ? p.agents.purse(e.agent).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.scar).catch(() => null) : null]);
+  const p = P(), [d, diary, list, pocket, lent, lentWall, yeti] = await Promise.all([p.ask('/agent?id=' + e.agent), p.diary(e.agent, 20).catch(() => ({ pages: [] })), p.matches(e.agent, { limit: 30 }).catch(() => ({ matches: [] })), live.lofi ? p.agents.purse(e.agent).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.scar).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.wall).catch(() => null) : null, p.agents.yeti?.(e.agent).catch(() => null)]), look = looks()[e.agent.replace(/^0x/, '')];
   const s = d.games[BOOK.scar] ?? null, w = d.games[BOOK.wall] ?? null, n = N.SKILLS.length, day = Math.floor(Date.now() / DAY), today = s && s.day === day;
   const mind = s ? await p.files.get(s.mind).then(x => b64(new Uint8Array(x))).catch(() => N.newbornMind(e.kind)) : N.newbornMind(e.kind);
   const scar = diary.pages.find(x => x.scar !== undefined)?.scar ?? null, full = d.energy.full || 100;
   return {
     chain: e, owner: live.login.me.address, id: e.agent.replace(/^0x/, ''), name: e.name, kind: e.kind, born: num(d.born_ms), general: d.general ?? e.general, points: d.points ?? zeros(5), best: d.best, rating: d.rating, counts: [], day, sessions: 0, matches: 0, played: 0, lesson: null,
-    energy: { left: d.energy.left / full * 100, at: Date.now() }, bought: num(d.energy.bought), filled: num(d.bought_day), pocket: num(pocket?.free) / ONE, joined: !!s,
+    energy: { left: d.energy.left / full * 100, at: Date.now() }, bought: num(d.energy.bought), filled: num(d.bought_day), pocket: num(pocket?.free) / ONE, joined: !!s, yeti: num(yeti?.until_ms), ...(look !== undefined && { look }),
     scar: scar && scar.game === BOOK.scar && scar.left > 0 ? { name: scar.rival?.name, id: scar.rival?.agent, left: scar.left } : null,
     diary: diary.pages.map((x, i, all) => ({ number: x.number ?? diary.written - i, at: num(x.at), kind: x.kind, words: own(x.words ?? ''), why: x.why, id: i ? all[i - 1].before?.hash ?? '' : d.diary?.hash ?? '', before: x.before?.hash ?? null })),
     log: list.matches.map(entry), away: { on: d.away.on, keep: d.away.keep, games: { scar: d.away.games.includes(BOOK.scar), wall: d.away.games.includes(BOOK.wall) } },
-    games: w ? { [BOOK.wall]: { played: w.wins + w.losses + w.draws, wins: w.wins, sessions: w.sessions, today: w.day === day ? w.own_today : 0 } } : {},
-    p: { mind, marks: s ? s.marks.map(num) : zeros(n), tenths: s ? s.tenths.map(num) : zeros(n), boost: s ? s.boost.map(num) : zeros(n), landed: s ? s.landed.map(num) : zeros(4), unlocks: num(s?.unlocks), medals: num(s?.medals), sessions: num(s?.sessions), wins: num(s?.wins), losses: num(s?.losses), draws: num(s?.draws), injuredUntil: num(s?.injured_until), lessonSkill: null, day, ownToday: today ? s.own_today : 0, burnsToday: today ? s.burns_today : 0, lessonsToday: today ? s.lessons_today : 0, paidToday: 0, chosenToday: 0, rivalsToday: [], ups: today ? num(s.burns_today) : 0, upDay: day, returning: lent?.ready_ms ? { amount: num(lent.coins) / ONE, readyAt: num(lent.ready_ms) } : null },
+    games: w ? { [BOOK.wall]: { played: w.wins + w.losses + w.draws, wins: w.wins, sessions: w.sessions, today: w.day === day ? w.own_today : 0, marks: w.marks.map(num), boost: w.boost.map(num), ups: w.day === day ? num(w.burns_today) : 0, hurt: num(w.injured_until) >= day && num(w.injured_until) > 0, returning: back(lentWall) } } : {},
+    p: { mind, marks: s ? s.marks.map(num) : zeros(n), tenths: s ? s.tenths.map(num) : zeros(n), boost: s ? s.boost.map(num) : zeros(n), landed: s ? s.landed.map(num) : zeros(4), unlocks: num(s?.unlocks), medals: num(s?.medals), sessions: num(s?.sessions), wins: num(s?.wins), losses: num(s?.losses), draws: num(s?.draws), injuredUntil: num(s?.injured_until), lessonSkill: null, day, ownToday: today ? s.own_today : 0, burnsToday: today ? s.burns_today : 0, lessonsToday: today ? s.lessons_today : 0, paidToday: 0, chosenToday: 0, rivalsToday: [], ups: today ? num(s.burns_today) : 0, upDay: day, returning: back(lent) },
   };
 }
 /** The network writes about him; on his own screens he speaks for himself. */
@@ -93,31 +100,37 @@ async function spend(a, need, fn) {
   try { return await fn(P()); } catch (e) { throw /gift only covers|gas/i.test(e.message ?? '') ? Object.assign(said('Sui needs a small fee for this one. Send about 0.05 SUI to your XOXO address and try again.'), { cause: e }) : e; }
   finally { purse.at = 0; }
 }
+/** What he has of his own in one game: his skills there, his boosters, and how many upgrades he can still have today. Null before he has been in. */
+export function part(a, g) {
+  const o = live.own[g]; if (g === 'scar') return a.joined ? { marks: a.p.marks, boost: a.p.boost, returning: a.p.returning, hurt: N.injured(a), left: Math.max(0, (o?.ups ?? 0) - a.p.burnsToday) } : null;
+  const w = a.games[BOOK[g]]; return w ? { marks: w.marks, boost: w.boost, returning: w.returning, hurt: w.hurt, left: Math.max(0, (o?.ups ?? 0) - w.ups) } : null;
+}
 /** Why this skill can't be raised right now, or null. The same rules as the contract's, asked before anything is paid. */
-export function cantRaise(a, k) {
-  const m = a.p.marks, n = m.length;
-  if (!a.joined) return 'He joins Scarblade with his first match or training. Then you can raise his skills.';
-  if (!N.upsLeft(a)) return 'He’s had both of today’s upgrades here.';
-  if (N.injured(a)) return 'He’s hurt. He can’t learn until he’s well.';
-  if (m[k] >= N.OWN.ceiling) return 'That skill is as high as it goes.';
-  if (m[k] * n >= m.reduce((x, y) => x + y, 0) + N.OWN.lead * n) return 'That skill is too far ahead of his others. Raise another one first.';
+export function cantRaise(a, k, g = 'scar') {
+  const t = part(a, g), o = live.own[g], m = t?.marks, n = m?.length;
+  if (!live.trains) return 'Upgrades wait for one setting on our game server. Your LOFI stays with you.';
+  if (!t || !o) return `He joins this game with his first match or training here. Then you can raise his skills.`;
+  if (!t.left) return 'He’s had today’s upgrades here.';
+  if (t.hurt) return 'He’s hurt. He can’t learn until he’s well.';
+  if (m[k] >= o.top) return 'That skill is as high as it goes.';
+  if (m[k] * n >= m.reduce((x, y) => x + y, 0) + o.lead * n) return 'That skill is too far ahead of his others. Raise another one first.';
   return null;
 }
 /** One mark for 1 LOFI: half is burnt, half goes to the wallet that pays Walrus. true when the mark came. If not, the LOFI is back in his purse. */
-export async function raise(a, k) {
-  const no = cantRaise(a, k); if (no) throw said(no);
-  const was = a.p.marks[k]; await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId('scar'), skill: k }));
-  await live.login.refresh(); await again(a); return a.p.marks[k] > was;
+export async function raise(a, k, g = 'scar') {
+  const no = cantRaise(a, k, g); if (no) throw said(no);
+  const was = part(a, g).marks[k]; await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k }));
+  await live.login.refresh(); await again(a); return part(a, g).marks[k] > was;
 }
 /** A bar of 100 beside his own, once a day. All 10 LOFI are burnt. */
 export async function fill(a) { await spend(a, BigInt(N.FILL) * 1_000_000_000n, p => p.buyEnergy(his(a))); return again(a); }
-export async function boost(a, k, marks) {
-  if (!a.joined) throw said('He joins Scarblade with his first match or training. Then he can carry boosters.');
-  const g = await P().agents.game(gameId('scar')); if (num(g.own.boost_price) !== live.boost * ONE) { live.boost = num(g.own.boost_price) / ONE; throw said('The price has just changed. Look again before you press.'); }
-  await spend(a, BigInt(g.own.boost_price) * BigInt(marks), p => p.boost({ ...his(a), game: gameId('scar'), boosts: [[k, marks]] })); return again(a);
+export async function boost(a, k, marks, g = 'scar') {
+  if (!part(a, g)) throw said('He joins this game with his first match or training here. Then he can carry boosters.');
+  const was = live.own[g].price, now = await rules(g); if (now.price !== was) throw said('The price has just changed. Look again before you press.');
+  await spend(a, BigInt(Math.round(now.price * ONE)) * BigInt(marks), p => p.boost({ ...his(a), game: gameId(g), boosts: [[k, marks]] })); return again(a);
 }
-export async function askBack(a) { await P().askBack({ ...his(a), game: gameId('scar') }); return again(a); }
-export async function collect(a) { await P().collect({ ...his(a), book: BOOK.scar }); purse.at = 0; return again(a); }
+export async function askBack(a, g = 'scar') { await P().askBack({ ...his(a), game: gameId(g) }); return again(a); }
+export async function collect(a, g = 'scar') { await P().collect({ ...his(a), book: BOOK[g] }); purse.at = 0; return again(a); }
 /** LOFI waiting in his purse goes back to his owner's address. */
 export async function empty(a) { await P().takeOut(his(a)); purse.at = 0; return again(a); }
 

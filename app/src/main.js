@@ -27,7 +27,7 @@ const OWNSKILLS = { scarblade: N.SKILLS, wall: KIT.wall.skills }; // each game's
 
 let view = 'land', pick = 0, rival = null, when = 'rivalEnergyReady', move = 'DODGE';
 let telling = null, playing = null, awayY = 0; const fresh = new Set(); // matches he played alone, new since his owner left home
-let lastLesson = null, dayReport = null, busy = false, again = false, boosting = false, words = null, open = null, side = 'play', born = false;
+let lastLesson = null, dayReport = null, busy = false, again = false, boosting = false, words = null, open = null, side = 'play', tside = 'play', born = false;
 
 /** A note has to lie over an open sheet, and a sheet lies over everything outside it: so the note goes into it. */
 const noteBox = () => { const t = $('toast'), home = $('sheet').open ? $('sheet') : document.body; if (t.parentNode !== home) home.append(t); return t; };
@@ -138,8 +138,10 @@ function mainButton(a) {
 /** Time to rest, in words. */
 const hrs = h => { const m = Math.max(1, Math.ceil(h * 60 - 0.01)); return m < 60 ? `${m} min` : m < 300 && m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.ceil(m / 60)} h`; };
 /** His energy: the only thing that limits how many matches he plays. */
-const lofiOn = () => !N.live || L.live.lofi, markPrice = () => (N.live ? L.live.boost : N.PRICE.boost); // on the network: only while the contract has LOFI switched on
+const lofiOn = () => !N.live || L.live.lofi, markPrice = (g = inGame()) => (N.live ? L.live.own[g]?.price ?? 0 : N.PRICE.boost), inGame = () => (view === 'wall' ? 'wall' : 'scar'); // on the network: only while the contract has LOFI switched on
 const energyBar = a => { const e = Math.floor(N.energy(a)), full = N.ENERGY.full, n = Math.round(e / full * 10); return `<div class="power ${N.canPlay(a) ? '' : 'low'}" role="img" aria-label="Energy, ${e} of ${full}"><i>${Array.from({ length: 10 }, (_, i) => `<u class="${i < n ? '' : 'off'}"></u>`).join('')}</i><p><b>${e}</b><span>${e >= full ? 'Fully rested' : N.canPlay(a) ? `Full in ${hrs(N.restFor(a, full))}` : `Next match in ${hrs(N.restFor(a))}`}${a.bought ? ` · ${a.bought} bought` : ''}</span></p></div>`; };
+/** A full bar for 10 LOFI, under his energy. */
+const fillLink = a => (!lofiOn() || (!N.live && N.energy(a) >= N.ENERGY.full - 1) ? '' : `<button type="button" class="link" data-act="fill">${N.live ? 'Add a full bar' : 'Fill it'} for 10 LOFI</button>`);
 const coin = '<i class="lc" aria-hidden="true"></i>';
 const GO = '<svg class="to" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const line1 = (t, n, d) => `<button type="button" ${d}><b>${t}</b><small>${n}</small>${GO}</button>`;
@@ -222,7 +224,7 @@ function vAway(a) {
   const unread = N.sawAll(a); unread.forEach(m => fresh.add(m.id)); if (N.live && unread.length) L.seen(a); const all = N.matches(a), news = all.filter(m => fresh.has(m.id)), l = news.length ? news : all, won = l.filter(m => m.result === 'won').length, h = hero(a), list = shown(a), n = g => (g === 'all' ? all.length : all.filter(m => m.game === g).length);
   return `<section class="away"><div class="ahead"><button type="button" class="backb" data-go="home" aria-label="Back to home"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1>${news.length ? 'While you were away' : 'Past matches'}</h1></div>
     <div class="acols"><div class="lead">${all.length ? `<div class="sum"><div><b>${l.length}</b><span>${l.length === 1 ? 'match' : 'matches'}</span></div><div><b>${won}</b><span>won</span></div><div><b>${Math.floor(N.energy(a))}</b><span>energy now</span></div></div>` : ''}
-    ${h ? `<button type="button" class="hreel ${h.game}" data-hl="${h.id}"><canvas class="vivid" id="best-now" aria-hidden="true"></canvas><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span class="cap3"><small>${GAMES[h.game]}. ${outcome(h)}</small><b>${esc(h.hl.title)}</b><span>${esc(h.hl.line)}</span></span></button>` : ''}
+    ${h ? `<button type="button" class="hreel ${h.game}" data-hl="${h.id}">${h.game === 'scar' ? `<i class="still" style="background-image:url(${PIC.scar(a)})"></i>` : ''}<canvas class="vivid" id="best-now" aria-hidden="true"></canvas><i class="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg></i><span class="cap3"><small>${GAMES[h.game]}. ${outcome(h)}</small><b>${esc(h.hl.title)}</b><span>${esc(h.hl.line)}</span></span></button>` : ''}
     ${all.length ? '' : `<div class="none"><h2>He hasn’t played yet</h2><p>Send him out, or close the page and he plays on his own. Every match lands here, and you can watch how it went.</p><button type="button" class="btn" data-go="home">Back to ${esc(a.name)}</button></div>`}</div>
     ${all.length ? `<div class="alist"><div class="which filt" role="group" aria-label="Show">${[['all', 'All'], ...Object.entries(GAMES)].map(([k, t]) => `<button type="button" data-only="${k}" aria-pressed="${only === k}">${t} <small>${n(k)}</small></button>`).join('')}</div>${list.length ? rows(list) : `<p class="empty">No matches at ${GAMES[only]} yet.</p>`}</div>` : ''}</div></section>`;
 }
@@ -231,7 +233,7 @@ function reelShow(a) {
   const h = hero(a); if (!h || !$('best-now')) return;
   if (h.game === 'wall') { shows.reel = new PlayerShow($('best-now'), { wide: true }); shows.reel.ready.catch(e => console.error(e)); return; }
   let t = []; if (!h.chain) try { const rec = N.replay(a, h); t = rec.beats.slice(h.hl.from, h.hl.to + 1).filter(b => b.odds[0]).map(b => thoughtOf(b)).filter(x => x.odds.length > 1); } catch (e) { console.error(e); }
-  live('best-now', { who: N.WHO[fighter(a)], foe: N.WHO[h.rivals[0].kind], mode: 'stage', pal: 'red', quiet: true, lift: 0.2, thoughts: t.length ? t : thoughts(a) });
+  allMoves(live('best-now', { light: true, who: N.WHO[fighter(a)], foe: N.WHO[h.rivals[0].kind], mode: 'stage', pal: 'red', quiet: true, lift: 0.2, thoughts: t.length ? t : thoughts(a) }), 'best-now');
 }
 /** Watch a past match: only its highlight, or all of it. */
 function openMatch(id, full = false) {
@@ -262,30 +264,35 @@ async function best3(a, m, rec) {
   await films.open({ game: 'Scarblade', seats: [{ name: a.name, mine: true }, { name: m.rivals[0].name }], rec: dress(a, rec) });
 }
 function vHome(a) {
-  return `<section class="mine">${poster(PIC.me(a), ME[a.kind])}<canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. He blinks and looks down at his games. Drag to turn him."></canvas><div class="under"><h1>${esc(a.name)}</h1><p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : idle(a))}</p>${mainButton(a)}${energyBar(a)}${!lofiOn() || (!N.live && N.energy(a) >= N.ENERGY.full - 1) ? '' : `<button type="button" class="link" data-act="fill">${N.live ? 'Add a full bar' : 'Fill it'} for 10 LOFI</button>`}</div></section>
+  return `<section class="mine">${poster(PIC.me(a), ME[a.kind])}<canvas class="vivid" id="me-live" aria-label="${esc(a.name)}, your agent, in 3D. He blinks and looks down at his games. Drag to turn him."></canvas><div class="under"><h1>${esc(a.name)}</h1><p class="speech" id="line" aria-live="polite">${esc(words?.id === a.id ? words.line : idle(a))}</p>${mainButton(a)}${energyBar(a)}${fillLink(a)}</div></section>
     <section class="rooms"><h2>Games</h2><div class="cards">${gameCard(a, 'scar')}${gameCard(a, 'wall')}</div>${N.live && (a.chain.endsSoon || !a.chain.canPlay) ? `<div class="visit"><p><b>${a.chain.canPlay ? 'His 7 days end soon' : a.chain.visitUntil > Date.now() ? 'This browser can’t send him out yet' : 'His 7 days are over'}</b> ${a.chain.canPlay ? 'After that he stops playing until you start the next ones.' : a.chain.visitUntil > Date.now() ? 'His visit is still running, but the key that lets this browser start his matches was removed when you logged out, or lives in another browser. Sign once to give this browser a new one.' : 'He keeps everything he learned.'}</p><button type="button" class="btn" data-act="renew">Keep him playing for 7 more days</button></div>` : ''}${replays(a)}</section>`;
 }
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
-const inside = (a, title, id, as = '') => `<header class="ghead"><canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
+const tabs = (list, on) => `<div class="tabs" style="--n:${list.length}" role="tablist">${list.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${on === k}">${t}</button>`).join('')}</div>`;
+const inside = (a, title, id, as = '', pic = '') => `<header class="ghead">${pic && `<i class="still" style="background-image:url(${pic})"></i>`}<canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
 /** Which fighter he sends in: ten to choose from, each turned round with a finger. */
 let trying = 0;
 const fightWords = () => `The <b>${N.KINDS[trying]}</b>`;
 function vFighter(a) {
-  return `<section class="make fighter"><canvas class="vivid" id="fight-live" aria-label="The ${N.KINDS[trying]}, in 3D. Drag to turn him."></canvas><button type="button" class="backb" data-go="${a.look === undefined ? 'home' : 'scar'}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow prev" data-fstep="-1" aria-label="Previous fighter"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-fstep="1" aria-label="Next fighter"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+  return `<section class="make fighter"><canvas class="vivid" id="fight-live" aria-label="The ${N.KINDS[trying]}, in 3D. Drag to turn him."></canvas><i class="still" id="fs" style="background-image:url(${pickPic(trying)})"></i><button type="button" class="backb" data-go="${a.look === undefined ? 'home' : 'scar'}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow prev" data-fstep="-1" aria-label="Previous fighter"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button type="button" class="arrow next" data-fstep="1" aria-label="Next fighter"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
     <div class="box"><p class="hint" id="fh">Drag to turn him round</p><h1 id="fd">${fightWords()}</h1><div class="faces" role="group" aria-label="Choose his fighter">${N.WHO.map((_, i) => `<button type="button" data-fight="${i}" aria-pressed="${i === trying}" aria-label="${N.KINDS[i]}">${face(i)}</button>`).join('')}</div><button type="button" class="btn" data-act="fightas">Fight as him</button></div></section>`;
 }
-/** While he's looking at one, all of that fighter's moves are fetched, and the rival's, so the duel opens sooner. */
-const ahead = () => { const now = trying; setTimeout(() => { if (view === 'fighter' && now === trying) warm([N.WHO[now], foeOf(N.current())].map(w => `fighters/${w}.glb`)).catch(() => {}); }, 900); };
-function tryOn(i) { trying = (i + N.WHO.length) % N.WHO.length; $('fd').innerHTML = fightWords(); $$('.fighter .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === trying)); $$('.fighter .faces button')[trying].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); const now = trying, late = setTimeout(() => { if ($('fh')) $('fh').textContent = 'He’s on his way'; }, 250); shows['fight-live']?.show(N.WHO[trying]).catch(e => { console.error(e); toast('He didn’t load. Check your connection.'); }).finally(() => { clearTimeout(late); if (now === trying && $('fh')) { $('fh').textContent = 'Drag to turn him round'; ahead(); } }); }
+/** The still picture of each fighter on his ground: there at once, until the 3D is. */
+const pickPic = i => `stills/pick-${N.WHO[i]}${end()}`;
+/** While he's looking at one, the two beside him are fetched, so the next press shows him sooner. */
+const ahead = () => { const now = trying, n = N.WHO.length; setTimeout(() => { if (view === 'fighter' && now === trying) warm([1, n - 1].map(d => `light/${N.WHO[(now + d) % n]}.glb`)).catch(() => {}); }, 500); };
+function tryOn(i) { trying = (i + N.WHO.length) % N.WHO.length; $('fd').innerHTML = fightWords(); $$('.fighter .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === trying)); $$('.fighter .faces button')[trying].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); const now = trying, late = setTimeout(() => { $('fight-live')?.classList.remove('ready'); }, 120); $('fs').style.backgroundImage = `url(${pickPic(trying)})`; shows['fight-live']?.show(N.WHO[trying]).catch(e => { console.error(e); toast('He didn’t load. Check your connection.'); }).finally(() => { clearTimeout(late); if (now === trying && $('fh')) { $('fight-live').classList.add('ready'); ahead(); } }); }
 function vScar(a) {
-  return `${inside(a, 'Scarblade', 'versus', N.KINDS[fighter(a)])}<div class="gbody"><div class="tabs five" role="tablist">${PANELS.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${side === k}">${t}</button>`).join('')}</div><div id="panel">${panel(side)}</div></div>`;
+  return `${inside(a, 'Scarblade', 'versus', N.KINDS[fighter(a)], PIC.scar(a))}<div class="gbody">${tabs(PANELS, side)}<div id="panel">${panel(side)}</div></div>`;
 }
 /** Lofi of Wall Street on the network: the server seats him with three others, and the table is played again here. */
-function vTable(a) {
+function panelTable(a) {
   const w = a.games['lofi-of-wall-street'], list = N.matches(a).filter(m => m.game === 'wall'), can = N.canPlay(a), trained = w?.today >= 1;
-  return `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${energyBar(a)}<button type="button" class="btn" data-act="table" ${can ? '' : 'disabled'}>Take a seat</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn line" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button><h3>His matches here</h3>${list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>'}</div>`;
+  return tside === 'skills' ? panelSkills(a, 'wall') : tside === 'record' ? (list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>')
+    : `${energyBar(a)}${fillLink(a)}<button type="button" class="btn" data-act="table" ${can ? '' : 'disabled'}>${can ? 'Take a seat' : 'He’s out of energy'}</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn line" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button>`;
 }
+const vTable = a => `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${tabs([['play', 'Play'], ['skills', 'Skills'], ['record', 'Record']], tside)}<div id="panel">${panelTable(a)}</div></div>`;
 const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
 let table = null;
@@ -304,16 +311,16 @@ async function openWall(a, replay) {
 /** Who stands opposite him: the one you chose, or the fair match. */
 /** A balance that always fits the header: 9,999, then 12.5K, then 1.2M, never rounded up. */
 const short = n => { for (const [d, k, m] of [[1e9, 'B', 1e9], [1e6, 'M', 1e6], [1e4, 'K', 1e3]]) if (n >= d) { const v = n / m; return (v >= 100 ? Math.floor(v) : Math.floor(v * 10) / 10) + k; } return n.toLocaleString('en'); };
-const foeOf = a => N.WHO[(rival ? N.houses().find(h => h.id === rival) : N.rivalFor(a, null)).kind];
+const foeOf = a => { if (!N.live) return N.WHO[(rival ? N.houses().find(h => h.id === rival) : N.rivalFor(a, null)).kind]; const h = L.live.houses; return N.WHO[(h.find(x => x.id === rival) ?? (h.length ? N.rivalFor(a, null) : { kind: (fighter(a) + 7) % 10 })).kind]; };
 const ownSkills = g => `<ul class="own">${OWNSKILLS[g].map(n => `<li>${n}</li>`).join('')}</ul>`;
 const panel = name => { const a = N.current(); if (!a) return ''; return name === 'teach' ? panelTeach(a) : name === 'play' ? panelPlay(a) : name === 'day' ? panelDay(a) : name === 'record' ? panelRecord(a) : name === 'memory' ? panelMemory(a) : panelSkills(a); };
 function panelPlay(a) {
-  const l = N.left(a), hurt = N.injured(a), H = N.houses(), can = N.canPlay(a), fair = N.rivalFor(a, null);
-  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, (N.level(h) >= 40 ? 'Tough' : 'Even') + (N.live ? ' · house bot' : ''), h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
-  return `${energyBar(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
-    <button type="button" class="btn" data-act="watch" ${can ? '' : 'disabled'}>Start the duel</button>
-    <p class="recall">${N.live && !rival ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
-    <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(rival ?? '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>`;
+  const l = N.left(a), hurt = N.injured(a), H = N.live ? L.live.houses : N.houses(), can = N.canPlay(a), fair = N.live ? null : N.rivalFor(a, null);
+  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, (N.level(h) >= 40 ? 'Tough' : 'Even') + (N.live ? ' · house bot' : ''), h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = now && N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
+  return `${energyBar(a)}${fillLink(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
+    <button type="button" class="btn" data-act="watch" ${can ? '' : 'disabled'}>${can ? 'Start the duel' : 'He’s out of energy'}</button>
+    <p class="recall">${!now ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
+    <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(now ? rival ?? '' : '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>`;
 }
 /** What he did on his own: one line a turn, each with what it earned. */
 function panelDay(a) {
@@ -330,12 +337,24 @@ function panelDay(a) {
     ${best ? `<button type="button" class="btn" data-full="${best.entry.id}">Watch his win</button>` : `<button type="button" class="btn" data-open="teach">Teach him an answer</button>`}
     <p class="fine">${fights.length ? `He won ${wins} of ${fights.length} duels. ` : ''}It’s all in his diary.</p>`;
 }
-function panelSkills(a) {
-  const p = a.p;
-  const bars = N.SKILLS.map((s, k) => {
-    const m = p.marks[k], b = p.boost[k];
-    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / N.OWN.ceiling)};--b:${b / N.OWN.ceiling};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}</em>${!lofiOn() ? '' : boosting ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${p.returning ? 'disabled' : ''}>Boost</button>` : `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>`}</li>`;
+/** The names of a game's own skills. */
+const skillsOf = (g = inGame()) => (g === 'wall' ? OWNSKILLS.wall : N.SKILLS);
+/** One game's own skills, and what LOFI does for them there. The same panel serves every game. */
+function panelSkills(a, g = 'scar') {
+  const live1 = N.live, o = live1 ? L.live.own[g] : { ups: 2, top: N.OWN.ceiling, most: N.OWN.boostMost }, names = skillsOf(g), zero = names.map(() => 0), t = (live1 ? L.part(a, g) : { marks: a.p.marks, boost: a.p.boost, returning: a.p.returning, left: N.upsLeft(a) }) ?? { marks: zero, boost: zero, returning: null, left: 0, out: true };
+  const p = a.p, top = o?.top ?? N.OWN.ceiling, ups = lofiOn() && o?.ups > 0, price = markPrice(g), lifted = a.yeti > Date.now();
+  const bars = names.map((s, k) => {
+    const m = t.marks[k], b = t.boost[k], y = lifted ? Math.max(0, Math.min(100, Math.floor((m + b) * 12 / 10)) - m - b) : 0;
+    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / top)};--b:${b / top};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}${y ? `<small class="y">+${y}</small>` : ''}</em>${boosting && price ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${t.returning ? 'disabled' : ''}>Boost</button>` : ups ? `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>` : ''}</li>`;
   }).join('');
+  const boosted = t.boost.reduce((x, y) => x + y, 0), ret = t.returning;
+  const lofi = `<h3>His skills here</h3><p class="fine">They stay in ${GAMES[g]}.${!ups ? '' : ` Raise one by one for 1 LOFI. Half is burnt, half pays for his memory on Walrus. ${t.out ? 'He joins with his first match or training here.' : t.left ? `${t.left} left today.` : 'No more today.'}`}${lifted ? ' His Mystic Yeti adds the blue ones.' : ''}</p>
+    <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>
+    ${!lofiOn() || !price ? '' : `<h3>Boosters</h3><p class="fine">One booster adds one mark for ${price} LOFI. It’s lent, not spent: take it out and your LOFI is back in 3 days. $50 is the most in one game.${boosted ? ` He has ${boosted} here.` : ''}${g === 'scar' ? ' They count most on the two skills of a combo he owns.' : ''}</p>
+    <button type="button" class="btn line" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>${boosted ? `<button type="button" class="link" data-act="back">Take all ${boosted} back</button>` : ''}`}
+    ${ret ? `<button type="button" class="btn line" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
+    ${N.live && a.pocket ? `<button type="button" class="btn line" data-act="empty">Take back the ${a.pocket} LOFI he holds</button>` : ''}`;
+  if (g !== 'scar') return lofi;
   const list = N.combosOf(a.kind).map((c, t) => {
     const own = (p.unlocks >> t) & 1, [x, y] = N.pairOf(a.kind, t), need = N.OWN.unlockMarks[t], land = N.OWN.unlockLanded[t];
     const parts = [...new Set([x, y])].map(k => [N.SKILLS[k], Math.min(p.marks[k], need), need]);
@@ -347,13 +366,7 @@ function panelSkills(a) {
   const combos = list.map(q => q === next
     ? `<li class="next"><div><b>Next: ${esc(q.c.name)}</b><span>${moves(q.c)}</span></div><dl>${q.parts.map(([n, v, of]) => `<dt>${n}</dt><dd><i style="--v:${v / of}"><u></u></i></dd><dd>${v}/${of}</dd>`).join('')}</dl></li>`
     : `<li class="${q.own ? 'own' : 'locked'}"><div><b>${esc(q.c.name)}</b><span>${moves(q.c)}</span></div>${q.own ? '<em>Owned</em>' : `<i style="--v:${q.done}" aria-label="Locked, ${Math.round(q.done * 100)}% there"><u></u></i>`}</li>`).join('');
-  const boosted = p.boost.reduce((x, y) => x + y, 0), ret = p.returning;
-  return `<h3>His skills here</h3><p class="fine">They stay in Scarblade.${!lofiOn() ? '' : ` Raise one by one for 1 LOFI. Half is burnt, half pays for his memory on Walrus. ${N.upsLeft(a) ? `${N.upsLeft(a)} left today.` : 'No more today.'}`}</p>
-    <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>
-    ${!lofiOn() || !markPrice() ? '' : `<button type="button" class="btn line" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>`}
-    <p class="fine">${boosting ? `${boosted} of ${N.OWN.boostMost} boosters in Scarblade. Each adds one mark for ${markPrice()} LOFI, and never unlocks a combo. They count most on the two skills of a combo he owns.` : ''}${boosted ? ` <button type="button" class="link" data-act="back">Take all ${boosted} back</button>, returned after 3 days.` : ''}</p>
-    ${ret ? `<button type="button" class="btn line" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
-    ${N.live && a.pocket ? `<button type="button" class="btn line" data-act="empty">Take back the ${a.pocket} LOFI he holds</button>` : ''}
+  return `${lofi}
     <h3>His combos</h3><ul class="combos">${combos}</ul>`;
 }
 function panelRecord(a) {
@@ -408,7 +421,7 @@ const shows = {}; // the displays on the page now
 function drop() { closeWall(); for (const k in shows) { shows[k].close(); delete shows[k]; } }
 const live = (id, opt) => { const c = $(id); if (!c) return null; const d = new Display(c, { name: moveName, ...opt }); d.ready?.catch(e => { console.error(e); toast('The 3D didn’t load. Check your connection.'); }); shows[id] = d; return d; };
 const muse = new Map(); // a private bout in his head, so what he weighs on the screen is his own mind at work
-const thoughts = a => { const k = a.id + a.diary.length; if (!muse.has(k)) { let t = []; try { t = good(N.muse(a)); } catch (e) { console.error(e); } muse.set(k, t.length ? t : good(SHOW.rec)); } return muse.get(k); };
+const thoughts = a => { const k = a.id + a.diary.length; if (!muse.has(k)) { if (N.live && !L.live.houses.length) return good(SHOW.rec); let t = []; try { t = good(N.muse(a)); } catch (e) { console.error(e); } muse.set(k, t.length ? t : good(SHOW.rec)); } return muse.get(k); };
 
 /** The phone's own Back button: each place is a step in the browser's history. The way in (login, making him, his card, choosing a fighter) leaves no step behind. */
 const ONWARD = new Set(['login', 'create', 'issue', 'fighter']), place = () => history.state?.xo ?? 'land'; let stepping = false;
@@ -440,8 +453,8 @@ function go(to, { top = true, replay = null, force = false, popped = false } = {
 }
 /** Between places the X O X O closes, and opens when the next place is ready: its words, its pictures and its 3D. */
 const settled = () => view === 'home' ? null : Promise.race([ // home has its still pictures, so nobody waits for its 3D
-  Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, 7000))]);
-const cover = to => { hold.on = true; return boot.cover(async step => { await Promise.all([pictures(to), to === 'scar' && N.live ? L.live.ready : null]); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
+  Promise.all(Object.values(shows).map(d => d.ready?.catch(() => {}))), new Promise(r => setTimeout(r, N.current() ? 1200 : 7000))]); // his game's buttons matter more than its 3D, which comes over a still picture
+const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
 /** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
 const real = () => !door.review && !!door.me, held = () => (real() ? L.purse.n : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
@@ -451,7 +464,7 @@ function purseChip(a = N.current()) {
   if (real() && Date.now() - L.purse.at > 30_000) freshPurse();
 }
 const freshPurse = () => L.readPurse(door.login).then(() => { purseChip(); if (open === 'purse' && $('sheet').open) $('sheet-body').innerHTML = purseSheet(); });
-const USES = '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill in a game. Half burnt, half for Walrus.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>';
+const USES = '<ul class="lofi-uses"><li><b>1 LOFI</b><span>Raises one skill, inside each game under Skills. Half burnt, half for Walrus.</span></li><li><b>10 LOFI</b><span>Fills his energy, once a day. Burnt.</span></li><li><b>$50</b><span>The most you can put in boosters in one game. It comes back.</span></li></ul>';
 const purseSheet = () => `<i class="lc big" aria-hidden="true"></i><p class="big">${purseKnown() ? (held() ? `You have <b>${held().toLocaleString('en')}</b> LOFI.` : 'You have no LOFI yet.') : L.purse.state === 'failed' ? 'Sui didn\u2019t answer just now.' : 'Reading your LOFI on Sui.'}</p>${real() ? `${L.purse.state === 'failed' ? '<button type="button" class="btn line" data-act="purse">Try again</button>' : ''}<p class="fine">This is the LOFI at your own address on Sui.</p>${L.live.lofi ? USES : ''}${purseKnown() && held() ? '<button type="button" class="btn" data-act="send">Send LOFI</button>' : ''}${addressRow()}` : USES}`;
 /** Sending: what and where, then one look at the whole of it, then the send itself. One at a time, and never twice. */
 let parcel = null, sending = false;
@@ -492,13 +505,17 @@ function render() {
     const sc = live('live-scar', { light: true, who: N.WHO[fighter(a)], mode: 'card', pal: 'red', rise: -0.16 }); sc.T = { idle: 3.4, go: 1.7, rest: 1.2 }; sc.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; // never the dark close-up here: it looks like an empty box
      shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
   }
-  if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); live('versus', { who: N.WHO[fighter(a)], foe: foeOf(a), mode: 'stage', pal: 'red', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); }
+  if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); const v = live('versus', { light: true, who: N.WHO[fighter(a)], foe: foeOf(a), mode: 'stage', pal: 'red', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); allMoves(v); rivalsIn(); }
   if (view === 'wall' && N.live) { shows.table3 = new PlayerShow($('table3'), { wide: true }); shows.table3.ready.catch(e => console.error(e)); }
   else if (view === 'wall') openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' || open === 'nfts' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
+/** He stands there first with the small files. All his moves, and the rival's, are fetched next: the choices on this screen use them, and so does the duel. */
+const allMoves = (v, id = 'versus') => v.ready.then(() => warm([v.who, v.foeName].map(w => `fighters/${w}.glb`))).then(() => { if (shows[id] === v) return v.full(); }).catch(e => console.error(e));
+/** The house rivals join the list when they've been read. */
+const rivalsIn = () => { if (N.live && !L.live.houses.length) L.live.ready?.then(() => { if (view === 'scar' && side === 'play' && L.live.houses.length) refresh(); }); };
+function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } else if (view === 'wall' && N.live) { $('panel').innerHTML = panelTable(N.current()); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' || open === 'nfts' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { shows.card4?.close(); delete shows.card4; open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
@@ -554,6 +571,7 @@ function closeArena() { const past = showing?.match; shutArena(); showing = null
 
 // ---- doing ----
 async function act(name) {
+  if (name === 'fightas') { L.dress(N.current(), trying); if (!N.live) N.save(); return enter('scar'); }
   if (busy) return telling ? toast('He’s telling you about it.') : undefined;
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
@@ -569,7 +587,6 @@ async function act(name) {
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
-  if (name === 'fightas') { a.look = trying; N.save(); return enter('scar'); }
   if (name === 'renew') { const b = await working('Starting his next 7 days', () => L.renew(a)); if (b) { toast('He plays for 7 more days.'); render(); } return; }
   if (name === 'away' && N.live) { const on = !N.awayOf(a).on; if (!await working(on ? 'Telling him to play' : 'Telling him to wait', () => L.away(a, { on }))) return; document.querySelector('.awaybox').outerHTML = awayBox(a); return toast(on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'away') { const w = N.awayOf(a); w.on = !w.on; N.save(); const e = document.querySelector('.awaybox'); e.outerHTML = awayBox(a); document.querySelector('.awaybox .sw').focus({ preventScroll: true }); return toast(w.on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
@@ -580,8 +597,8 @@ async function act(name) {
   if (name === 'heal') { N.heal(a); words = null; say('I’m back on my feet.'); return render(); }
   if (name === 'again') { again = true; return refresh(); }
   if (name === 'boosting') { boosting = !boosting; return refresh(); }
-  if (name === 'back' && N.live) { if (await working('Asking for his boosters back', () => L.askBack(a))) { toast('Boosters are on their way back. 3 days.'); refresh(); } return; }
-  if (name === 'collect' && N.live) { if (await working('Bringing your LOFI home', () => L.collect(a))) { toast('It’s back at your address.'); freshPurse(); refresh(); } return; }
+  if (name === 'back' && N.live) { if (await working('Asking for his boosters back', () => L.askBack(a, inGame()))) { toast('Boosters are on their way back. 3 days.'); refresh(); } return; }
+  if (name === 'collect' && N.live) { if (await working('Bringing your LOFI home', () => L.collect(a, inGame()))) { toast('It’s back at your address.'); freshPurse(); refresh(); } return; }
   if (name === 'back') { N.askBack(a); toast('Boosters are on their way back. 3 days.'); return refresh(); }
   if (name === 'collect') { N.collect(a); return refresh(); }
   busy = true; document.body.classList.add('busy');
@@ -627,19 +644,20 @@ document.addEventListener('click', e => {
   if (d.go) { if ($('sheet').open) $('sheet').close(); return view === 'land' ? cover(d.go) : go(d.go); }
   if (d.step) return choose(pick + +d.step);
   if (d.fstep) return tryOn(trying + +d.fstep); if (d.fight !== undefined) return tryOn(+d.fight);
-  if (d.up !== undefined) { const k = +d.up, a = N.current(), none = purseKnown() && held() + (a.pocket ?? 0) < 1, no = none ? 'You have no LOFI yet.' : N.live ? L.cantRaise(a, k) ?? '' : !N.upsLeft(a) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${N.SKILLS[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI. Half is burnt, and half pays for his memory on Walrus.${N.live ? ' He trains for it, which takes a minute, and it starts his next 7 days.' : ''}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI</button>`); }
-  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); return void working(`Training his ${N.SKILLS[k]}`, () => L.raise(a, k)).then(up => { if (up === null) return void L.again(a).then(refresh, () => {}); toast(up ? `+1 ${N.SKILLS[k]}.` : 'It gave him nothing this time, so your LOFI is still with him.'); freshPurse(); refresh(); }); }
+  if (d.up !== undefined) { const k = +d.up, a = N.current(), none = purseKnown() && held() + (a.pocket ?? 0) < 1, no = none ? 'You have no LOFI yet.' : N.live ? L.cantRaise(a, k, inGame()) ?? '' : !N.upsLeft(a) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI. Half is burnt, and half pays for his memory on Walrus.${N.live ? ' He trains for it, which takes a minute, and it starts his next 7 days.' : ''}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI</button>`); }
+  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); const g = inGame(), nm = skillsOf()[k]; return void working(`Training his ${nm}`, () => L.raise(a, k, g)).then(up => { if (up === null) return void L.again(a).then(refresh, () => {}); toast(up ? `+1 ${nm}.` : 'It gave him nothing this time, so your LOFI is still with him.'); freshPurse(); refresh(); }); }
   if (d.doup !== undefined) { tryIt(() => N.upgrade(N.current(), +d.doup)); $('sheet').close(); return refresh(); }
   if (d.pick !== undefined) return choose(+d.pick);
   if (d.open) return openPanel(d.open);
+  if (d.side && view === 'wall') { tside = d.side; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === tside)); return refresh(); }
   if (d.side) { side = d.side; again = false; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === side)); $('panel').innerHTML = panel(side); if (shows.versus) { shows.versus.demo = side === 'teach' ? move : null; shows.versus.t0 = performance.now(); $('g-mind').classList.toggle('off', side === 'teach'); } return; }
   if (d.rival !== undefined) { rival = d.rival || null; refresh(); shows.versus?.against(foeOf(N.current())).catch(e => console.error(e)); return; }
   if (d.dial) { const L = d.dial === 'when' ? [...RIVAL, ...SELF].map(x => x[0]) : DO, v = d.dial === 'when' ? when : move, n = L[(L.indexOf(v) + +d.by + L.length) % L.length]; if (d.dial === 'when') when = n; else { move = n; if (shows.versus) { shows.versus.demo = n; shows.versus.t0 = performance.now(); } } $('panel').innerHTML = panel('teach'); $('panel').querySelector(`[data-dial=${d.dial}][data-by="${d.by}"]`)?.focus({ preventScroll: true }); return; }
   if (d.act) return act(d.act);
   if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
-  if (d.ask !== undefined && N.live) { const a = N.current(), k = +d.ask, on = a.p.boost, room = Math.min(N.OWN.boostEach - on[k], N.OWN.boostMost - on.reduce((x, y) => x + y, 0)), cost = markPrice(), lots = [1, 5, 15].filter(n => n <= room), dear = n => purseKnown() && held() < n * cost;
-    return sheet(`Boost ${N.SKILLS[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${lots.length ? '' : ' He can’t carry more here.'}</p>${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
-  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks; $('sheet').close(); return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${N.SKILLS[k]}.`); freshPurse(); refresh(); }); }
+  if (d.ask !== undefined && N.live) { const a = N.current(), k = +d.ask, g = inGame(), o = L.live.own[g], on = L.part(a, g)?.boost ?? []; if (!on.length) return toast('He joins this game with his first match or training here.'); const room = Math.min(o.each - on[k], o.most - on.reduce((x, y) => x + y, 0)), cost = o.price, lots = [1, 5, 15].filter(n => n <= room), dear = n => purseKnown() && held() < n * cost;
+    return sheet(`Boost ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${lots.length ? '' : ' He can’t carry more here.'}</p>${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
+  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n, g)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${nm}.`); freshPurse(); refresh(); }); }
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
@@ -666,7 +684,7 @@ window.app = { N, live: L.live, go, act, enter, SHOW, clock, shows, openArena, g
 /** Called by the first page: a press on its buttons, a player who is still logged in, or one who comes back from Google. */
 export async function start(to, step) {
   if (door.back || pressed) to = 'login'; else if (to === 'login' && N.current()) to = 'home';
-  await Promise.all([pictures(to), to === 'scar' && N.live ? L.live.ready : null]); go(to); step?.(0.7); await settled(); step?.(1);
+  await pictures(to); go(to); step?.(0.7); await settled(); step?.(1);
   if (expected()) openDoor().then(() => { if (door.me && (view === 'land' || view === 'login')) letIn(); }); else if (pressed) press();
   setTimeout(() => warm(N.WHO.map(w => `faces/${w}.webp`)).catch(() => {}), 2500);
 }

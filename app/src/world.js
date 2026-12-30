@@ -203,7 +203,9 @@ export class Display {
     return this.ready;
   }
   /** The rival opposite him. */
-  async against(who) { this.foeName = who; const src = await get(who), f = src.busy ? await body(who) : src; if (this.foeName !== who) return; f.busy = true; if (this.f2) { this.sc.remove(this.f2.scene); this.f2.busy = false; } if (f.eyes) { f.eyes.lid.value = 1; f.eyes.iris.value = 0; } this.f2 = f; this.sc.add(f.scene); }
+  async against(who, dir = this.o.light ? 'light/' : FILES.fighters) { this.foeName = who; const src = await get(who, dir), f = src.busy ? await body(who, dir) : src; if (this.foeName !== who) return; f.busy = true; if (this.f2) { this.sc.remove(this.f2.scene); this.f2.busy = false; } if (f.eyes) { f.eyes.lid.value = 1; f.eyes.iris.value = 0; } this.f2 = f; this.sc.add(f.scene); }
+  /** Trades the small files, which only stand and walk, for the ones that hold every move. */
+  full() { const who = this.who; this.o.light = false; this.who = null; return this.show(who); }
   /** Starts his turn again from the moment his eyes open. */
   wake() { this.t0 = performance.now(); }
   draw(t) {
@@ -342,7 +344,7 @@ export class PlayerShow {
   close() { this.on = false; cells.delete(this); }
   draw(t) {
     if (!this.b) return; const cv = this.canvas, cw = cv.clientWidth, ch = cv.clientHeight; if (!cw || !ch) return; const still = calm() && clock.manual === null; if (still) t = 1.6; t = Math.max(0, t);
-    const dpr = clock.manual !== null ? devicePixelRatio : Math.min(devicePixelRatio || 1, 2), W = Math.round(cw * dpr), H = Math.round(ch * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const dpr = clock.manual !== null ? devicePixelRatio : Math.min(devicePixelRatio || 1, cap), W = Math.round(cw * dpr), H = Math.round(ch * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     // the picture moves from one to the next, and each opens his eyes as it reaches him
     const T = 3.6, n = Math.floor(t / T), u = t - n * T, go = sm(T - 0.75, T, u), a = n % 4, b = (n + 1) % 4, wide = this.o.wide, near = wide ? 700 : 560, h = near * (1 - 0.05 * Math.sin(Math.PI * Math.min(1, u / (T - 0.5)))), w = h * W / H, k = H / h;
     const x = cl(mix(PLAYERS[a].x, PLAYERS[b].x, go) + (wide ? 0 : -8), w / 2, 2000 - w / 2), y = wide ? 380 : 330, c = this.g; c.setTransform(k, 0, 0, k, W / 2 - x * k, H / 2 - Math.max(h / 2, y - 0) * k); c.imageSmoothingQuality = 'high'; c.drawImage(this.b, 0, 0);
