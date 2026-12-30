@@ -472,7 +472,7 @@ public fun trained_paid<C>(
     _page: File, _credit: vector<u8>, _landed: vector<u16>, _clock: &Clock, _ctx: &mut TxContext,
 ) { abort EReviewed }
 
-/// The same for a paid one. The coins are burned only if the training gave him the mark. If he was barred in between, or the mark
+/// The same for a paid one. Half the coins are burned and half go to the Walrus wallet, only if the training gave him the mark. If he was barred in between, or the mark
 /// could not land anywhere, they go back to his purse.
 public fun skill_upgraded<C>(
     key: &ServerKey, n: &Network, r: &mut Round, number: u64, a: &mut Agent, l: &mut Lofi<C>, g: &Game, after: File,
@@ -480,7 +480,7 @@ public fun skill_upgraded<C>(
 ) {
     let (price, name) = (r.sessions()[number].price, r.sessions()[number].book);
     assert!(price > 0, EPaid);
-    if (r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock)) lofi::burn_held(a, l, price, name, ctx)
+    if (r.deliver(key, n, number, a, g, after, page, credit, landed, option::none(), clock)) lofi::settle_held(a, l, price, name, ctx)
     else lofi::give_back<C>(a, price);
 }
 

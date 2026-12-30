@@ -475,7 +475,7 @@ fun a_fake_coin_cannot_open_a_second_vault() {
     sc.next_tx(w::team());
     let team = sc.take_from_sender<TeamKey>();
     let mut n = sc.take_shared<Network>();
-    lofi::set_up<FAKE>(&team, &mut n, 1, 1, &clock, sc.ctx());
+    lofi::set_up<FAKE>(&team, &mut n, 1, 1, @0xF6, &clock, sc.ctx());
     abort 0
 }
 

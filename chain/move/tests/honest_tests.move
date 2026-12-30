@@ -169,7 +169,7 @@ fun one_lofi_upgrades_the_skill_he_chose_and_boosters_come_back() {
         assert_eq!(a.points(), vector[0, 0, 0, 0, 0]); // LOFI never buys a general skill
     });
     sc.next_tx(w::ada());
-    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), w::one()); ts::return_shared(v); };
+    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), w::one() / 2); ts::return_shared(v); };
     w::pass(&mut clock, w::day());
     w::boost(&mut sc, &clock, w::ada(), kaze, 0, 30, 2250 * w::one());
     w::look!(&mut sc, kaze, |a| {

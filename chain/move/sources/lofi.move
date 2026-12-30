@@ -6,6 +6,10 @@
 /// before it counts, as an event, and can be withdrawn. The hard top of 50 dollars is written into this code: no key can raise it.
 /// LOFI holders don't vote. Nothing here pays a prize, takes a bet or lets anyone withdraw what isn't theirs.
 ///
+/// A skill upgrade costs 1 LOFI, and the coin is split in two when the training is delivered: half is burned, half is sent to the team's
+/// Walrus wallet, the address in `Lofi.recipient`, which pays for the games' storage. Only the team's key can change that address, and
+/// every change is an event. Energy bars are burned in full. LOFI can't pay Walrus itself: the team swaps what it receives for WAL.
+///
 /// This replaces `vault`. The first package's `Vault` can never exist any more: `set_up` takes the coin, so the first package's `open` fails
 /// for good, and every function of the first package that moves a coin asks for a `Vault`.
 module agents::lofi;
@@ -59,6 +63,8 @@ const ELimits: vector<u8> = b"A limit is outside what the code allows";
 #[error]
 const EHouse: vector<u8> = b"A house agent never holds LOFI";
 #[error]
+const ERecipient: vector<u8> = b"The Walrus wallet can't be the burn address";
+#[error]
 const EAlready: vector<u8> = b"LOFI is already set up";
 
 /// It holds no coins. It knows which coin counts, whether LOFI is on, what it costs in dollars, how much was burned, and the limits.
@@ -69,6 +75,8 @@ public struct Lofi<phantom C> has key {
     /// Millionths of a dollar for one whole coin, as the server last read it.
     price: u64,
     price_ms: u64,
+    /// Where the sent half of a skill upgrade goes: the wallet that pays for Walrus. Only the team's key changes it.
+    recipient: address,
     limits: Limits,
     waiting: Option<Waiting<Limits>>,
 }
@@ -96,6 +104,9 @@ public struct Burned<phantom C> has copy, drop { agent: ID, what: String, amount
 public struct Boosted<phantom C> has copy, drop { agent: ID, game: String, skill: u8, marks: u16, amount: u64, cents: u64 }
 public struct AskedBack<phantom C> has copy, drop { agent: ID, game: String, amount: u64, ready_ms: u64 }
 public struct Refunded<phantom C> has copy, drop { agent: ID, amount: u64 }
+/// The half of an upgrade that went to the Walrus wallet.
+public struct Sent<phantom C> has copy, drop { agent: ID, what: String, amount: u64, to: address }
+public struct RecipientChosen<phantom C> has copy, drop { recipient: address }
 public struct PricePosted<phantom C> has copy, drop { price: u64 }
 public struct CapChosen has copy, drop { agent: ID, cents: u64 }
 public struct Switched<phantom C> has copy, drop { on: bool }
@@ -107,15 +118,26 @@ public struct LimitsWithdrawn<phantom C> has copy, drop {}
 
 /// Once, by the team. It takes the coin, so the first package's `open` can never run, and leaves LOFI OFF. Nothing here can take a coin
 /// from anybody until the team calls `turn_on`.
-public fun set_up<C>(_: &TeamKey, n: &mut Network, price: u64, floor: u64, clock: &Clock, ctx: &mut TxContext) {
+public fun set_up<C>(_: &TeamKey, n: &mut Network, price: u64, floor: u64, recipient: address, clock: &Clock, ctx: &mut TxContext) {
     assert!(price >= floor && floor > 0, EJump);
+    assert!(recipient != @0x0, ERecipient);
     assert!(!n.is_set_up(), EAlready);
     network::choose_coin<C>(n);
     n.mark_set_up();
     let limits = Limits { upgrade_burn: ONE, energy_burn: 10 * ONE, cap_cents: MOST_CENTS, purse_cents: MOST_CENTS, floor };
     event::emit(LimitsChanged<C> { limits });
     event::emit(Switched<C> { on: false });
-    transfer::share_object(Lofi<C> { id: object::new(ctx), on: false, burned: 0, price, price_ms: clock.timestamp_ms(), limits, waiting: option::none() });
+    event::emit(RecipientChosen<C> { recipient });
+    transfer::share_object(Lofi<C> {
+        id: object::new(ctx), on: false, burned: 0, price, price_ms: clock.timestamp_ms(), recipient, limits, waiting: option::none(),
+    });
+}
+
+/// The team changes where the sent half goes, with its own signature and nobody else's. It takes effect at once and is an event.
+public fun set_recipient<C>(_: &TeamKey, l: &mut Lofi<C>, recipient: address) {
+    assert!(recipient != @0x0, ERecipient);
+    l.recipient = recipient;
+    event::emit(RecipientChosen<C> { recipient });
 }
 
 /// A signature of its own, whenever the team decides.
@@ -205,6 +227,7 @@ public fun cap<C>(a: &Agent, l: &Lofi<C>): u64 {
 
 fun burn<C>(who: ID, l: &mut Lofi<C>, money: Balance<C>, what: String, ctx: &mut TxContext) {
     let amount = money.value();
+    if (amount == 0) { money.destroy_zero(); return };
     l.burned = l.burned + amount;
     event::emit(Burned<C> { agent: who, what, amount, total: l.burned });
     transfer::public_transfer(coin::from_balance(money, ctx), @0x0);
@@ -261,11 +284,17 @@ public(package) fun hold<C>(a: &mut Agent, l: &Lofi<C>, g: &Game, clock: &Clock)
     purse.held.join(money);
     amount
 }
-public(package) fun burn_held<C>(a: &mut Agent, l: &mut Lofi<C>, amount: u64, name: String, ctx: &mut TxContext) {
+/// The training was delivered and gave him the mark: half is burned (rounded down), the rest goes to the Walrus wallet.
+public(package) fun settle_held<C>(a: &mut Agent, l: &mut Lofi<C>, amount: u64, name: String, ctx: &mut TxContext) {
     let who = object::id(a);
     let purse: &mut Purse<C> = df::borrow_mut(a.uid_mut(), agent::purse_key());
-    let money = purse.held.split(amount);
-    burn(who, l, money, name, ctx);
+    let mut money = purse.held.split(amount);
+    let burnt = money.split(amount / 2);
+    burn(who, l, burnt, name, ctx);
+    let sent = money.value();
+    if (sent == 0) { money.destroy_zero(); return };
+    event::emit(Sent<C> { agent: who, what: name, amount: sent, to: l.recipient });
+    transfer::public_transfer(coin::from_balance(money, ctx), l.recipient);
 }
 /// For a session that never came, or came and gave him nothing. It works with LOFI off.
 public(package) fun give_back<C>(a: &mut Agent, amount: u64) {
@@ -392,6 +421,7 @@ public fun boosters_cents<C>(a: &Agent, name: String): u64 {
     b.cents
 }
 public fun burned<C>(l: &Lofi<C>): u64 { l.burned }
+public fun recipient<C>(l: &Lofi<C>): address { l.recipient }
 public fun price<C>(l: &Lofi<C>): (u64, u64) { (l.price, l.price_ms) }
 public fun purse<C>(a: &Agent): (u64, u64) {
     if (!df::exists(a.uid(), agent::purse_key())) return (0, 0);

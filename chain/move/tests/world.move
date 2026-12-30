@@ -26,6 +26,7 @@ public fun server(): address { @0xB2 }
 public fun ada(): address { @0xC3 }
 public fun bayo(): address { @0xD4 }
 public fun stranger(): address { @0xE5 }
+public fun walrus(): address { @0xF6 }
 public fun one(): u64 { 1_000_000_000 }
 public fun day(): u64 { 86_400_000 }
 
@@ -67,7 +68,7 @@ public fun start(): (Scenario, Clock) {
         let old = sc.take_from_sender<ServerKey>();
         let mut n = sc.take_shared<Network>();
         key.replace_server(&mut n, server(), sc.ctx());
-        key.set_up<TLOFI>(&mut n, price(), floor(), &clock, sc.ctx());
+        key.set_up<TLOFI>(&mut n, price(), floor(), walrus(), &clock, sc.ctx());
         network::set_kit(&key, &mut n, f(4));
         sc.return_to_sender(key);
         sc.return_to_sender(old);

@@ -143,7 +143,9 @@ fun upgrades_cost_one_lofi_each_and_go_where_nobody_can_reach_them() {
     });
     sc.next_tx(@0x0);
     assert_eq!(ts::ids_for_address<Coin<TLOFI>>(@0x0).length(), 2);
-    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), 2 * w::one()); ts::return_shared(v) };
+    // Half of each upgrade is burned, the other half went to the Walrus wallet.
+    assert_eq!(ts::ids_for_address<Coin<TLOFI>>(w::walrus()).length(), 2);
+    { let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), w::one()); ts::return_shared(v) };
     w::end(sc, clock);
 }
 
@@ -158,7 +160,7 @@ fun prices_in_lofi_never_move_and_the_cap_is_for_boosters_only() {
     let r = w::plan_paid(&mut sc, &clock, kaze, 0);
     w::deliver_paid(&mut sc, &clock, r, kaze, 60);
     assert_eq!(refill(&mut sc, &clock, kaze, 10 * w::one()), 0);
-    { sc.next_tx(@0x0); let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), 11 * w::one()); ts::return_shared(v) };
+    { sc.next_tx(@0x0); let v = sc.take_shared<Lofi<TLOFI>>(); assert_eq!(v.burned(), 10 * w::one() + w::one() / 2); ts::return_shared(v) }; // the bar in full, half of the upgrade
     w::end(sc, clock);
 }
 
