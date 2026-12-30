@@ -99,7 +99,10 @@ export class PrivyWay {
   async #open() {
     const f = document.createElement('iframe');
     f.src = await this.privy.embeddedWallet.getURLAsync();
-    f.hidden = true;
+    // Out of sight but still on the page: a phone slows down a frame that isn't shown at all, or puts it away.
+    f.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+    f.tabIndex = -1;
+    f.ariaHidden = 'true';
     f.title = 'Wallet';
     this.hear ??= e => {
       if (e.source !== this.frame?.contentWindow || e.origin !== new URL(this.home).origin) return;
@@ -112,7 +115,7 @@ export class PrivyWay {
     await new Promise((ok, no) => {
       f.onload = ok;
       f.onerror = () => no(new Error("Privy's frame did not load"));
-      setTimeout(() => no(new Error("Privy's frame timed out")), 20_000);
+      setTimeout(() => no(new Error("Privy's frame timed out")), 30_000);
       document.body.append(f);
     });
     this.privy.setMessagePoster({
@@ -120,11 +123,31 @@ export class PrivyWay {
       reload: () => (f.src = f.src),
     });
   }
+  #shut() {
+    this.frame?.remove();
+    this.frame = this.ready = null;
+  }
+  /**
+   * A phone can quietly stop the frame while he is in another app, for example to copy an address. It is still there, but it never answers
+   * again. So it is asked first, and when it stays silent or fails, a new one takes its place and the same bytes are signed there, once more.
+   */
   async #sign(id, key, bytes) {
-    await this.#signer();
-    const r = await rawSign(this.privy, x => this.privy.embeddedWallet.signWithUserSigner(x), {
-      wallet_id: id,
-      params: { bytes: toBase64(messageWithIntent('TransactionData', bytes)), encoding: 'base64', hash_function: 'blake2b256' },
+    const ask = async () => {
+      await this.#signer();
+      return rawSign(this.privy, x => this.privy.embeddedWallet.signWithUserSigner(x), {
+        wallet_id: id,
+        params: { bytes: toBase64(messageWithIntent('TransactionData', bytes)), encoding: 'base64', hash_function: 'blake2b256' },
+      });
+    };
+    if (this.ready) {
+      await this.ready.catch(() => {});
+      if (this.frame && !(await this.privy.embeddedWallet.ping(4000).catch(() => false))) this.#shut();
+    }
+    const r = await ask().catch(e => {
+      if (/logged in|not.?authenticated|unauthorized|missing_or_invalid_token/i.test(`${e?.message} ${e?.code}`)) throw e; // his login ran out
+      console.warn('The wallet did not sign the first time', e);
+      this.#shut();
+      return ask();
     });
     const signature = toSerializedSignature({ signature: fromHex(r.data.signature), signatureScheme: 'ED25519', publicKey: key });
     // A signature over anything else than these bytes never leaves this page.
@@ -135,7 +158,6 @@ export class PrivyWay {
     const { user } = await this.privy.user.get().catch(() => ({}));
     await this.privy.auth.logout({ userId: user?.id }).catch(() => {});
     if (this.hear) removeEventListener('message', this.hear);
-    this.frame?.remove();
-    this.frame = this.ready = null;
+    this.#shut();
   }
 }
