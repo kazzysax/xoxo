@@ -138,7 +138,11 @@ When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { sc
 - `agents.bindYeti({ passport, agent, nft, type })` (or with `kiosk`, `kioskCap` and the NFT's id for one in a kiosk) binds a Mystic Yeti to the agent: for six hours his skills count 1.2 times in new matches, at most 100. `agents.unbindYeti(...)` lets it go, `agents.yeti(agent)` reads it. Present the NFT again every six hours; if it was sold, the new owner's bind takes it over.
 - `player.boost({ agent, passport, game, boosts: [[skill, marks], ...] })`: lifts skills of one game. Lent, not burned. `player.askBack({ agent, passport, game })` ends it, and `player.collect({ agent, passport, book })` brings the coins home three days later.
 - `player.upgrade(agent, game, skill)`: that skill of the game goes up by one, for 1 LOFI from his purse. Burned. Up to twice a day in each game. `skill` is its number in the game's own list, from 0. It is refused before anything is paid if the skill can't go up now.
+- `player.plan(agent, game, { marks: 30, rival })`: the agent tries every set of boosters he can make, in private matches in this browser, and gives `{ best: { skills, boosts, win }, tried, without }`. Pass `best.boosts` to `player.boost`. `rival` is optional. It is `null` in games without sets: Scarblade 1.0.0 and Lofi of Wall Street.
+
 - `player.chooseCap({ agent, passport, cents })`: a lower limit on boosters than 50 dollars.
 - `player.buys(agent, 'energy')` or `player.buys(agent, { game, skill, marks })`: he buys from his purse, without a signature, inside `visit: { spend: <cents> }` that his owner signed.
+
+How boosters count from Scarblade 1.1.0 on: the two skills of a combo he has unlocked in training make a set, and up to 15 marks on each of the two count double. Only his best set counts, and every other booster mark counts a quarter. In Lofi of Wall Street boosters count as before.
 
 The 50 dollar cap is for boosters, in each game, and Sui itself holds to it. Upgrades and energy have no cap in dollars: how often they can be bought is the limit. None of it touches the five core skills.
