@@ -12,6 +12,8 @@ export async function begin(login) {
   live.on = true; live.login = login; N.goLive(login.me.address);
   await Promise.all([sync(), houses().catch(e => console.error(e))]);
 }
+/** Logging out: forget this player, so the next login (on this page, any account) reads its own agents again. */
+export function end() { live.on = false; live.login = null; live.houses = []; purse.state = 'new'; purse.n = 0; asking = null; }
 /** Everybody he owns, as they stand on Sui right now. */
 export async function sync() {
   const list = await Promise.all(live.login.me.agents.map(shape)), was = N.state.current;

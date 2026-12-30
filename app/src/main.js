@@ -514,7 +514,7 @@ async function act(name) {
   if (name === 'send-edit') return parcel && !sending ? sendSheet('Send LOFI', sendForm(parcel.to, parcel.amount.replaceAll(',', ''))) : undefined;
   if (name === 'send-now') return sendNow();
   if (name === 'send-all') { try { const { have, places } = await S.held(door.login); if ($('send-n')) $('send-n').value = S.show(have, places, false); } catch (e) { sendNote(plainly(e)); } return; }
-  if (name === 'logout') { if (door.me) await door.login.signOut().catch(e => console.error(e)); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
+  if (name === 'logout') { if (door.me) await Promise.race([door.login.signOut().catch(e => console.error(e)), new Promise(r => setTimeout(r, 4000))]); L.end(); N.logOut(); parcel = null; $('sheet').close(); words = null; return go('login', { force: true }); }
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
