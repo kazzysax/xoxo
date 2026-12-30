@@ -14,6 +14,7 @@ use agents::file::{Self, File};
 use agents::game::Game;
 use agents::network::{Self, Network, ServerKey};
 use agents::lofi::{Self, Lofi};
+use agents::yeti;
 use agents::vault::Vault;
 use std::hash;
 use std::string::String;
@@ -218,6 +219,8 @@ public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clo
     let (id, owner, house) = (object::id(a), a.owner(), a.is_house());
     let p = a.progress(book);
     let game_level = p.game_level();
+    // A Mystic Yeti bound to him lifts his skills, written into the seat that is sealed with the seed.
+    let boost = yeti::lift(a, n, &p.marks(), p.boost(), clock);
     m.seats.do_ref!(|s| {
         assert!(s.agent != id, ESeats);
         if (!house && !s.house) {
@@ -228,7 +231,7 @@ public fun seat(r: &mut Round, n: &Network, a: &mut Agent, g: &Game, clock: &Clo
     });
     m.seats.push_back(Seat {
         agent: id, owner, house, kind: a.kind(), mind: p.mind(), general: a.general(), marks: p.marks(),
-        boost: p.boost(), unlocks: p.unlocks(), level: a.level(), game_level, bought, applied: false,
+        boost, unlocks: p.unlocks(), level: a.level(), game_level, bought, applied: false,
     });
     a.started();
 }
@@ -642,3 +645,7 @@ public fun legacy_add_match_for_testing(r: &mut Round, g: &Game) {
 }
 #[test_only]
 public fun counts_for_testing(r: &Round): (u64, u64) { (r.matches().length(), r.sessions().length()) }
+
+/// The boost that was written into one seat of a match when it was pinned.
+#[test_only]
+public fun seat_boost_for_testing(r: &Round, number: u64, seat_number: u64): vector<u16> { r.matches()[number].seats[seat_number].boost }

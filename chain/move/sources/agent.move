@@ -774,3 +774,6 @@ public fun legacy_visit_for_testing(a: &Agent): Option<Visit> { a.visit }
 public fun sign_legacy_visit_for_testing(a: &mut Agent, games: vector<String>, until_ms: u64, spend: u64) {
     a.visit = option::some(Visit { until_ms, games, spend, helper: @0x0 });
 }
+
+#[test_only]
+public fun passport_agent_for_testing(p: &Passport): ID { p.agent }
