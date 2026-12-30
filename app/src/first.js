@@ -2,14 +2,14 @@
 import { idCard, frame } from './card.js';
 import DOCS from './docs/xoxo-developer-docs.md';
 const $ = id => document.getElementById(id), $$ = (s, r = document) => [...r.querySelectorAll(s)], wait = ms => new Promise(r => setTimeout(r, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches, slim = innerWidth < 760;
-const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(-1).isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: '500px' }); o.observe(el); };
+const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(-1).isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: slim ? '1400px' : '500px' }); o.observe(el); };
 const loop = async (el, step) => { let seen = false; new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(el); for (let i = 0; ; i++) { while (!seen) await wait(250); await step(i); if (still) return; } };
 const lands = (window.first = { lands: {} }).lands; boot.to(0.35);
 // What comes after the first screen: the browser fetches these while nobody is waiting, and runs them when they're wanted.
 const ask = f => { const l = document.createElement('link'); l.rel = /css$/.test(f) ? 'prefetch' : 'modulepreload'; if (/css$/.test(f)) l.as = 'style'; l.href = f; document.head.append(l); }, ahead = k => document.querySelector(`meta[name=xo-${k}]`)?.content.split(' ').filter(Boolean).forEach(ask), google = () => { if (!REVIEW) ask('chain/google.js'); }; // the big Google login file, only once he heads for the login
 const show = (k, d) => { lands[k] = d; d.ready?.catch(e => console.error(e)); return d; };
 let W = null, begin; const live = new Promise(r => { begin = r; }).then(() => import('./world.js')).then(m => { W = m; first.clock = m.clock; return m; }), font = l => Promise.all(l.map(f => document.fonts.load(f))).catch(() => {}), words1 = font(['900 20px XOPlay', '600 20px XOPlay']), pic = $('hero-still').decode().catch(() => {});
-const scene = (el, fn) => boot.opened.then(() => near(el, () => live.then(fn).catch(e => console.error(e)))); // the words never wait for the 3D
+const scene = (el, fn) => boot.opened.then(() => near(el, () => live.then(m => m.quiet().then(() => m)).then(fn).catch(e => console.error(e)))); // the words never wait for the 3D
 
 // ---- the hero: he opens his eyes, weighs three moves and picks one. The same scene as before, in the new colours ----
 const PLAIN = { CUT: 'Attack', THRUST: 'Reach', RAISE: 'Wait', SMASH: 'Rush', FEINT: 'Bluff', GUARD: 'Hold', PARRY: 'Block', DODGE: 'Dodge', KICK: 'Push', STEP: 'Step back', BREATHE: 'Rest', ENERGY: 'Go all in' }, plain = m => PLAIN[m] ?? m;
@@ -119,7 +119,7 @@ const home = (REVIEW && /"agents":\[\{/.test(kept('xoxo-agents-1'))) || /privy_o
 new IntersectionObserver(es => es.forEach(e => e.isIntersecting && e.target.classList.add('up')), { threshold: 0.45 }).observe($('row10'));
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { rootMargin: '0px 0px -12% 0px' }); $$('main h2, main .mid p, .five li, .g, .lofi dl > div, .grow li, .six li, .nums > div, .three li, .shelf > *, .both > *, .ticks li, .main3 li, .more3 li').forEach(e => seen.observe(e));
 addEventListener('scroll', () => $('top').classList.toggle('solid', scrollY > 40), { passive: true });
-document.body.classList.add('ok');
+if (!slim) document.body.classList.add('ok'); // on a phone everything is there already: a part that fades in under a finger looks like it hesitates
 
 // ---- open as soon as the first screen is there. If the 3D fails or drags, the words and a still picture go first; then the rest is fetched ahead, in the order of the page ----
 live.catch(() => document.body.classList.add('no3d')); start.then(() => wait(1000)).then(() => $('hero-still').classList.add('off')).catch(e => console.error(e)); words1.then(() => boot.to(0.7));

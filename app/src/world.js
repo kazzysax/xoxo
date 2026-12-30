@@ -35,20 +35,30 @@ export function renderer() {
   return R;
 }
 export const clock = { manual: null, paused: false };
-let last = 0, slow = 0, cap = innerWidth < 760 ? 1.5 : 2, rest = 0;
+// How sharp and how often: a picture is never drawn softer than 1.5 (on a phone 1 looked hazy). A phone that can't keep up holds its pictures
+// still while the page moves under a finger, and lets them take turns when it stands still. pace: the usual time between two pictures, in ms.
+const SMALL = innerWidth < 760; let last = 0, cap = SMALL ? 1.5 : 2, rest = 0, pace = SMALL ? 30 : 17, light = 0, tired = false, turn = 0, drawn = false, moved = -1e4;
+addEventListener('scroll', () => { moved = performance.now(); }, { passive: true, capture: true });
+export const moving = () => performance.now() - moved < 180;
+/** Waits for a moment when the page isn't moving, but not for ever. */
+export const quiet = async (most = 1500) => { const from = performance.now(); while (moving() && performance.now() - from < most) await new Promise(r => setTimeout(r, 60)); };
 /** Makes a scene's shaders before it is drawn, without holding up the page, and one scene at a time. */
 let line = Promise.resolve();
-const prepare = (sc, cam) => (line = line.then(() => new Promise(r => setTimeout(r, 0))).then(() => { const R = renderer(); return R.extensions.has('KHR_parallel_shader_compile') ? Promise.race([R.compileAsync(sc, cam), new Promise(r => setTimeout(r, 6000))]) : R.compile(sc, cam); }).catch(() => {}));
+const prepare = (sc, cam) => (line = line.then(() => new Promise(r => setTimeout(r, 0))).then(() => quiet()).then(() => { const R = renderer(); return R.extensions.has('KHR_parallel_shader_compile') ? Promise.race([R.compileAsync(sc, cam), new Promise(r => setTimeout(r, 6000))]) : R.compile(sc, cam); }).catch(() => {}));
 function tick(t) {
   requestAnimationFrame(tick);
-  if (clock.manual !== null || clock.paused || document.hidden || t < rest) return;
+  const dt = t - last; last = t; if (clock.manual !== null || clock.paused || document.hidden) return;
   // a picture behind a sheet, a duel or the closed curtain stands still
   const from = performance.now(), sheet = document.querySelector('dialog[open],#arena:not([hidden]),#best:not([hidden])'), shut = document.documentElement.classList.contains('booting');
-  const dt = t - last; last = t;
-  if (dt > 45 && dt < 400) slow++; else slow = Math.max(0, slow - 0.5);
-  if (slow > 45 && cap > 1) { cap = Math.max(1, cap - 0.35); slow = 0; } // a slow phone gets softer pictures, not fewer moments
-  for (const c of cells) if (c.on && c.seen && !(c.drew && (shut || (sheet && !sheet.contains(c.canvas))))) try { c.draw((t - c.t0) / 1000); c.drew = !!(c.b ?? c.me); } catch (e) { c.on = false; console.error(e); } // one picture that fails doesn't stop the others
-  const cost = performance.now() - from; if (cost > 24) { rest = performance.now() + Math.min(cost, 250); if (cost > 45) slow += 3; } // a phone that struggles gets time for his fingers between two pictures
+  if (drawn && dt < 700) pace += (dt - pace) * 0.06; drawn = false; // the phone's own rhythm: longer than a screen's when it can't keep up
+  if (pace > 24) { light = 0; if (cap > 1.5) { cap = 1.5; tired = true; pace = 20; } } else if (pace < 19 && !tired && cap < 2 && ++light > 90) cap = 2; // a quick phone gets every detail
+  const heavy = pace > 24 || cap < 2, hold = heavy && moving(), list = [...cells].filter(c => c.on && (c.seen || (!c.drew && !moving())) && c.canvas.clientWidth && !(c.drew && (shut || (sheet && !sheet.contains(c.canvas)))));
+  if (t < rest) return;
+  // held pictures go on from where they stopped, so nothing jumps
+  if (hold) for (const c of list) if (c.drew) c.t0 += dt;
+  const fresh = list.find(c => !c.drew), now = hold ? (fresh ? [fresh] : []) : pace > 24 && list.length > 1 ? [fresh ?? list[turn++ % list.length]] : list;
+  drawn = now.length > 0; for (const c of now) try { c.draw((t - c.t0) / 1000); c.drew = !!(c.b ?? c.me); } catch (e) { c.on = false; console.error(e); } // one picture that fails doesn't stop the others
+  const cost = performance.now() - from; if (cost > 24) rest = performance.now() + Math.min(cost, 250); // a phone that struggles gets time for his fingers between two pictures
 }
 let ticking = false;
 export function drawAll(t) { for (const c of cells) if (c.on) c.draw(t + (c.shift ?? 0)); }

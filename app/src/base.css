@@ -17,3 +17,5 @@ body{background:var(--ink);transition:background .4s}#home{padding:4px 0;min-hei
 .no3d .spin .face canvas{background:url(art/face-0.webp) 50% 100%/auto 92% no-repeat,linear-gradient(#1c0ac0,#5a3dff)}
 /* the page behind an open sheet stands still */
 html:has(dialog[open]){overflow:hidden;scrollbar-gutter:stable}
+/* on a phone nothing is blurred through glass: that is worked out again for every frame of a scroll */
+@media(max-width:759px){#top.solid{background:#07060cf7}*{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}

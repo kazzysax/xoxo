@@ -39,7 +39,7 @@ h4{font:740 19px/1.18 var(--play);letter-spacing:-.005em}.sub{margin:76px 0 22px
 
 /* Agentic duel */
 .reel{margin-top:44px}.reel .pic{position:relative;height:min(128vw,600px);border-radius:32px;overflow:hidden;background:#120205}.reel canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s}.reel[data-g=scar] #aw-duel.ready,.reel[data-g=wall] #aw-wall.ready{opacity:1}#aw-wall,#g-wall{filter:none}.cap{position:absolute;inset:auto 0 0;padding:110px 26px 26px;background:linear-gradient(transparent,#07060ce6 78%)}.cap p{color:#ffffffc4;font-size:16px}.cap h3{font-size:clamp(25px,3.4vw,44px);margin-top:5px;color:#fff}
-.reel ol{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:16px 2px 6px}.reel li{flex:1 0 112px}.reel li button{display:block;width:100%;text-align:left;padding-bottom:6px;border-radius:8px}.reel li i{display:block;height:4px;border-radius:2px;background:#ffffff26;overflow:hidden}.reel li u{display:block;height:100%;width:0;background:#fff}.reel .done u{width:100%}.reel .on u{animation:run var(--t) linear both}.reel time{display:block;margin-top:12px;font:500 14px/1 var(--mind);color:var(--mist)}.reel li b{display:block;margin-top:6px;font:650 15.5px/1.2 var(--play);color:#ffffffa8}.reel .on b{color:#fff}.note{text-align:center;margin-top:22px;font-size:16px;padding:0 20px}
+.reel ol{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:16px 2px 6px}.reel li{flex:1 0 112px}.reel li button{display:block;width:100%;text-align:left;padding-bottom:6px;border-radius:8px}.reel li i{display:block;height:4px;border-radius:2px;background:#ffffff26;overflow:hidden}.reel li u{display:block;height:100%;width:0;background:#fff}.reel .done u{width:100%}.reel .on u{width:100%;transform-origin:0 0;animation:run var(--t) linear both}.reel time{display:block;margin-top:12px;font:500 14px/1 var(--mind);color:var(--mist)}.reel li b{display:block;margin-top:6px;font:650 15.5px/1.2 var(--play);color:#ffffffa8}.reel .on b{color:#fff}.note{text-align:center;margin-top:22px;font-size:16px;padding:0 20px}
 
 /* the stack */
 .stack{max-width:1240px;margin-inline:auto;padding:0 14px}.main3{display:grid;gap:12px;margin-top:44px}.main3 li{border-radius:30px;background:var(--ink2);box-shadow:inset 0 0 0 1px var(--line);padding:22px 30px 30px}.main3 .mark{height:80px;display:flex;align-items:center;margin-bottom:18px}.main3 img{display:block;width:auto}.main3 [alt=Privy]{height:30px}.main3 [alt=Sui]{height:70px}.main3 [alt=Walrus]{height:64px}.main3 h3{font-size:clamp(25px,2.2vw,31px);font-weight:800;letter-spacing:-.02em;line-height:1.1}.main3 p{margin-top:10px;font-size:17px;line-height:1.45}
@@ -77,5 +77,5 @@ footer{border-top:1px solid var(--line);padding:26px var(--side) 40px;display:fl
 
 }
 @keyframes blink{0%,95.9%{opacity:0}96%,99%{opacity:1}99.1%{opacity:0}}
-@keyframes run{from{width:0}to{width:100%}}
+@keyframes run{from{transform:scaleX(0)}to{transform:none}}
 @media(max-width:374px){#land .hero h1{font-size:36px}}
