@@ -223,5 +223,11 @@ for (const [what, fix] of [
   ok('away tick pairs the waiting player with the away agent', x.matched === true && w.seats().length === 1 && !w.seats()[0][0].some(isHouse), JSON.stringify(w.seats()));
 }
 
+// 10. The default wait is one minute (in ms), and it fits in the function's 300 s limit.
+{
+  const w = await world({}), d = new Service({ server: w.svc.server, agents: w.svc.agents, dir: tmpdir() + '/xoxo-lobby-default-' + Math.random().toString(36).slice(2), log: () => {} });
+  ok('the lobby waits 60 s by default', d.lobbyWait === 60_000, String(d.lobbyWait));
+}
+
 console.log(bad ? `\n${bad} WRONG` : '\nall ok');
 process.exit(bad ? 1 : 0);

@@ -9,7 +9,7 @@
 **Play button.**
 1. The agent joins the lobby (one field per agent in the server's own store, written without taking the wallet lock).
 2. If an agent of another owner is already waiting for the same game, the server plays the two at once.
-3. If not, he waits up to `lobbyWait` (15 s by default, `0` turns it off). Another player who presses Play meanwhile finds him and plays him. The waiting player is told by a `round` written on his lobby entry, and his Play call returns that round.
+3. If not, he waits up to `lobbyWait` (60 000 ms, one minute, by default; `0` turns it off). The page says *Looking for an opponent… up to 1 min* the whole time. Another player who presses Play meanwhile finds him and plays him. The waiting player is told by a `round` written on his lobby entry, and his Play call returns that round.
 4. If the time runs out, he plays a house agent, as before. Nobody waits longer than the wait plus one match.
 
 **Away tick.** Groups of 30 still go one after another, so an owner who comes back never waits long. Inside a run:
@@ -20,7 +20,7 @@
 
 **Where state lives.** In the store the server already has (disk, or the Redis-style database on Vercel): a new `lobby` table. Nothing is new on Sui or Walrus. The contract is unchanged. Results, energy and who-met-whom still come from Sui and the existing `met` notes. If the lobby is lost, the only effect is that players play a house agent.
 
-**Limits.** The wait is a poll, not a push: a request holds open for up to the wait. An unmatched away agent in one tick can still end up against the house if no real rival exists anywhere in that run.
+**Limits.** The wait is a poll, not a push: a request holds open for up to the wait (one minute, plus the match). The Vercel functions have `maxDuration` 300 s, so it fits, and the wait holds no lock, so other requests go on meanwhile. An unmatched away agent in one tick can still end up against the house if no real rival exists anywhere in that run.
 
 **Tested** (`node tests/matchmaking.mjs`, also with `SHARED=1`; it's in `npm test`). The real `Service`, `Server.pairs` and `pair()` run on stand-in Sui data, so no transaction is sent. It covers:
 - two owners press Play together and meet;

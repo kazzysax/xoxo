@@ -45,7 +45,7 @@ export class Service {
     finder,
     market = lofiPrice,
     // A player who presses Play waits this long for another owner's agent before the house agent steps in. 0 means no waiting.
-    lobbyWait = 15_000,
+    lobbyWait = 60_000, // ms: how long a waiting agent is held for a real opponent before a house agent plays
     lobbyPoll = 1500,
   }) {
     Object.assign(this, { lobbyWait, lobbyPoll, market, server, agents, client, files, signer, log, quiet, every, closing, mostGifts, net });
