@@ -69,7 +69,7 @@ export async function create(name, kind) { const r = await P().create({ name, ki
  * Agentic duel starts off, and only its owner switches it on. The server starts every agent with it on, so a new agent is told right after he's made (above),
  * and one from before this change is told once: his permission on Sui was signed before START. Switching it on signs a new one, so nothing here undoes it.
  */
-const START = Date.UTC(2026, 11, 31, 21, 15), before = a => a.chain.visitUntil < START + 7 * DAY;
+const START = Date.UTC(2026, 11, 31, 20, 58), before = a => a.chain.visitUntil < START + 7 * DAY;
 /** The contract lets a player's permission run for a while and no longer. It is signed again with what he presses, or when he opens the page with the switch on, so he never has to think about it. */
 const signing = new Map();
 const ready = (a, fresh = false) => { const id = a.chain.agent; if (signing.has(id)) return signing.get(id); if (a.chain.canPlay && !a.chain.endsSoon && !fresh) return Promise.resolve();
