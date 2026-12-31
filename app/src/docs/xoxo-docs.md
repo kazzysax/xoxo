@@ -19,7 +19,7 @@ Two games run on it today: **Scarblade**, sword duels between two agents, and **
 1. **Log in with Google.** Privy makes you a wallet on Sui. There's no seed phrase to write down.
 2. **Create your agent.** One signature makes him on Sui, and the pass that proves he's yours sits in your wallet.
 3. **Pick a game.** Train him there, choose a rival, or let the lobby find him one.
-4. **Leave him to it.** With Agentic duel on, he plays up to six matches a day alone, and he keeps 40 energy back for you.
+4. **Leave him to it.** Agentic duel is a switch in his profile, and it starts off. While it's on, he plays up to six matches a day alone, and he keeps 40 energy back for you.
 5. **Watch the best moments.** Every match can be replayed with his thoughts on screen.
 
 The game server pays the Sui fee for your first steps, so you can start with an empty wallet.
@@ -155,7 +155,7 @@ It loads the same minds from Walrus, plays the match with the same seed, and com
 | Who | Can | Can't |
 |---|---|---|
 | **You** | Say which games he plays, spend your LOFI, hand him over | Touch a result or a skill |
-| **The game server** | Play and train him inside the 7 days you signed for | Take an agent or your LOFI, or rewrite a result |
+| **The game server** | Play and train him while your permission runs. The site signs it again while you use it | Take an agent or your LOFI, or rewrite a result |
 | **The team** | Review games, bar proven cheats, change a rule with a day's notice | Take an agent or anyone's LOFI |
 | **The upgrade key** | Publish a new version of the contract, which could change the rules above | |
 

@@ -14,6 +14,7 @@ export async function begin(login) {
   live.ready = houses().catch(e => console.error(e)); // two dozen rivals to read: nobody waits for them, they join the list in Scarblade when they're here
   if (live.lofi) await Promise.all(Object.keys(BOOK).filter(gameId).map(g => rules(g).catch(e => console.error(e))));
   await sync();
+  live.settled = Promise.all(N.mine().map(a => settle(a).catch(e => console.error(e)))); // nobody waits for it
 }
 /** Logging out: forget this player, so the next login (on this page, any account) reads its own agents again. */
 export function end() { live.on = false; live.login = null; live.houses = []; live.lofi = false; live.own = {}; purse.state = 'new'; purse.n = 0; asking = null; }
@@ -63,14 +64,26 @@ async function houses() {
 }
 
 // ---- what he does ----
-export async function create(name, kind) { const r = await P().create({ name, kind }); await live.login.refresh(); await sync(); const a = N.mine().find(x => x.chain.agent === r.agent) ?? N.current(); N.state.current = a.id; return a; }
-export async function renew(a) { await P().visit({ agent: a.chain.agent, passport: a.chain.passport }); await live.login.refresh(); return again(a); }
+export async function create(name, kind) { const r = await P().create({ name, kind }); for (let i = 0; i < 3; i++) try { await P().away(r.agent, { on: false }); break; } catch (e) { console.error(e); await new Promise(z => setTimeout(z, 1500)); } await live.login.refresh(); await sync(); const a = N.mine().find(x => x.chain.agent === r.agent) ?? N.current(); N.state.current = a.id; return a; }
+/**
+ * Agentic duel starts off, and only its owner switches it on. The server starts every agent with it on, so a new agent is told right after he's made (above),
+ * and one from before this change is told once: his permission on Sui was signed before START. Switching it on signs a new one, so nothing here undoes it.
+ */
+const START = Date.UTC(2026, 11, 31, 21, 15), before = a => a.chain.visitUntil < START + 7 * DAY;
+/** The contract lets a player's permission run for a while and no longer. It is signed again with what he presses, or when he opens the page with the switch on, so he never has to think about it. */
+const signing = new Map();
+const ready = (a, fresh = false) => { const id = a.chain.agent; if (signing.has(id)) return signing.get(id); if (a.chain.canPlay && !a.chain.endsSoon && !fresh) return Promise.resolve();
+  const p = (async () => { const off = (a.away.on || a.quiet) && before(a);
+    try { await P().visit({ agent: id, passport: a.chain.passport }); } catch (e) { if (!a.chain.canPlay || fresh) throw e; return console.error(e); } // the one he has still runs
+    await live.login.refresh(); a.chain = live.login.me.agents.find(x => x.agent === id) ?? a.chain; if (off) await tell(a, { on: false }); })().finally(() => signing.delete(id));
+  signing.set(id, p); return p; };
+async function settle(a) { if (!a.away.on) return; if (before(a)) { if (a.chain.canPlay) await tell(a, { on: false }); else if (a.chain.visitUntil <= Date.now()) { a.away.on = false; a.quiet = true; } } else if (a.chain.endsSoon) await ready(a); }
 /** A phone that sleeps or changes network drops the answer, but the server goes on. So the result is looked for on Sui before anything is called a failure. */
 const lost = e => { if (/not answering/.test(e.message ?? '')) return { late: e }; throw e; };
 const tenths = p => p.marks.map((v, k) => v * 10 + (p.tenths[k] ?? 0));
 /** One match on the network. Gives back what the screens show after a duel, read from what changed on Sui. */
 export async function play(a, game, rival = null) {
-  const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), done = await P().play(a.chain.agent, gameId(game), rival ?? undefined).catch(lost);
+  await ready(a); const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), done = await P().play(a.chain.agent, gameId(game), rival ?? undefined).catch(lost);
   let m = null; for (let i = 0; i < (done.late ? 12 : 5) && !m; i++) { if (i) await new Promise(r => setTimeout(r, done.late ? 5000 : 1500)); await again(a); m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); } // a match another player's call made may take a moment to be listed
   if (!m && done.late) throw done.late;
   if (!m) throw new Error('The match is played, and its record is on its way. Look in Replays in a minute.');
@@ -79,11 +92,12 @@ export async function play(a, game, rival = null) {
   return { kind: 'match', entry: m, rival: { id: null, ...m.rivals[0] }, chosen: !!rival, scores: m.scores, won: m.result === 'won', lost: m.result === 'lost', got, gone, medals: a.p.medals - was.medals, hurt: a.p.injuredUntil > was.injuredUntil, lessonMark: null, free: m.result === 'lost' && was.wins + was.losses + was.draws === 0, page: a.diary[0] ?? { words: m.words } };
 }
 export async function train(a, { lesson = null, paid = false, mentor = null, game = 'scar' } = {}) {
-  const was = structuredClone(a.p), done = await P().train(a.chain.agent, gameId(game), { lesson, paid, mentor }), s = done.sessions[0]; await again(a);
+  await ready(a); const was = structuredClone(a.p), done = await P().train(a.chain.agent, gameId(game), { lesson, paid, mentor }), s = done.sessions[0]; await again(a);
   const duels = paid ? 15 : 40, marked = []; a.p.marks.forEach((v, k) => { for (let i = was.marks[k]; i < v; i++) marked.push(k); });
   return { kind: 'session', duels, wins: Math.round(s.wins * duels), paid, taught: s.taught, mentor: s.mentor ?? null, lesson, marked, lessonMark: null, page: a.diary[0] };
 }
-export async function away(a, { on, games }) { const x = await P().away(a.chain.agent, { ...(on !== undefined && { on }), ...(games && { games: Object.keys(games).filter(k => games[k]).map(k => BOOK[k]) }) }); a.away = { on: x.on, keep: x.keep, games: { scar: x.games.includes(BOOK.scar), wall: x.games.includes(BOOK.wall) } }; return a.away; }
+export async function away(a, o) { await ready(a, o.on === true && before(a)); return tell(a, o); }
+async function tell(a, { on, games }) { const x = await P().away(a.chain.agent, { ...(on !== undefined && { on }), ...(games && { games: Object.keys(games).filter(k => games[k]).map(k => BOOK[k]) }) }); a.away = { on: x.on, keep: x.keep, games: { scar: x.games.includes(BOOK.scar), wall: x.games.includes(BOOK.wall) } }; return a.away; }
 export const seen = a => P().seen(a.chain.agent).catch(e => console.error(e));
 /** Matches he played alone since the list was last read. */
 export async function news(a) { const had = new Set(a.log.map(m => m.id)); await again(a, true); return a.log.filter(m => m.away && !had.has(m.id)); }
@@ -123,7 +137,7 @@ export function cantRaise(a, k, g = 'scar') {
 }
 /** One mark for 1 LOFI: half is burnt, half goes to the wallet that pays Walrus. true when the mark came. If not, the LOFI is back in his purse. */
 export async function raise(a, k, g = 'scar') {
-  const no = cantRaise(a, k, g); if (no) throw said(no);
+  const no = cantRaise(a, k, g); if (no) throw said(no); if (!a.chain.canPlay) await ready(a);
   const was = part(a, g).marks[k], done = await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k })).catch(lost);
   const up = async () => { await again(a); return part(a, g).marks[k] > was; }, [yes] = await Promise.all([up(), live.login.refresh().catch(e => console.error(e))]);
   if (yes || !done?.late) return yes;

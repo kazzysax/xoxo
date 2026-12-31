@@ -391,7 +391,7 @@ export function ownDay(a) {
 // First after 20 minutes, then one every 30 while he has energy, at most six in any 24 hours, in the games his owner picked.
 // Each match gets the moment it would have happened: his energy, his diary and the log all use that moment.
 export const TRIP = { first: 20 * 60_000, every: 30 * 60_000, most: AWAY, longest: 5 * DAY }; // five days fill the log
-export const awayOf = a => (a.away ??= { on: true, games: { scar: true, wall: true } });
+export const awayOf = a => (a.away ??= { on: false, games: { scar: true, wall: true } });
 /** The page is closed, or another agent is called: from here on he's alone. */
 export function leave(a) { if (live) return; delete a.back; a.leftAt ??= now(); save(); }
 /** His owner is here again, but in the middle of something: his time alone ended now, and he tells about it later. */

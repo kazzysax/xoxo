@@ -35,7 +35,7 @@ export async function press() {
   finally { clearTimeout(slow); door.going = door.slow = false; say(); }
 }
 /** What the button and the line under it say right now. */
-export const words = () => (door.state === 'open' && !door.going) || REVIEWING ? { label: door.why ? 'Try Google again' : 'Continue with Google', busy: false, note: door.trouble || door.why || (door.note ?? ''), bad: !!(door.trouble || door.why) }
+export const words = () => door.reading ? { label: 'Getting your agent', busy: true, note: 'You’re logged in. Reading him from Sui.' } : (door.state === 'open' && !door.going) || REVIEWING ? { label: door.why ? 'Try Google again' : 'Continue with Google', busy: false, note: door.trouble || door.why || (door.note ?? ''), bad: !!(door.trouble || door.why) }
   : door.back ? { label: 'Finishing your login', busy: true, note: 'You’re back from Google. Opening your wallet.' } : { label: door.going ? 'Opening Google' : 'Continue with Google', busy: door.going, note: door.slow ? 'Still loading. Your connection is slow, so stay on this page.' : '' };
 // Back from Google with the phone’s own back button: the page is the old one, so its button must be let go.
 addEventListener('pageshow', e => { if (e.persisted) { door.going = false; say(); } });
