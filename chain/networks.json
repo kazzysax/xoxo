@@ -1,18 +1,40 @@
 {
   "mainnet": {
     "sui": "https://fullnode.mainnet.sui.io:443",
-    "readers": ["https://aggregator.walrus-mainnet.walrus.space"],
+    "readers": [
+      "https://aggregator.walrus-mainnet.walrus.space"
+    ],
     "walrusEpochDays": 14,
     "epochs": 26,
     "saveEpochs": 7,
     "relay": "https://upload-relay.mainnet.walrus.space",
     "mostTip": 5000000,
     "wal": "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL",
-    "lofi": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI"
+    "lofi": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+    "agents": {
+      "package": "0x764ac31db422b80b994e8521f5f43265b60f351a0f7fdc3459a23e15607db16f",
+      "original": "0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1",
+      "added": "0x764ac31db422b80b994e8521f5f43265b60f351a0f7fdc3459a23e15607db16f",
+      "network": "0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8",
+      "vault": "0xc4643ff941ec2483c33f47091b1be521dd9204bc21e0f2ecc82cb00c4e8eab39",
+      "coin": "0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI",
+      "games": {
+        "lofi-of-wall-street@2.0.0": "0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a",
+        "scarblade@1.1.0": "0x04c5f068e0dfdcafddef0acad9bb1226b0c084d8d8a25f8d5ad2a61aeb7d30bb"
+      },
+      "kit": {
+        "blob": "91504222335137493082010095915145082761544470809622027088180007558054795971532",
+        "hash": "0be4b5840c14dd2f7e983cd6078b4fe9276a14f8eceebc9c9ada9480123a8882",
+        "until": 73,
+        "object": "0xfcc841a80fcac99292ab3748d1825e5c06d15b5077fcfccc090e049925391e89"
+      }
+    }
   },
   "localnet": {
     "sui": "http://127.0.0.1:9000",
-    "readers": ["http://127.0.0.1:31415"],
+    "readers": [
+      "http://127.0.0.1:31415"
+    ],
     "walrusEpochDays": 0.0416,
     "faucet": "http://127.0.0.1:9123"
   }
