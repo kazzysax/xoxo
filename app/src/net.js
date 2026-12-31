@@ -7,9 +7,12 @@ import { PARTS } from '../../chain/kit/rating.mjs';
 import { run, Mind } from '../../chain/kit/brain.mjs';
 import { combosFor, COMBOS } from '../../chain/kit/sword/combos.mjs';
 import { game as G, listing } from '../gen/scarblade.mjs';
+import { game as W, hashes } from '../gen/wall.mjs';
 import { highlight } from './highlight.js';
 
 export { kit, G };
+/** The two games, each with the fingerprint of its file: private matches are only played with the very code Sui has listed. */
+export const OWN_CODE = { [hashes.scar]: G, [hashes.wall]: W };
 export const OWN = listing.own, STRENGTHS = listing.strengths;
 export const SKILLS = Array.from(G.manifest.skills), MOVES = Array.from(G.manifest.moves), FACTS = Array.from(G.manifest.facts);
 export const GENERAL = ['Precision', 'Reaction', 'Nerve', 'Learning', 'Discipline'];

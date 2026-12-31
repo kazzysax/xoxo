@@ -72,9 +72,11 @@ export async function create(name, kind) { const r = await P().create({ name, ki
 const START = Date.UTC(2026, 11, 31, 20, 58), before = a => a.chain.visitUntil < START + 7 * DAY;
 /** The contract lets a player's permission run for a while and no longer. It is signed again with what he presses, or when he opens the page with the switch on, so he never has to think about it. */
 const signing = new Map();
-const ready = (a, fresh = false) => { const id = a.chain.agent; if (signing.has(id)) return signing.get(id); if (a.chain.canPlay && !a.chain.endsSoon && !fresh) return Promise.resolve();
+/** What his owner still lets him spend, in cents. It goes along when the permission is signed again, so a new week never takes it away and never adds to it. */
+const mayStill = id => (live.lofi ? P().agents.agent(id).then(x => num(x.visit?.spend)) : Promise.resolve(0));
+const ready = (a, fresh = false, give = null) => { const id = a.chain.agent; if (signing.has(id)) return give ? signing.get(id).then(() => ready(a, fresh, give)) : signing.get(id); if (a.chain.canPlay && !a.chain.endsSoon && !fresh) return Promise.resolve();
   const p = (async () => { const off = (a.away.on || a.quiet) && before(a);
-    try { await P().visit({ agent: id, passport: a.chain.passport }); } catch (e) { if (!a.chain.canPlay || fresh) throw e; return console.error(e); } // the one he has still runs
+    try { await P().visit({ agent: id, passport: a.chain.passport, ...(give ?? { visit: { spend: await mayStill(id) } }) }); } catch (e) { if (!a.chain.canPlay || fresh) throw e; return console.error(e); } // the one he has still runs
     await live.login.refresh(); a.chain = live.login.me.agents.find(x => x.agent === id) ?? a.chain; if (off) await tell(a, { on: false }); })().finally(() => signing.delete(id));
   signing.set(id, p); return p; };
 async function settle(a) { if (!a.away.on) return; if (before(a)) { if (a.chain.canPlay) await tell(a, { on: false }); else if (a.chain.visitUntil <= Date.now()) { a.away.on = false; a.quiet = true; } } else if (a.chain.endsSoon) await ready(a); }
@@ -177,6 +179,51 @@ export async function askBack(a, g = 'scar') { await P().askBack({ ...his(a), ga
 export async function collect(a, g = 'scar') { await P().collect({ ...his(a), book: BOOK[g] }); purse.at = 0; return again(a); }
 /** LOFI waiting in his purse goes back to his owner's address. */
 export async function empty(a) { await P().takeOut(his(a)); purse.at = 0; return again(a); }
+
+// ---- his own LOFI: his owner sets a limit, he works out which boosters help him most, and buys them himself. The contract holds him to the limit and to $50 a game ----
+const MOST = 5000; // cents
+/** What he holds and may still spend. may: whole LOFI he could spend right now. */
+export async function budget(a) {
+  const id = a.chain.agent, [who, m, till] = await Promise.all([P().agents.agent(id), P().lofi(id), P().agents.vault()]), v = who.visit, cents = v && num(v.until_ms) > Date.now() ? num(v.spend) : 0, has = num(m.purse?.free) / ONE, one = Date.now() - num(till.price_ms) < 6 * 3_600_000 ? Math.max(num(till.price), num(till.floor)) / 1e4 : 0; // cents a LOFI, as the contract counts it: a price older than six hours buys nothing
+  return (a.budget = { has, cents, one, may: one ? Math.min(has, cents / one) : 0, most: one ? Math.floor(MOST / one) : 0, room: Object.fromEntries(Object.keys(BOOK).map(g => { const s = m.spent?.[BOOK[g]]; return [g, s ? num(s.cap) - num(s.boosters) : 0]; })), boosters: Object.fromEntries(Object.keys(BOOK).map(g => [g, part(a, g)?.boost ?? []])) });
+}
+/** His owner lets him spend up to so much LOFI: one signature moves it to him and writes the limit on Sui. A little over its price today, because LOFI moves; he can never spend more LOFI than he holds. */
+export async function allow(a, lofi) {
+  const b = await budget(a); if (!b.one) throw said('The price of LOFI isn’t on Sui right now. Try again soon.'); if (lofi > b.most) throw said(`He can hold $50 of LOFI at most. That’s ${b.most.toLocaleString('en')} today.`);
+  const more = BigInt(Math.round(Math.max(0, lofi - b.has) * ONE)), spendable = Math.min(MOST, Math.ceil(lofi * b.one * 1.2));
+  await spend(a, more, () => ready(a, true, { visit: { spend: spendable }, lofi: more })); await again(a); return budget(a);
+}
+/** More wins first, then the bigger lead: one booster rarely turns a whole match. */
+const better = (x, y) => y.win - x.win || y.more - x.more;
+const pause = () => new Promise(r => setTimeout(r, 0));
+/**
+ * He decides. For each game he has joined he tries his money on every skill, and on pairs of the best ones, in private matches against his equal with the same dice each time,
+ * and buys what won him most. If nothing helps, he keeps it. Up to three purchases, then the rest waits. on(step): what he is doing, for the screen.
+ */
+export async function decide(a, on = () => {}) {
+  const kit = N.kit, p = P(), id = a.chain.agent, got = []; let tried = 0, matches = 0; await ready(a);
+  for (let turn = 0; turn < 3; turn++) {
+    const b = await budget(a); let best = null;
+    for (const g of Object.keys(BOOK)) {
+      const o = live.own[g], t = part(a, g); if (!t || !o?.price || t.returning) continue;
+      const lot = Math.min(Math.floor(b.may / o.price + 1e-9), Math.floor(b.room[g] / Math.max(1, Math.ceil(o.price * b.one))), o.most - t.boost.reduce((x, y) => x + y, 0)); if (lot < 1) continue;
+      on('think', g); const rule = await p.agents.game(gameId(g)), G = N.OWN_CODE[rule.code.hash.replace(/^0x/, '')]; if (!G) { console.warn('This page has another version of', g); continue; }
+      const seats = G.manifest.seats, s = await p.agents.progress(id, BOOK[g]), me = { kind: a.kind, mind: await p.files.get(s.mind), marks: s.marks.map(num), boost: s.boost.map(num), unlocks: num(s.unlocks), gen: a.general.map(num) }, M = lot < 4 ? 160 : 60; // a small sum makes a small difference, so it takes more matches to see
+      const win = async boost => { let w = 0, lead = 0; for (let i = 0; i < M; i++) { const at = i % seats, { scores } = kit.match(G, Array.from({ length: seats }, (_, k) => (k === at ? { ...me, boost } : me)), kit.seedFrom(id + turn, i)); scores.forEach((v, k) => { if (k !== at) { w += scores[at] > v ? 1 : scores[at] === v ? 0.5 : 0; lead += scores[at] - v; } }); matches++; if (i % 4 === 3) await pause(); } return { win: 100 * w / M / (seats - 1), lead }; };
+      const free = k => Math.max(0, o.each - me.boost[k]), put = list => { const x = [...me.boost]; for (const [k, n] of list) x[k] += n; return x; }, base = await win(me.boost), look = async list => { list = list.filter(x => x[1] > 0); if (!list.length) return null; tried++; const r = await win(put(list)); return { g, list, win: r.win, base: base.win, more: r.lead - base.lead }; };
+      const ones = (await me.marks.reduce(async (l, _, k) => [...(await l), await look([[k, Math.min(lot, free(k))]])], Promise.resolve([]))).filter(Boolean).sort(better), top = ones.slice(0, 3).map(x => x.list[0][0]);
+      const pairs = lot > 1 ? [...(G.sets?.(me.kind, me.unlocks) ?? []), [top[0], top[1]], [top[0], top[2]]].filter(([x, y]) => x !== y && x !== undefined && y !== undefined) : [], all = [...ones]; for (const [x, y] of pairs) { const r = await look([[x, Math.min(Math.ceil(lot / 2), free(x))], [y, Math.min(Math.floor(lot / 2), free(y))]]); if (r) all.push(r); }
+      const r = all.sort(better)[0]; if (r && (r.win > r.base || (r.win === r.base && r.more > 0)) && (!best || r.win - r.base > best.win - best.base)) best = r;
+    }
+    if (!best) break;
+    for (const [k, n] of best.list) { on('buy', best.g, k, n); await p.buys(id, { game: gameId(best.g), skill: k, marks: n }); got.push({ g: best.g, k, n, win: Math.round(best.win), base: Math.round(best.base) }); }
+    await again(a);
+  }
+  await budget(a); const why = { at: Date.now(), got, tried, matches }; try { localStorage.setItem('xoxo.chose', JSON.stringify({ ...chosen(), [a.id]: why })); } catch {} return why;
+}
+const chosen = () => { try { return JSON.parse(localStorage.getItem('xoxo.chose')) ?? {}; } catch { return {}; } };
+/** What he last decided on this phone or computer, and why. */
+export const lastChoice = a => chosen()[a.id] ?? null;
 
 // ---- his LOFI: the real coin on Sui, only read ----
 /** The coin's own type on Sui mainnet, the same as in the network's chain/networks.json. */

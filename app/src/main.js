@@ -112,7 +112,7 @@ const letIn = () => (entering ??= (async () => {
     try { await L.begin(door.login); } catch (e) { console.error(e); L.end(); if (door.me?.agents?.length) { door.trouble = 'Your agent couldn\u2019t be read just now. Tap the button to try again.'; door.reading = false; if (view !== 'login') go('login'); return doorSays(); } toast(e.message || 'Your agents couldn\u2019t be read just now. Try again soon.'); }
     door.reading = false;
   }
-  entering = null; go(N.current() ? 'home' : 'create'); L.live.settled?.then(() => { const e = document.querySelector('.awaybox'), a = N.current(); if (e && a) e.outerHTML = awayBox(a); });
+  entering = null; go(N.current() ? 'home' : 'create'); L.live.settled?.then(() => { const e = document.querySelector('.awaybox'), a = N.current(); if (e && a) e.outerHTML = awayBox(a); return thinkAlone(a); });
 })().finally(() => { entering = null; door.reading = false; }));
 /** Work that the network does for him takes some seconds: one line says what is going on, and nothing can be pressed twice. */
 /** While the server holds him in the lobby for a real opponent (up to a minute), say so and count it down. Gives back the function that ends it. */
@@ -554,9 +554,38 @@ const nftSheet = () => { const x = other(), up = '<button type="button" class="l
 const showNfts = () => { if (open === 'nfts' && $('sheet').open) $('sheet-body').innerHTML = nftSheet(); };
 async function look() { const x = other(); if (!x) return; if (yetis.of !== x.address) yetis = { of: x.address, n: null, state: 'reading' }; else if (yetis.state === 'failed') yetis.state = 'reading'; showNfts();
   try { const n = await W.count(door.login.client.core, x.address); if (other()?.address === x.address) yetis = { of: x.address, n, state: 'known' }; } catch (e) { console.error(e); yetis.state = 'failed'; } showNfts(); }
-const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from how he plays. Drag the card to turn it.</p>${awayBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${nftRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
+const about = () => { const a = N.current(), all = N.mine(); return `${cardBox('card4')}<p class="fine">His five skills are measured from how he plays. Drag the card to turn it.</p>${awayBox(a)}${allowBox(a)}<div class="quick">${line1('His diary', a.diary.length ? many(a.diary.length, 'page') : 'No pages yet', 'data-open="diary"')}</div>${addressRow()}${nftRow()}${all.length > 1 ? `<div class="rivals">${all.map(b => `<button type="button" data-agent="${b.id}" aria-pressed="${b.id === a.id}">${mugOf(b.kind)}<span><b>${esc(b.name)}</b><small>ID ${idOf(b)}</small></span></button>`).join('')}</div>` : ''}<div class="links"><button type="button" class="link" data-go="create">Add another agent</button>${N.state.owner ? '<button type="button" class="link" data-act="logout">Log out</button>' : ''}</div>`; };
+/** In his profile: what his owner lets him spend, and what he bought with it. He chooses, the contract keeps him to it. */
+function allowBox(a) {
+  if (!N.live || !L.live.lofi || !L.live.own.scar?.price && !L.live.own.wall?.price) return ''; const b = a.budget, late = b && !b.one, nice = n => (Math.floor(n * 100) / 100).toLocaleString('en');
+  const c = L.lastChoice(a), has = g => (b?.boosters[g] ?? []).map((n, k) => (n ? `<li><b>+${n}</b> ${esc(skillsOf(g)[k])}<small>${GAMES[g]}</small></li>` : '')).join(''), list = has('scar') + has('wall');
+  const why = c && (c.got.length ? `“I tried ${c.tried} ways in ${c.matches} private matches. ${c.got.slice(0, 2).map(x => `${skillsOf(x.g)[x.k]} ${x.win > x.base ? `took me from ${x.base}% to ${x.win}% wins` : 'gave me a bigger lead'}`).join(', and ')}.”` : c.tried ? '“I tried them all and none won me more, so I kept your LOFI.”' : '');
+  return `<div class="awaybox allow" id="allow"><div><b>His own LOFI</b><p>${!b ? 'Reading his limit from Sui.' : b.may > 0 ? `He may spend <strong>${nice(b.may)} LOFI</strong> on boosters. He picks the skills, and our contract on Sui holds him to it.` : list ? 'He has these boosters. Set a new limit and he buys more.' : 'Set what he may spend, and he buys his own boosters. He picks the skills, and our contract on Sui holds him to your limit.'}</p>${list ? `<ul>${list}</ul>` : ''}${why ? `<p class="say">${esc(why)}</p>` : ''}</div>
+    ${late ? '<p class="fine">Sui has no fresh LOFI price right now, so nobody can buy boosters. It comes back by itself.</p>' : ''}${b && !late ? `<div class="two"><button type="button" class="btn${b.may > 0 ? ' line' : ''}" data-act="limit">${b.may > 0 ? 'Change limit' : 'Set his limit'}</button>${b.may > 0 ? '<button type="button" class="btn" data-act="choose">Let him choose</button>' : ''}</div>${b.has > 0 ? `<button type="button" class="link" data-act="empty">Take back the ${nice(b.has)} LOFI he holds</button>` : ''}` : ''}</div>`;
+}
+const freshAllow = async a => { try { await L.budget(a); } catch (e) { return console.error(e); } const e = $('allow'); if (e && N.current() === a) e.outerHTML = allowBox(a); };
+/** The limit: a few whole boosters, or any sum. */
+function limitSheet(a) {
+  const b = a.budget, prices = ['scar', 'wall'].map(g => L.live.own[g]?.price).filter(Boolean), one = Math.min(...prices), most = Math.min(b.most, purseKnown() ? Math.floor(held() + b.has) : b.most), lots = [1, 2, 4, 8].map(n => n * one).filter(n => n <= most);
+  return `<i class="lc big" aria-hidden="true"></i><p>One booster is ${one.toLocaleString('en')} LOFI. You sign once: that LOFI moves to him, and he can’t spend more than you say. It’s lent, not burnt, so it comes back 3 days after you ask for it. $50 is the most in one game.</p>${most < one ? `<p class="fine">You have ${(purseKnown() ? held() : 0).toLocaleString('en')} LOFI, so you need ${Math.ceil(one - (purseKnown() ? held() : 0) - b.has).toLocaleString('en')} more for one booster.</p><button type="button" class="btn" data-act="purse">Get LOFI</button>` : `<form id="limit" class="send" novalidate autocomplete="off"><div class="lots">${lots.map(n => `<button type="button" class="btn line" data-lot="${n}">${n.toLocaleString('en')}</button>`).join('')}</div><label>How much LOFI he may spend<input id="limit-n" inputmode="decimal" autocomplete="off" value="${lots[0]}"></label><p class="fine bad" id="send-note" role="alert"></p><button type="submit" class="btn">Let him spend it</button></form>`}<button type="button" class="link" data-open="about">Back to his profile</button>`;
+}
+/** His owner signs the limit, and he goes straight to work on it. */
+async function setLimit(a, text) {
+  const n = Number(String(text).replaceAll(',', '').trim()), b = a.budget; if (!(n > 0)) return sendNote('Write how much LOFI he may spend.'); if (n > b.most) return sendNote(`$50 is the most he can hold. That’s ${b.most.toLocaleString('en')} LOFI today.`);
+  if (purseKnown() && n > held() + b.has) return sendNote(`You have ${held().toLocaleString('en')} LOFI.`); $('sheet').close(); if (taken()) return;
+  if (!await working('Setting his limit on Sui', () => L.allow(a, n))) return void freshAllow(a);
+  freshPurse(); if (['scar', 'wall'].some(g => L.part(a, g))) return choosing(a); toast('His limit is set. He buys after his first match or training.'); refresh();
+}
+/** He works out what to buy and buys it. Quietly when he starts on it himself. */
+async function choosing(a, alone = false) {
+  const name = (g, k) => skillsOf(g)[k], c = await working('He’s trying boosters in private matches', () => L.decide(a, (step, g, k, n) => { if (job) { job.line = step === 'think' ? `He’s trying boosters in ${GAMES[g]}` : `Buying +${n} ${name(g, k)}`; showJob(); } })); if (!c) return void freshAllow(a);
+  if (c.got.length) { words = { id: a.id, line: `I bought ${c.got.map(x => `+${x.n} ${name(x.g, x.k)}`).join(' and ')}.` }; toast(words.line); } else if (!alone) toast(c.tried ? 'None of them won him more, so he kept your LOFI.' : 'He has nothing to buy right now.');
+  freshPurse(); refresh(); await freshAllow(a);
+}
+/** When his owner comes in and he still has LOFI he may spend, he thinks about it once a day. */
+async function thinkAlone(a) { if (!a || !N.live || !L.live.lofi) return; const c = L.lastChoice(a); if (c && Date.now() - c.at < 20 * 3_600_000) return; try { const b = await L.budget(a), one = Math.min(...['scar', 'wall'].map(g => (L.part(a, g) && L.live.own[g]?.price) || Infinity)); if (b.may >= one && !busy && N.current() === a) await choosing(a, true); } catch (e) { console.error(e); } }
 const diary = () => panel('memory').replace('His diary. ', '');
-function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { if (door.me && !W) import('./nft.js').then(m => { W = m; if (other()) return look(); }).then(() => { const b = document.querySelector('#sheet [data-act=nfts]'); if (b && other()) b.outerHTML = nftRow(); }).catch(e => console.error(e)); sheet(`${a.name}\u2019s profile`, about(), 'about'); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
+function openPanel(name) { const a = N.current(); if (!a) return go('login'); if (name === 'about') { if (door.me && !W) import('./nft.js').then(m => { W = m; if (other()) return look(); }).then(() => { const b = document.querySelector('#sheet [data-act=nfts]'); if (b && other()) b.outerHTML = nftRow(); }).catch(e => console.error(e)); sheet(`${a.name}\u2019s profile`, about(), 'about'); if (N.live && L.live.lofi) freshAllow(a); return card(a, 'card4'); } if (name === 'diary') { shows.card4?.close(); delete shows.card4; return sheet('His diary', `<button type="button" class="link up" data-open="about">Back to his profile</button>${diary()}`, 'diary'); } if (name === 'day') return sheet(`${a.name} reports back`, panel('day'), 'day'); side = name; if ($('sheet').open) $('sheet').close(); go('scar'); }
 
 // ---- a duel ----
 let watch = null, showing = null;
@@ -617,7 +646,7 @@ function closeArena() { const past = showing?.match; shutArena(); showing = null
 
 // ---- doing ----
 /** What needs nothing from the network works also while he is busy. */
-const FREE = new Set(['copy', 'shut', 'boosting', 'fill', 'again', 'purse', 'nfts', 'login']);
+const FREE = new Set(['copy', 'shut', 'boosting', 'fill', 'again', 'purse', 'nfts', 'login', 'limit']);
 async function act(name) {
   if (name === 'fightas') { L.dress(N.current(), trying); if (!N.live) N.save(); return enter('scar'); }
   if (!FREE.has(name) && taken()) return;
@@ -639,7 +668,9 @@ async function act(name) {
   if (name === 'away') { const w = N.awayOf(a); w.on = !w.on; N.save(); const e = document.querySelector('.awaybox'); e.outerHTML = awayBox(a); document.querySelector('.awaybox .sw').focus({ preventScroll: true }); return toast(w.on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'fill') { const no = N.filled(a) ? 'You’ve done that today.' : purseKnown() && held() < N.FILL ? 'You have ' + (held() || 'no') + ' LOFI.' : ''; return sheet('Fill his energy', `<i class="lc big" aria-hidden="true"></i><p>${N.live ? 'He gets a full bar of 100 beside his own for 10 LOFI, once a day. That LOFI is burnt. He uses it when his own runs out, and those matches don’t move his core skills.' : 'His bar goes to 100 for 10 LOFI, once a day. That LOFI is burnt.'}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-act="dofill" ${no ? 'disabled' : ''}>Fill it for 10 LOFI</button>`); }
   if (name === 'dofill' && N.live) { $('sheet').close(); if (await working('Burning 10 LOFI for a full bar', () => L.fill(a))) { toast('He has a full bar to use.'); freshPurse(); render(); } return; }
-  if (name === 'empty') { if (await working('Taking your LOFI back', () => L.empty(a))) { toast('It’s back at your address.'); freshPurse(); refresh(); } return; }
+  if (name === 'empty') { if (await working('Taking your LOFI back', () => L.empty(a))) { toast('It’s back at your address.'); freshPurse(); refresh(); freshAllow(a); } return; }
+  if (name === 'limit') return a.budget && sheet('What he may spend', limitSheet(a));
+  if (name === 'choose') return choosing(a);
   if (name === 'dofill') { tryIt(() => N.fill(a)); $('sheet').close(); return render(); }
   if (name === 'heal') { N.heal(a); words = null; say('I’m back on my feet.'); return render(); }
   if (name === 'again') { again = true; return refresh(); }
@@ -699,6 +730,7 @@ document.addEventListener('click', e => {
   if (d.side && view === 'wall') { tside = d.side; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === tside)); return refresh(); }
   if (d.side) { side = d.side; again = false; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === side)); $('panel').innerHTML = panel(side); if (side === 'teach') teach3(N.current()); else untaught(); return; }
   if (d.rival !== undefined) { rival = d.rival || null; refresh(); shows.versus?.against(foeOf(N.current())).catch(e => console.error(e)); return; }
+  if (d.lot) { $('limit-n').value = d.lot; return; }
   if (d.dial) { const L = d.dial === 'when' ? [...RIVAL, ...SELF].map(x => x[0]) : DO, v = d.dial === 'when' ? when : move, n = L[(L.indexOf(v) + +d.by + L.length) % L.length]; if (d.dial === 'when') when = n; else { move = n; if (shows.versus) { shows.versus.demo = n; shows.versus.t0 = performance.now(); } } $('panel').innerHTML = panel('teach'); $('panel').querySelector(`[data-dial=${d.dial}][data-by="${d.by}"]`)?.focus({ preventScroll: true }); return; }
   if (d.act) return act(d.act);
   if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
@@ -722,7 +754,7 @@ document.addEventListener('click', e => {
 });
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) $('sheet').close(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('best').hidden) return closeBest(); if (!$('arena').hidden) return closeArena(); } const by = /^Arrow(Left|Right)$/.test(e.key) && e.target.tagName !== 'INPUT' ? (e.key === 'ArrowRight' ? 1 : -1) : 0; if (by && view === 'create') choose(pick + by); if (by && view === 'fighter') tryOn(trying + by); });
-document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'send') return void sendCheck(); if (e.target.id !== 'make') return; const nm = $('nm');
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'send') return void sendCheck(); if (e.target.id === 'limit') return void setLimit(N.current(), $('limit-n').value); if (e.target.id !== 'make') return; const nm = $('nm');
   if (!nm.value.trim()) { nm.value = ''; nm.placeholder = 'Give him a name'; nm.classList.add('need'); return nm.focus(); }
   const made = a => { if (!a) return; words = null; side = 'play'; go('issue'); }; if (N.live) return void working('Making him on Sui', () => L.create(nm.value.trim(), pick)).then(made); if (waiting()) { nm.blur(); if (!keepDraft({ name: nm.value.trim(), pick })) return toast('This browser won’t save him. Try outside private mode.'); $('w4').innerHTML = waitWords(); return toast(`${nm.value.trim()} is saved.`); } if (!door.review) return; made(tryIt(() => N.create(nm.value, pick))); });
 
