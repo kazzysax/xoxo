@@ -1,6 +1,7 @@
 // XOXO's first page, the new design: royal blue with a touch of black, one idea to a section, and the 3D scenes left to speak for themselves.
 import { idCard, frame } from './card.js';
 import DOCS from './docs/xoxo-developer-docs.md';
+import GUIDE from './docs/xoxo-docs.md';
 const $ = id => document.getElementById(id), $$ = (s, r = document) => [...r.querySelectorAll(s)], wait = ms => new Promise(r => setTimeout(r, ms)), still = matchMedia('(prefers-reduced-motion: reduce)').matches, slim = innerWidth < 760;
 const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(-1).isIntersecting) { o.disconnect(); fn(); } }, { rootMargin: slim ? '1400px' : '500px' }); o.observe(el); };
 const loop = async (el, step) => { let seen = false; new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(el); for (let i = 0; ; i++) { while (!seen) await wait(250); await step(i); if (still) return; } };
@@ -98,10 +99,22 @@ const NIGHT = [
 scene($('games'), ({ Display, PlayerShow }) => { const d = show('scar', new Display($('g-scar'), { who: 'samurai', mode: 'card', pal: 'red', rise: -0.16, zoom: 1.06 })); d.T = { idle: 3.4, go: 1.7, rest: 1.2 }; d.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; /* as at home, never the dark close-up: it looks like an empty box */ show('wall', new PlayerShow($('g-wall'), { wide: true })); });
 scene($('coin'), ({ CoinShow }) => show('coin', new CoinShow($('coin'))));
 
-// ---- the developer docs: read here, or taken home ----
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;'), inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-const md = t => t.trim().split(/\n{2,}/).map(b => /^#/.test(b) ? b.replace(/^(#+) (.*)$/, (_, h, x) => `<h${h.length + 1}>${inline(x)}</h${h.length + 1}>`) : /^\d+\. /.test(b) ? `<ol>${b.split('\n').map(l => `<li>${inline(l.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>` : /^- /.test(b) ? `<ul>${b.split('\n').map(l => `<li>${inline(l.slice(2))}</li>`).join('')}</ul>` : /^\|/.test(b) ? `<div class="tb"><table>${b.split('\n').filter(l => !/^\|[-| ]+\|$/.test(l)).map((l, i) => `<tr>${l.split('|').slice(1, -1).map(c => `<t${i ? 'd' : 'h'}>${inline(c.trim())}</t${i ? 'd' : 'h'}>`).join('')}</tr>`).join('')}</table></div>` : `<p>${inline(b.replace(/\n/g, ' '))}</p>`).join('');
-$('read').onclick = () => { const d = $('docs'), a = d.querySelector('article'); if (!a.innerHTML) a.innerHTML = md(DOCS); d.showModal(); d.scrollTop = 0; }; $('docs-x').onclick = () => $('docs').close(); $('docs').addEventListener('click', e => { if (e.target === $('docs')) $('docs').close(); });
+// ---- the docs: the whole of XOXO and the developers' part, at #docs. They open over the page, and the address works from anywhere ----
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), inline = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+const row = (l, t) => `<tr>${l.split('|').slice(1, -1).map(c => `<${t}>${inline(c.trim())}</${t}>`).join('')}</tr>`;
+const md = t => t.trim().split(/\n{2,}/).map(b => /^#/.test(b) ? b.replace(/^(#+) (.*)$/, (_, h, x) => `<h${h.length + 1}>${inline(x)}</h${h.length + 1}>`) : /^```/.test(b) ? `<pre>${esc(b.split('\n').slice(1, -1).join('\n'))}</pre>` : /^\d+\. /.test(b) ? `<ol>${b.split('\n').map(l => `<li>${inline(l.replace(/^\d+\. /, ''))}</li>`).join('')}</ol>` : /^- /.test(b) ? `<ul>${b.split('\n').map(l => `<li>${inline(l.slice(2))}</li>`).join('')}</ul>` : /^\|/.test(b) ? `<div class="tb"><table>${b.split('\n').filter(l => !/^\|[-| ]+\|$/.test(l)).map((l, i) => row(l, i ? 'td' : 'th')).join('')}</table></div>` : `<p>${inline(b.replace(/\n/g, ' '))}</p>`).join('');
+// the developers' own file is one section of the docs
+const PARTS = (GUIDE + '\n# Build a game\n\n' + DOCS.replace(/^# .*\n/, '')).split(/^# /m).slice(1).map(t => { const i = t.indexOf('\n'), name = t.slice(0, i).trim(); return { name, id: 'docs-' + name.toLowerCase().replace(/[^a-z]+/g, '-'), html: `<h2>${esc(name)}</h2>` + md(t.slice(i)) }; });
+const docs = $('docs'), mark = id => $$('nav a', docs).forEach(a => { const on = a.hash === '#' + id; a.setAttribute('aria-current', on); if (on && slim) a.parentNode.scrollTo({ left: a.offsetLeft - 60, behavior: 'smooth' }); });
+function openDocs(id) {
+  if (!docs.dataset.full) { docs.dataset.full = 1; docs.querySelector('nav').innerHTML = PARTS.map(p => `<a href="#${p.id}">${esc(p.name)}</a>`).join(''); docs.querySelector('article').innerHTML = PARTS.map(p => `<section id="${p.id}">${p.html}</section>`).join('');
+    const spy = new IntersectionObserver(es => { const e = es.find(x => x.isIntersecting); if (e) mark(e.target.id); }, { root: docs, rootMargin: '-18% 0px -72% 0px' }); $$('article section', docs).forEach(x => spy.observe(x)); }
+  if (!docs.open) { docs.showModal(); docs.scrollTop = 0; } const to = id && document.getElementById(id); if (to) { to.scrollIntoView(); mark(id); }
+}
+const wanted = () => { const h = location.hash.slice(1); if (h === 'docs') openDocs(); else if (PARTS.some(p => p.id === h)) openDocs(h); };
+const put = h => history.replaceState(history.state, '', h || location.pathname + location.search); // the phone's Back button belongs to the app's own screens
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#docs"],#read'); if (!a) return; e.preventDefault(); const h = a.hash || '#docs'; put(h); openDocs(h === '#docs' ? null : h.slice(1)); });
+docs.addEventListener('close', () => { if (/^#docs/.test(location.hash)) put(''); }); docs.addEventListener('click', e => { if (e.target === docs) docs.close(); }); $('docs-x').onclick = () => docs.close(); addEventListener('hashchange', wanted); boot.opened.then(wanted);
 $('get').href = URL.createObjectURL(new Blob([DOCS], { type: 'text/markdown' }));
 let keep = null; self.claude?.use?.('downloads').then(d => { keep = d; }).catch(() => {});
 $('get').onclick = e => { if (!keep) return; e.preventDefault(); keep.save({ filename: 'xoxo-developer-docs.md', data: DOCS }).catch(() => {}); };

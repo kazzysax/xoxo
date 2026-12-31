@@ -79,3 +79,6 @@ footer{border-top:1px solid var(--line);padding:26px var(--side) 40px;display:fl
 @keyframes blink{0%,95.9%{opacity:0}96%,99%{opacity:1}99.1%{opacity:0}}
 @keyframes run{from{transform:scaleX(0)}to{transform:none}}
 @media(max-width:374px){#land .hero h1{font-size:36px}}
+
+.both small{display:inline-block;padding:7px 13px;border-radius:99px;background:#ffffff14;color:#d6d2e8;font:700 14px/1 var(--play);margin-bottom:16px}.both .did small{background:#4b32ff;color:#fff}footer .to{display:flex;gap:22px}footer .to a{color:#d6d2e8;text-decoration:underline;text-underline-offset:4px}
+@media(min-width:1000px){#roadmap .both{grid-template-columns:repeat(3,1fr)}.both .did{grid-column:1/-1}.both .did ul{grid-template-columns:1fr 1fr}.both .next{padding:34px 32px}}
