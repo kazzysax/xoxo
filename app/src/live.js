@@ -9,7 +9,8 @@ export const live = { on: false, login: null, houses: [], lofi: false, own: {}, 
 const P = () => live.login.me.player, G = () => live.login.net.agents.games, gameId = g => G()[Object.keys(G()).find(k => k.split('@')[0] === BOOK[g])];
 
 /** Called once he is logged in and the network is up. Fills N.state with the player's own agents. */
-/** What something he buys costs in SUI beside the LOFI: 'upgrade' or 'boost'. 0 while the server pays for it. */
+/** What something his owner presses costs in SUI beside the LOFI: 'upgrade'. 0 where the server pays for it. onRequest: this server writes LOFI's price when somebody is about to buy, and what an owner buys takes his own gas. */
+export const onRequest = () => !!live.login?.me?.player?.net?.fees;
 export const cost = what => num(live.login?.me?.player?.fee?.(what)) / ONE;
 export async function begin(login) {
   live.on = true; live.login = login; live.lofi = P().agents.lofi; const A = P().agents.a; live.trains = !!A.coin; A.coin ??= LOFI; N.goLive(login.me.address);
@@ -49,7 +50,7 @@ async function shape(e, old = null) {
   const scar = diary.pages.find(x => x.scar !== undefined)?.scar ?? null, full = d.energy.full || 100;
   return {
     chain: e, owner: live.login.me.address, id: e.agent.replace(/^0x/, ''), name: e.name, kind: e.kind, born: num(d.born_ms), general: d.general ?? e.general, points: d.points ?? zeros(5), best: d.best, rating: d.rating, counts: [], day, sessions: 0, matches: 0, played: 0, lesson: null,
-    energy: { left: d.energy.left / full * 100, at: Date.now() }, bought: num(d.energy.bought), filled: num(d.bought_day), pocket: num(pocket?.free) / ONE, joined: !!s, yeti: num(yeti?.until_ms), ...(look !== undefined && { look }),
+    energy: { left: d.energy.left / full * 100, at: Date.now() }, bought: num(d.energy.bought), chose: d.chose ?? null, filled: num(d.bought_day), pocket: num(pocket?.free) / ONE, joined: !!s, yeti: num(yeti?.until_ms), ...(look !== undefined && { look }),
     scar: scar && scar.game === BOOK.scar && scar.left > 0 ? { name: scar.rival?.name, id: scar.rival?.agent, left: scar.left } : null,
     diary: join(diary.pages.map((x, i, all) => ({ number: x.number ?? diary.written - i, at: num(x.at), kind: x.kind, words: own(x.words ?? ''), why: x.why, id: i ? all[i - 1].before?.hash ?? '' : d.diary?.hash ?? '', before: x.before?.hash ?? null })), old?.diary ?? [], 'number', 60),
     log: join(list.matches.map(entry), old?.log ?? [], 'id', 60), away: { on: d.away.on, keep: d.away.keep, games: { scar: d.away.games.includes(BOOK.scar), wall: d.away.games.includes(BOOK.wall) } },
@@ -187,13 +188,11 @@ export async function empty(a) { await P().takeOut(his(a)); purse.at = 0; return
 const MOST = 5000; // cents
 /** What he holds and may still spend. may: whole LOFI he could spend right now. */
 export async function budget(a) {
-  const id = a.chain.agent, [who, m, till] = await Promise.all([P().agents.agent(id), P().lofi(id), P().agents.vault()]), v = who.visit, cents = v && num(v.until_ms) > Date.now() ? num(v.spend) : 0, has = num(m.purse?.free) / ONE, one = cost('boost') || Date.now() - num(till.price_ms) < 6 * 3_600_000 ? Math.max(num(till.price), num(till.floor)) / 1e4 : 0; // cents a LOFI, as the contract counts it: a price older than six hours buys nothing
+  const id = a.chain.agent, [who, m, till] = await Promise.all([P().agents.agent(id), P().lofi(id), P().agents.vault()]), v = who.visit, cents = v && num(v.until_ms) > Date.now() ? num(v.spend) : 0, has = num(m.purse?.free) / ONE, one = onRequest() || Date.now() - num(till.price_ms) < 6 * 3_600_000 ? Math.max(num(till.price), num(till.floor)) / 1e4 : 0; // cents a LOFI, as the contract counts it: a price older than six hours buys nothing
   return (a.budget = { has, cents, one, may: one ? Math.min(has, cents / one) : 0, most: one ? Math.floor(MOST / one) : 0, room: Object.fromEntries(Object.keys(BOOK).map(g => { const s = m.spent?.[BOOK[g]]; return [g, s ? num(s.cap) - num(s.boosters) : 0]; })), boosters: Object.fromEntries(Object.keys(BOOK).map(g => [g, part(a, g)?.boost ?? []])) });
 }
 /** Sui has today's price of LOFI only when somebody is about to buy, so that is asked for first. */
-const today = async a => { if (!cost('boost')) return; await ready(a); await P().canPay(P().fee('boost')); await P().price(a.chain.agent); };
-/** His owner said yes, on this device, to the SUI each purchase takes from the owner's address. Without that he never starts by himself. */
-const AGREED = 'xoxo.sui'; export const agree = a => { try { localStorage.setItem(AGREED + a.id, '1'); } catch {} }, agreed = a => { if (!cost('boost')) return true; try { return !!localStorage.getItem(AGREED + a.id); } catch { return false; } };
+const today = async a => { if (!onRequest()) return; await ready(a); await P().price(a.chain.agent); };
 /** His owner lets him spend up to so much LOFI: one signature moves it to him and writes the limit on Sui. A little over its price today, because LOFI moves; he can never spend more LOFI than he holds. */
 export async function allow(a, lofi) {
   await today(a); const b = await budget(a); if (!b.one) throw said('The price of LOFI isn’t on Sui right now. Try again soon.'); if (lofi > b.most) throw said(`He can hold $50 of LOFI at most. That’s ${b.most.toLocaleString('en')} today.`);
@@ -223,15 +222,14 @@ export async function decide(a, on = () => {}) {
       const r = all.sort(better)[0]; if (r && (r.win > r.base || (r.win === r.base && r.more > 0)) && (!best || r.win - r.base > best.win - best.base)) best = r;
     }
     if (!best) break;
-    if (cost('boost')) await p.pay(id, 'boost', best.list.length); // the LOFI is his, the SUI comes from his owner's address, only now that he knows what he wants
     for (const [k, n] of best.list) { on('buy', best.g, k, n); await p.buys(id, { game: gameId(best.g), skill: k, marks: n }); got.push({ g: best.g, k, n, win: Math.round(best.win), base: Math.round(best.base) }); }
     await again(a);
   }
   await budget(a); const why = { at: Date.now(), got, tried, matches }; try { localStorage.setItem('xoxo.chose', JSON.stringify({ ...chosen(), [a.id]: why })); } catch {} return why;
 }
 const chosen = () => { try { return JSON.parse(localStorage.getItem('xoxo.chose')) ?? {}; } catch { return {}; } };
-/** What he last decided on this phone or computer, and why. */
-export const lastChoice = a => chosen()[a.id] ?? null;
+/** What he last decided, and why: here with his owner, or alone on the server while his owner was away. */
+export const lastChoice = a => { const here = chosen()[a.id] ?? null, alone = a.chose && { ...a.chose, got: a.chose.got.map(x => ({ ...x, g: TAB[x.book] })) }; return !here || (alone && alone.at > here.at) ? alone ?? here : here; };
 
 // ---- his LOFI: the real coin on Sui, only read ----
 /** The coin's own type on Sui mainnet, the same as in the network's chain/networks.json. */

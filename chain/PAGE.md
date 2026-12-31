@@ -142,7 +142,7 @@ When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { sc
 - `player.plan(agent, game, { marks: 30, rival })`: the agent tries every set of boosters he can make, in private matches in this browser, and gives `{ best: { skills, boosts, win }, tried, without }`. Pass `best.boosts` to `player.boost`. `rival` is optional. It is `null` in games without sets: Scarblade 1.0.0 and Lofi of Wall Street.
 
 - `player.chooseCap({ agent, passport, cents })`: a lower limit on boosters than 50 dollars.
-- `player.fee('upgrade' | 'boost' | 'energy')`: the SUI the server asks for its part, in mist. `raise` adds it to its own signature. Before `buys`, call `player.pay(agent, 'boost', times)`: one signature.
+- `player.fee('upgrade')`: the SUI the server asks for its part, in mist. `raise` adds it to its own signature. What he buys himself costs his owner no SUI.
 - `player.suiBack(agent)`: SUI he paid for something that never came. Call it after login. It asks nothing when nothing is out.
 - `player.price(agent)`: has the server put today's price of LOFI on Sui. `raise` and `boost` do it themselves; call it before `fill` or a visit with `lofi`.
 - `player.buys(agent, 'energy')` or `player.buys(agent, { game, skill, marks })`: he buys from his purse, without a signature, inside `visit: { spend: <cents> }` that his owner signed.

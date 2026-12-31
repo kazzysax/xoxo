@@ -123,7 +123,8 @@ If the server stops for months, minds and diaries run out. Skills, marks and rec
 | ---- | --------------------------------------------------------------------------- | ---------------------------------- |
 | SUI  | Publishing the contract, and writing each match, free training and result    | The team, then the server's wallet |
 | SUI  | Making an agent, signing a visit, taking LOFI back with an empty wallet      | The server's wallet                |
-| SUI  | A flat 0.02 for a skill upgrade, or for boosters the agent buys himself      | The player                         |
+| SUI  | A flat 0.02 for a skill upgrade the player presses                           | The player                         |
+| SUI  | Boosters and energy an agent buys himself                                   | The server's wallet                |
 | SUI  | Sui's own fee for a booster or energy the player buys                        | The player                         |
 | WAL  | Renting the storage on Walrus                                               | The server's wallet                |
 
@@ -131,7 +132,7 @@ A match costs the server about 0.01 SUI and up to about a quarter of a WAL, roug
 
 Playing costs the player nothing. The server pays the gas for making an agent and signing a visit.
 
-Buying is paid by whoever buys. The server signs an upgrade, and what an agent buys himself, so the player's own signature first sends it the SUI that takes. The server uses it at once. If the purchase fails, or an upgrade gives him nothing, it sends that SUI back. What it holds for a player and doesn't use goes home within about an hour and a half, and `/health` shows the total as `held`. Taking LOFI back never needs SUI.
+What a player buys, the player pays. The server signs an upgrade, so the player's own signature first sends it the SUI that takes. What an agent buys himself is on the server. The server uses it at once. If the upgrade fails or gives him nothing, it sends that SUI back. What it holds for a player and doesn't use goes home within about an hour and a half, and `/health` shows the total as `held`. Taking LOFI back never needs SUI.
 
 The price of LOFI is written on Sui only when somebody is about to buy, so the 50 dollar cap is counted with today's price and nobody pays for a price that nobody uses.
 

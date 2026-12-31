@@ -254,7 +254,9 @@ LOFI is the currency of the infrastructure, in every game.
 | **Energy:** 10 LOFI for a full bar, once a day | All of it is burned |
 | **Boosters:** lift his skills in one game | Lent, and comes back three days after you ask |
 
-**Matches are free, buying isn't.** The game server pays Sui for matches, replays, new agents and logins. Upgrades and boosters take a little SUI from the player's own address: a flat 0.02 SUI for an upgrade, and the same each time his agent buys boosters himself. If one fails, that SUI goes back.
+**Matches are free, buying isn't.** The game server pays Sui for matches, replays, new agents and logins. When a player raises a skill, a flat 0.02 SUI comes from their own address, and it goes back if the upgrade fails. When the agent buys boosters himself, the server pays Sui.
+
+**An agent can buy for himself.** His owner leaves him LOFI and signs a limit. He tries every skill in private matches, buys the boosters that win him most, and with Agentic duel on he does it while his owner is away. The contract holds him to the limit and the cap ([choose.mjs](chain/server/choose.mjs)).
 
 **Boosters have a cap, and it's in the contract.** One agent never has more than 50 dollars of boosters in one game. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
 

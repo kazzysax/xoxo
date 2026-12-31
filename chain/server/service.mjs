@@ -8,15 +8,17 @@ import { oneSided } from './pairs.mjs';
 import { Matches } from './matches.mjs';
 import { Disk, Busy } from './store.mjs';
 import { lofiPrice, nextPrice } from './price.mjs';
+import { choose } from './choose.mjs';
+import { openGame } from './server.mjs';
 import { send } from '../client/net.mjs';
 import { energyOf, today, REVIEWED } from '../client/agents.mjs';
 
 const MINUTE = 60_000;
 /**
- * What a player pays the server in SUI for something he buys, in mist. The server signs these for him, so it pays Sui, and this covers it: one
- * flat price for an upgrade and for boosters. Matches, free training, saving on Walrus, making an agent and signing a visit cost a player nothing.
+ * What a player pays the server in SUI for something he presses himself, in mist. The server signs it for him, so it pays Sui, and this covers it.
+ * Matches, free training, saving on Walrus, making an agent, signing a visit and everything an agent does or buys by himself cost a player nothing.
  */
-export const FEES = { upgrade: 20_000_000, boost: 20_000_000, energy: 5_000_000 };
+export const FEES = { upgrade: 20_000_000 };
 const inSui = n => String(Number((n / 1e9).toFixed(4)));
 /** House agents were trained before the launch, so Sui doesn't count their sessions. By their level: see `prepare` in tools/launch-steps.mjs. */
 const HOUSE_SESSIONS = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 };
@@ -458,23 +460,115 @@ export class Service {
   /** Something he buys by himself, from his purse. His owner's visit says how much he may spend, and Sui holds him to it, and boosters to the cap. */
   async buys(r) {
     const a = await this.owner('buys', r),
-      { energy, game, skill, marks, sent } = r.body;
+      { energy, game, skill, marks } = r.body;
     if (!this.agents.lofi) throw new No("LOFI isn't switched on yet");
     if (energy !== true) {
       await this.game(game);
       if (![skill, marks].every(n => Number.isInteger(n) && n >= 0 && n < 256) || !marks)
         throw new No('Say which skill, and how many');
     }
-    return this.alone(() =>
-      this.#sold(a, energy === true ? 'energy' : 'boost', sent, async () => {
-        await this.fresh();
-        const tx = new Transaction();
-        if (energy === true) this.agents.refillHimself(tx, a.id);
-        else this.agents.boostHimself(tx, a.id, game, skill, marks);
-        const t = await send(this.client, this.signer, tx);
-        return { done: t.digest };
-      }),
-    );
+    return this.alone(async () => {
+      await this.fresh();
+      const tx = new Transaction();
+      if (energy === true) this.agents.refillHimself(tx, a.id);
+      else this.agents.boostHimself(tx, a.id, game, skill, marks);
+      const t = await send(this.client, this.signer, tx);
+      return { done: t.digest };
+    });
+  }
+  /** What he could buy in each of his games right now: how many boosters his purse, his owner's limit, the cap and the game leave him. */
+  async #shelf(a) {
+    await this.matches.load([a.id]);
+    const [purse, till, games] = await Promise.all([this.agents.purse(a.id), this.agents.vault(), this.#games()]),
+      cents = Math.max(Number(till.price), Number(till.floor)) / 1e4; // for one LOFI
+    return (
+      await Promise.all(
+        this.#his(games, a).map(async ({ id, g }) => {
+          const book = this.server.book(g),
+            [p, mine, sum] = await Promise.all([
+              this.agents.progress(a.id, book),
+              this.agents.boosters(a.id, book),
+              this.agents.boosted(a.id, book),
+            ]),
+            price = Number(g.own.boost_price);
+          if (!p || !price || mine?.ready_ms) return null; // not in this game yet, or his boosters are on their way home
+          const one = Math.ceil((price / 1e9) * cents),
+            lot = Math.min(
+              Math.floor(Number(purse?.free ?? 0) / price),
+              Math.floor(Number(a.visit.spend) / one),
+              Math.floor((sum.cap - sum.boosters) / one),
+              Number(g.own.boost_most) - p.boost.reduce((x, y) => x + Number(y), 0),
+            );
+          return lot > 0 ? { id, g, book, p, lot } : null;
+        }),
+      )
+    ).filter(Boolean);
+  }
+  /**
+   * While his owner is away: he tries out in private what his LOFI would do for him, and buys what helps most. His owner has signed how much he may
+   * spend, has left LOFI with him and has Agentic duel on; Sui holds him to all of it and to the cap. The server pays Sui.
+   */
+  async shops(id, until = Infinity) {
+    let a = await this.agents.agent(id),
+      shelf = await this.#shelf(a);
+    if (!shelf.length) return null;
+    const why = { at: Date.now(), got: [], tried: 0, matches: 0 };
+    try {
+      await this.alone(() => this.fresh());
+      for (let turn = 0; turn < 3 && Date.now() < until; turn++) {
+        if (turn) a = await this.agents.agent(id);
+        shelf = await this.#shelf(a);
+        let best = null;
+        for (const { id: game, g, book, p, lot } of shelf) {
+          const G = await openGame(this.files, g.code, this.server.cache),
+            me = {
+              kind: a.kind,
+              mind: await this.files.get(p.mind),
+              marks: p.marks.map(Number),
+              boost: p.boost.map(Number),
+              unlocks: Number(p.unlocks),
+              gen: a.general.map(Number),
+            },
+            r = choose(G, me, { lot, each: Number(g.own.boost_each), seed: id + turn + today() });
+          why.tried += r.tried;
+          why.matches += r.matches;
+          if (r.best && (!best || r.best.win - r.best.base > best.win - best.base)) best = { ...r.best, game, book };
+        }
+        if (!best) break;
+        await this.alone(async () => {
+          const tx = new Transaction();
+          for (const [skill, marks] of best.list) this.agents.boostHimself(tx, id, best.game, skill, marks);
+          await send(this.client, this.signer, tx);
+        });
+        for (const [k, n] of best.list)
+          why.got.push({ book: best.book, k, n, win: Math.round(best.win), base: Math.round(best.base) });
+      }
+    } catch (e) {
+      this.log('shops', id, e.said ?? e.message);
+    }
+    await this.alone(async () => {
+      await this.matches.load([id]);
+      this.matches.of(id).chose = why;
+      this.matches.save(id);
+    });
+    return why;
+  }
+  /** Everybody who is alone, may spend and hasn't thought about it today. A few in one run, so the matches are never late. */
+  async shopping(until = Infinity, most = 5) {
+    if (!this.agents.lofi) return 0;
+    const d = today();
+    let seen = 0,
+      bought = 0;
+    for (let i = 0; i < this.state.agents.length && seen < most; i += 30)
+      for (const a of await this.#free(this.state.agents.slice(i, i + 30), d)) {
+        if (seen >= most || Date.now() > until) break;
+        await this.matches.load([a.id]);
+        if (!Number(a.visit.spend) || !this.#gone(a.id) || Date.now() - (this.matches.of(a.id).chose?.at ?? 0) < 20 * 60 * MINUTE) continue;
+        const why = await this.shops(a.id, until).catch(e => this.log('shops', a.id, e.message));
+        if (why) seen++;
+        bought += why?.got.length ?? 0;
+      }
+    return bought;
   }
   /**
    * Makes sure Sui has today's price of LOFI, so the cap in dollars is true. Called only when somebody is about to buy: nobody pays for a price
@@ -601,6 +695,8 @@ export class Service {
     if (!rest && now.getTime() - (this.state.lastAway ?? 0) >= this.every) {
       this.state.lastAway = now.getTime();
       this.save();
+      const bought = await this.shopping(Math.min(until, Date.now() + 60_000)).catch(e => this.log('shops', e.message));
+      if (bought) out.bought = bought;
       const away = await this.awayPlay(d, h >= this.closing, until);
       if (away.sessions || away.matches) out.away = away;
     }
@@ -855,7 +951,7 @@ export class Service {
   // ---- a gift of gas ----
   /**
    * A new player has no SUI yet, so the server can pay for the signature that makes an agent or starts a visit.
-   * It reads every step first and pays only for these, never for anything that touches the gas coin itself. Buying with LOFI is not among them:
+   * It reads every step first and pays only for these, never for anything that touches the gas coin itself. What a player buys is not among them:
    * that gas is the player's. Getting his LOFI back is, so an empty wallet never keeps him from it.
    */
   async gift({ kind, sender }) {
@@ -874,6 +970,7 @@ export class Service {
           'lofi::collect',
           'lofi::take_out',
           'lofi::choose_cap',
+          'lofi::fill', // his LOFI goes to his agent, who then buys by himself
           'round::check',
         ].map(f => `${p}::${f}`),
       );
@@ -894,7 +991,7 @@ export class Service {
         c.$kind === 'MoveCall'
           ? may.has(`${normalizeSuiAddress(c.MoveCall.package)}::${c.MoveCall.module}::${c.MoveCall.function}`)
           : c.$kind === 'SplitCoins' || c.$kind === 'MergeCoins' || c.$kind === 'TransferObjects';
-      if (!ok) throw new No('The gift only covers making an agent, signing his visit and taking LOFI back');
+      if (!ok) throw new No('The gift only covers making an agent, signing his visit, and LOFI on its way to him or back');
     }
     return this.alone(async () => {
       const d = today();

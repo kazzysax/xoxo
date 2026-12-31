@@ -10,6 +10,8 @@ import { Shared } from '../server/store.mjs';
 import { Agents } from '../client/agents.mjs';
 import { Player } from '../client/player.mjs';
 import { fakeRedis } from './fake-redis.mjs';
+import { readFileSync } from 'node:fs';
+import * as kit from '../kit/play.mjs';
 let bad = 0;
 const ok = (what, yes, more = '') => {
     if (!yes) bad++;
@@ -40,13 +42,20 @@ const sui = { [me]: 0, [srv]: 1e9 },
   posted = [];
 let price = { price: 6000n, price_ms: BigInt(Date.now() - 9 * HOUR), floor: 100n, upgrade_burn: 1_000_000_000n },
   market = 6000,
-  marks = [5, 5, 5],
+  marks = [5, 5, 5, 5, 5, 5, 5],
+  boost = [0, 0, 0, 0, 0, 0, 0],
   boosts = 0,
+  spent = 0, // cents
+  purse = 300_000_000_000n,
   visit = null,
   breaks = null, // what goes wrong next: a contract call by name, or 'result' for a round that brings nothing
   gifts = 0,
   n = 0;
-const FEE = 1_000_000;
+const FEE = 1_000_000,
+  CODE = new TextEncoder().encode(readFileSync(new URL('../games/next/scarblade.js', import.meta.url), 'utf8')),
+  MIND = new Uint8Array(kit.newborn(kit.openGame(new TextDecoder().decode(CODE)).game, 0)),
+  OWN = { burns_a_day: 2, boost_price: 75_000_000_000n, boost_each: 15, boost_most: 100 },
+  files = { get: async x => (x === 'mind' ? MIND : CODE) };
 const core = {
   async getBalance({ owner }) {
     return { balance: { balance: String(sui[owner] ?? 0) } };
@@ -90,7 +99,16 @@ const core = {
           break;
         }
         if (f === 'visit') visit = { ...next };
-        if (f === 'boost_himself') boosts++;
+        if (f === 'boost_himself') {
+          const [skill, many] = [bcs.u8().parse(pure(c.MoveCall.arguments[5])), bcs.u16().parse(pure(c.MoveCall.arguments[6]))],
+            cost = Math.ceil(75 * many * (Number(price.price) / 1e4));
+          boosts += many;
+          boost = boost.map((x, k) => (k === skill ? x + many : x));
+          purse -= 75_000_000_000n * BigInt(many);
+          spent += cost;
+          if (purse < 0n) throw new Error('more than he holds');
+          if (Number(visit.spend)) visit.spend = String(Number(visit.spend) - cost);
+        }
         if (f === 'post_price') {
           price = { ...price, price: bcs.u64().parse(pure(c.MoveCall.arguments[3])), price_ms: BigInt(Date.now()) };
           price.price = BigInt(price.price);
@@ -125,19 +143,23 @@ const addr = { package: id('dd'), network: id('d1'), vault: id('d2'), serverKey:
 const agents = net => {
   const x = new Agents(client, { agents: addr, ...net });
   Object.assign(x, {
-    agent: async () => ({ id: A, name: 'Zeno', owner: me, house: false, diary_pages: 0, visit: visit && { ...visit } }),
+    agent: async () => ({ id: A, name: 'Zeno', owner: me, house: false, diary_pages: 0, kind: 0, general: [10, 10, 10, 10, 10], barred_until: 0, visit: visit && { ...visit } }),
+    boosters: async () => ({ ready_ms: null }),
+    boosted: async () => ({ boosters: spent, cap: 5000 }),
     vault: async () => price,
-    purse: async () => ({ free: 5_000_000_000n, held: 0n }),
-    game: async () => ({ name: 'scarblade', skills: ['a', 'b', 'c'], own: { burns_a_day: 2, boost_price: 75_000_000_000n }, state: 1 }),
-    progress: async () => ({ marks }),
+    purse: async () => ({ free: purse, held: 0n }),
+    game: async () => ({ name: 'scarblade', skills: ['a', 'b', 'c'], own: OWN, state: 1 }),
+    progress: async () => ({ marks, boost, unlocks: 0, mind: 'mind' }),
     round: async () => ({ matches: [] }),
   });
   return x;
 };
 const { REVIEWED } = await import('../client/agents.mjs');
 const server = {
+  cache: new Map(),
+  night: async () => ({}),
   games: new Map(),
-  game: async () => ({ name: 'scarblade', state: REVIEWED, skills: ['a', 'b', 'c'], own: { burns_a_day: 2 } }),
+  game: async () => ({ name: 'scarblade', state: REVIEWED, strengths: [1], code: { hash: 'code' }, skills: ['a', 'b', 'c'], own: OWN }),
   book: () => 'scarblade',
   async open() {
     if (breaks === 'open') throw ((breaks = null), new Error('Sui refused the round'));
@@ -154,7 +176,7 @@ const ask = await fakeRedis(),
   net = { name: 'x', agents: addr, readers: [] },
   serverAgents = agents(net),
   fresh = () =>
-    new Service({ server, agents: serverAgents, client, files: {}, signer, store: new Shared(ask), log: () => {}, market: async () => market }).ready(),
+    new Service({ server, agents: serverAgents, client, files, signer, store: new Shared(ask), log: () => {}, market: async () => market }).ready(),
   door = async (path, body) => {
     const s = await fresh();
     if (path === '/gift') gifts++;
@@ -240,53 +262,76 @@ await s.tick(new Date(new Date().setUTCHours(5)));
 await s.store.flush();
 ok('the next run finishes it and he has what he paid for', marks[0] === 7 && sui[me] === mine - FEES.upgrade - FEE && (await held()) === 0);
 // ---- the page closes, or the line drops, after he paid ----
+const tell = player.train.bind(player);
 mine = sui[me];
-await player.pay(A, 'boost', 2);
-down = true;
-await no('the line drops', /not answering/, () => player.buys(A, { game: GAME, skill: 1, marks: 1 }));
+player.train = async () => {
+  down = true;
+  return tell(A, GAME, { paid: true, skill: 0 });
+};
+await no('the line drops', /not answering/, () => player.raise({ ...his, game: GAME, skill: 0 }));
 down = false;
-ok('the payment is remembered', !!keep.get('sent'));
+player.train = tell;
+const sent = keep.get('sent');
+ok('the payment is remembered', !!sent && marks[0] === 7);
 await player.suiBack(A);
 ok('and it all comes home when he is back', sui[me] === mine - FEE && !keep.get('sent') && (await held()) === 0);
-// ---- what the agent buys himself ----
-mine = sui[me];
-await player.pay(A, 'boost', 2);
-await player.buys(A, { game: GAME, skill: 1, marks: 1 });
-ok('one payment for two purchases: the second half waits', boosts === 1 && (await held()) === FEES.boost);
-await player.buys(A, { game: GAME, skill: 2, marks: 1 });
-ok('and is used by the second', boosts === 2 && (await held()) === 0 && sui[me] === mine - 2 * FEES.boost - FEE);
-await no('a third, which nobody paid for', /takes 0.02 SUI/, () => player.buys(A, { game: GAME, skill: 2, marks: 1 }));
-mine = sui[me];
-await player.pay(A, 'boost', 2);
-breaks = 'boost_himself';
-await no('a purchase the contract refuses', /contract says no/, () => player.buys(A, { game: GAME, skill: 2, marks: 1 }));
-ok('all he paid came back', sui[me] === mine - FEE && (await held()) === 0);
 // ---- nobody counts a payment twice, or somebody else's ----
-await player.pay(A, 'boost', 1);
-const used = keep.get('sent');
-await player.buys(A, { game: GAME, skill: 1, marks: 1 });
-keep.set('sent', used);
-await no('the same payment again', /takes 0.02 SUI/, () => player.buys(A, { game: GAME, skill: 1, marks: 1 }));
+keep.set('sent', sent);
+await no('the same payment again', /takes 0.02 SUI/, () => player.upgrade(A, GAME, 0));
 const eve = new Ed25519Keypair().toSuiAddress();
 sui[eve] = 1e8;
 const tx = new Transaction();
 tx.setSender(eve);
-tx.transferObjects([tx.splitCoins(tx.gas, [FEES.boost])], srv);
+tx.transferObjects([tx.splitCoins(tx.gas, [FEES.upgrade])], srv);
 const other = await core.executeTransaction({ transaction: await tx.build({ client }) });
 keep.set('sent', other.Transaction.digest);
-await no("somebody else's payment", /another address/, () => player.buys(A, { game: GAME, skill: 1, marks: 1 }));
-// ---- what is left over goes home by itself ----
+await no("somebody else's payment", /another address/, () => player.upgrade(A, GAME, 0));
 keep.delete('sent');
-await player.pay(A, 'boost', 2);
-await player.buys(A, { game: GAME, skill: 1, marks: 1 });
+// ---- what the agent buys himself: the server pays ----
 mine = sui[me];
-const late = await fresh();
-late.refill = async () => false;
-late.awayPlay = async () => ({});
-late.moveVisits = async () => {};
-await late.tick(new Date(Date.now() + 2 * HOUR));
-await late.store.flush();
-ok('what he never used goes home within the hour', sui[me] === mine + FEES.boost && (await held()) === 0);
+await player.buys(A, { game: GAME, skill: 1, marks: 1 });
+ok('he buys a booster himself and his owner pays no SUI', boosts === 1 && sui[me] === mine && (await held()) === 0);
+breaks = 'boost_himself';
+await no('a purchase the contract refuses', /contract says no/, () => player.buys(A, { game: GAME, skill: 2, marks: 1 }));
+// ---- and while his owner is away ----
+const later = async (hours, what) => {
+  const x = await fresh(),
+    real = Date.now;
+  Date.now = () => real() + hours * HOUR;
+  try {
+    const out = await x.shopping();
+    await x.store.flush();
+    return out;
+  } finally {
+    Date.now = real;
+  }
+};
+boosts = spent = 0;
+await player.away(A, { on: true });
+visit.spend = '300';
+await later(0);
+ok('his owner is still here: he waits', boosts === 0);
+visit.spend = '0';
+await later(1);
+ok('no limit signed: he buys nothing', boosts === 0);
+visit.spend = '200';
+await player.away(A, { on: false });
+await later(2);
+ok('Agentic duel off: he waits for his owner', boosts === 0);
+await player.away(A, { on: true });
+mine = sui[me];
+const got = await later(3),
+  why = (await fresh()).matches;
+await why.load([A]);
+ok('away, with a limit and LOFI of his own: he buys by himself', boosts > 0 && got > 0 && sui[me] === mine, JSON.stringify(why.of(A).chose));
+ok('inside the limit his owner signed', spent > 0 && spent <= 200, spent + ' cents of 200');
+const once = boosts;
+purse = 300_000_000_000n;
+visit.spend = '200';
+await later(5);
+ok('and not again the same day', boosts === once);
+await later(24);
+ok('the next day he thinks again', boosts > once);
 // ---- the price ----
 price.price_ms = BigInt(Date.now() - 5 * HOUR);
 market = 20_000;

@@ -58,6 +58,7 @@ export function doors({ net, signer, client, agents, files, server }, service, l
           ...shown,
           energy: energyOf(a, await agents.rules()),
           away: await service.awayOf(a),
+          chose: service.matches.of(a.id).chose ?? null, // what he last bought by himself while alone, and why
           bars,
           games,
           diaryHealth: a.diary.blob === '0' ? null : await files.health(a.diary),
