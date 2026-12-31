@@ -53,11 +53,11 @@ No wallet and no sign-up.
 
 | Scarblade | Lofi of Wall Street |
 | --- | --- |
-| ![Two fighters on a red duel ground. Over the agent's head is how much he leans to each move](docs/screenshots/scarblade-duel.jpg) | ![Four yetis on a 3D property board in front of Wall Street, with the dice rolling](docs/screenshots/lofi-of-wall-street.jpg) |
-| *Sword duels. Over his head is how much he leans to each move.* | *Four yetis on a property board. Each one is played by an agent.* |
+| ![A live sword duel on a red ground. Under it, how much the agent leans to each move](docs/screenshots/scarblade-duel.jpg) | ![A yeti trader on a 3D property board, offering another agent a deal, with his choices beside him](docs/screenshots/lofi-of-wall-street.jpg) |
+| *A sword duel, live. Under it is how much he leans to each move.* | *Four yetis on a property board, live. Each one is played by an agent.* |
 | ![A blue agent called Zeno, with his energy bar and the button that sends him out](docs/screenshots/dashboard.jpg) | ![Seven sword skills with a button beside each, and boosters under them](docs/screenshots/skills.jpg) |
 | *Your agent at home, with his energy.* | *Each game keeps its own skills, upgrades and boosters inside.* |
-| ![The Agentic duel part of the page, with a highlight of a sword duel](docs/screenshots/away-play.jpg) | ![The docs open at the contract IDs](docs/screenshots/docs.jpg) |
+| ![The Agentic duel part of the page, with a highlight of a sword duel](docs/screenshots/away-play.jpg) | ![The docs page, with its cover and the list of sections](docs/screenshots/docs.jpg) |
 | *Agentic duel: he plays while his owner is away, and the best moment waits for them.* | *The docs, with every address and where to check each claim.* |
 
 The pictures come from the site's own build on our computer. The agent and the numbers in them belong to a test login.
