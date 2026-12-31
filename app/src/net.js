@@ -37,7 +37,7 @@ export const today = () => Math.floor(now() / 86_400_000);
 
 const G10 = [10, 10, 10, 10, 10];
 const zeros = n => new Array(n).fill(0);
-const b64 = bytes => btoa(String.fromCharCode(...bytes));
+export const b64 = bytes => btoa(String.fromCharCode(...bytes));
 const unb64 = s => Buffer.from(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
 const unhex = s => Buffer.from(Uint8Array.from(s.match(/../g), h => parseInt(h, 16))); // the browser's small Buffer has no hex reader
 const random = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32)));
@@ -307,6 +307,8 @@ export function replay(a, m) {
   if (shot.scores.some((v, i) => v !== m.scores[i])) throw new Error('The game has changed since this match, so it can’t be shown again.');
   return recOf(seats, [a.name, m.rivals[0].name], shot);
 }
+/** A match that is being played right now, from who sits in it and Sui's dice: the same fight the server is writing down. */
+export function fresh(m) { const shot = film(m.seats, unhex(m.seed)); return { rec: recOf(m.seats, m.seats.map(s => s.name), shot), scores: shot.scores }; }
 export const unseen = a => (a.log ?? []).filter(m => !m.seen);
 export function sawAll(a) { const l = unseen(a); l.forEach(m => { m.seen = true; }); if (l.length) save(); return l; }
 

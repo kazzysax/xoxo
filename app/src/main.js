@@ -58,7 +58,7 @@ function card(a, id = 'card3') {
 const still1 = d => { d.T = { sense: 1.9, weigh: 1e6 }; d.AT = { sense: 0, weigh: 1.9, end: 2e6 }; }; // he stands and breathes
 const cardBox = id => `<div class="holder"><div class="card3" id="${id}" tabindex="0" role="img"></div></div>`;
 /** The fighter he sends into Scarblade: the player's own choice, or the one that suits him. */
-const fighter = a => a.look ?? a.kind, dress = (a, rec) => { rec.who = [N.WHO[fighter(a)], rec.who[1]]; return rec; };
+const fighter = a => a.look ?? a.kind, dress = (a, rec, me = 0) => { rec.who[me] = N.WHO[fighter(a)]; return rec; };
 
 // ---- what goes through his mind ----
 const HUSH = new Set(['always', 'again']);
@@ -88,11 +88,12 @@ const near = (el, fn) => { const o = new IntersectionObserver(es => { if (es.at(
 // ---- pieces ----
 
 // ---- logging in: once ----
-const WAY_ICON = { google: '<path d="M20.5 12.2H12v3.4h4.9c-.5 2.3-2.4 3.7-4.9 3.7a5.3 5.3 0 1 1 3.5-9.3l2.5-2.5A8.8 8.8 0 1 0 12 20.8c5 0 8.7-3.5 8.5-8.6z" class="f"/>' };
+/** Google's own G, in its four colours, on the white button its rules ask for. */
+const WAY_ICON = { google: '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>' };
 function vLogin() {
   const w = doorWords();
   const side = (k, c) => `<div class="ghostcard ${c}" aria-hidden="true">${frame()}<img src="art/face-${k}.webp" alt=""></div>`;
-  return `<section class="login"><div class="fan">${side(1, 'l')}${side(2, 'r')}<div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div></div><div class="box"><h1>Log in <b>once</b></h1><p>Then create your agent and name him. That’s every game on XOXO opened.</p><button type="button" class="btn google" data-act="google" aria-busy="${w.busy}"><svg viewBox="0 0 24 24" aria-hidden="true">${WAY_ICON.google}</svg><span>${w.label}</span></button><p class="fine${w.bad ? ' bad' : ''}" id="way-note" role="status">${esc(w.note)}</p></div></section>`;
+  return `<section class="login"><div class="fan">${side(1, 'l')}${side(2, 'r')}<div class="shut"><canvas id="shut" aria-label="An AI agent, asleep. His eyes open when you log in"></canvas></div></div><div class="box"><h1>Log in <b>once</b></h1><p>Then create your agent and name him. That’s every game on XOXO opened.</p><button type="button" class="btn google" data-act="google" aria-busy="${w.busy}"><svg viewBox="0 0 48 48" aria-hidden="true">${WAY_ICON.google}</svg><span>${w.label}</span></button><p class="fine${w.bad ? ' bad' : ''}" id="way-note" role="status">${esc(w.note)}</p></div></section>`;
 }
 function doorSays() { const b = document.querySelector('.google'), w = doorWords(); if (view === 'login' && b) { b.setAttribute('aria-busy', w.busy); b.querySelector('span').textContent = w.label; $('way-note').textContent = w.note; $('way-note').classList.toggle('bad', !!w.bad); } }
 onDoor(() => { if (view === 'login') { if (door.me && !N.current()) return void letIn(); doorSays(); } else if (view === 'create' && !door.review && !door.me) go('login'); });
@@ -222,7 +223,7 @@ const tag = r => (known(r) ? `<span class="tag ${r.house ? 'house' : 'player'}">
 const vsLine = m => (m.rivals.length && m.rivals.every(known) ? `<p class="vs">vs ${m.rivals.map(r => `${esc(r.name)} (${r.house ? 'house bot' : 'player'})`).join(', ')}</p>` : '');
 const unflag = () => $('vsflag')?.remove();
 /** The banner over a replay that says who he is playing. */
-function flag(m) { unflag(); if (!m.rivals.length || !m.rivals.every(known)) return; const d = document.createElement('div'); d.id = 'vsflag'; d.className = 'vsflag'; d.setAttribute('role', 'status'); d.innerHTML = `vs ${m.rivals.map(r => `${esc(r.name)} ${tag(r)}`).join(', ')}`; document.body.append(d); }
+function flag(m, most = 0) { unflag(); if (!m.rivals.length || !m.rivals.every(known)) return; const d = document.createElement('div'); d.id = 'vsflag'; d.className = 'vsflag'; d.setAttribute('role', 'status'); d.innerHTML = `vs ${m.rivals.map(r => `${esc(r.name)} ${tag(r)}`).join(', ')}`; document.body.append(d); if (most) setTimeout(() => d.remove(), most); }
 const canShow = m => !!(m.tape || m.rec || m.chain);
 function row(m, i) {
   return `<li class="${m.result} ${fresh.has(m.id) ? 'new' : ''}" style="--i:${Math.min(i, 8)}"><div class="r1">${mug(m)}<div><b>${outcome(m)}</b>${m.game === 'scar' ? tag(m.rivals[0]) : ''}<span>${points(m)}${points(m) ? ', ' : ''}${ago(m.at)}</span>${vsLine(m)}</div><em class="g ${m.game}"><svg viewBox="0 0 24 24" aria-hidden="true">${GI[m.game]}</svg><span class="sr">${GAMES[m.game]}</span></em></div>${m.hl ? `<div class="r2"><b>${esc(m.hl.title)}</b><p>${esc(m.hl.line)}</p></div>` : ''}${canShow(m) ? `<div class="r3">${m.hl ? `<button type="button" class="btn hi" data-hl="${m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.5v15l12-7.5z"/></svg>Highlight</button>` : ''}<button type="button" class="btn" data-full="${m.id}">Full replay</button></div>` : ''}</li>`;
@@ -269,7 +270,7 @@ async function showChain(a, m, full) {
 }
 async function bestPlayer() { helpOthers(); const base = new URL('./', document.baseURI).href, code = await import(base + 'hl/highlights.js'); if (!films) { films = code.player($('best').firstElementChild, { files: { scarblade: base, lofi: base + 'wall/' }, onclose: closeBest }); sound.onMute(m => films.setSound(!m)); } return code; }
 let films = null;
-function closeBest() { unflag(); films?.close(); $('best').hidden = true; clock.paused = false; }
+function closeBest() { unflag(); films?.close(); $('best').hidden = true; clock.paused = false; if (now) { now.open = false; startJob('Writing the result'); } else if (after1) { toast(after1); after1 = ''; render(); } }
 async function best3(a, m, rec) {
   await bestPlayer();
   $('best').hidden = false; clock.paused = true;
@@ -282,7 +283,8 @@ function vHome(a) {
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
 const tabs = (list, on) => `<div class="tabs" style="--n:${list.length}" role="tablist">${list.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${on === k}">${t}</button>`).join('')}</div>`;
-const inside = (a, title, id, as = '', pic = '') => `<header class="ghead">${pic && `<i class="still" style="background-image:url(${pic})"></i>`}<canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
+const loopOf = (file, pic) => `<video class="loop" src="loops/${file}.mp4" poster="${pic}" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-hidden="true"></video>`;
+const inside = (a, title, id, as = '', film1 = '', pic = '') => `<header class="ghead">${film1 && loopOf(film1, pic)}<canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
 /** Which fighter he sends in: ten to choose from, each turned round with a finger. */
 let trying = 0;
 const fightWords = () => `The <b>${N.KINDS[trying]}</b>`;
@@ -296,7 +298,7 @@ const pickPic = i => `stills/pick-${N.WHO[i]}${end()}`;
 const ahead = () => { const now = trying, n = N.WHO.length; setTimeout(() => { if (view === 'fighter' && now === trying) warm([1, n - 1].map(d => `light/${N.WHO[(now + d) % n]}.glb`)).catch(() => {}); }, 500); };
 function tryOn(i) { trying = (i + N.WHO.length) % N.WHO.length; $('fd').innerHTML = fightWords(); $$('.fighter .faces button').forEach((b, k) => b.setAttribute('aria-pressed', k === trying)); $$('.fighter .faces button')[trying].scrollIntoView({ block: 'nearest', inline: 'center', behavior: still ? 'auto' : 'smooth' }); const now = trying, late = setTimeout(() => { $('fight-live')?.classList.remove('ready'); }, 120); $('fs').style.backgroundImage = `url(${pickPic(trying)})`; shows['fight-live']?.show(N.WHO[trying]).catch(e => { console.error(e); toast('He didn’t load. Check your connection.'); }).finally(() => { clearTimeout(late); if (now === trying && $('fh')) { $('fight-live').classList.add('ready'); ahead(); } }); }
 function vScar(a) {
-  return `${inside(a, 'Scarblade', 'versus', N.KINDS[fighter(a)], PIC.scar(a))}<div class="gbody">${tabs(PANELS, side)}<div id="panel">${panel(side)}</div></div>`;
+  return `${inside(a, 'Scarblade', 'versus', N.KINDS[fighter(a)], N.WHO[fighter(a)], PIC.scar(a))}<div class="gbody">${tabs(PANELS, side)}<div id="panel">${panel(side)}</div></div>`;
 }
 /** Lofi of Wall Street on the network: the server seats him with three others, and the table is played again here. */
 function panelTable(a) {
@@ -304,7 +306,7 @@ function panelTable(a) {
   return tside === 'skills' ? panelSkills(a, 'wall') : tside === 'record' ? (list.length ? rows(list) : '<p class="empty">He hasn’t played here yet.</p>')
     : `${energyBar(a)}${fillLink(a)}<button type="button" class="btn" data-act="table" ${can ? '' : 'disabled'}>${can ? 'Take a seat' : 'He’s out of energy'}</button><p class="fine">Three others near his level sit down with him.</p><button type="button" class="btn line" data-act="tabletrain" ${trained ? 'disabled' : ''}>${trained ? 'He has trained here today' : 'Train him here'}</button>`;
 }
-const vTable = a => `${inside(a, 'Lofi of Wall Street', 'table3')}<div class="gbody">${tabs([['play', 'Play'], ['skills', 'Skills'], ['record', 'Record']], tside)}<div id="panel">${panelTable(a)}</div></div>`;
+const vTable = a => `${inside(a, 'Lofi of Wall Street', 'table3', '', 'wall', PIC.wall())}<div class="gbody">${tabs([['play', 'Play'], ['skills', 'Skills'], ['record', 'Record']], tside)}<div id="panel">${panelTable(a)}</div></div>`;
 const vLofi = a => N.live ? vTable(a) : '<div id="wall" aria-label="Lofi of Wall Street"></div>';
 /** Lofi of Wall Street, as its own game. It gets his ID, name, kind and skills from here: no login of its own. */
 let table = null;
@@ -516,12 +518,22 @@ function render() {
     const sc = live('live-scar', { light: true, who: N.WHO[fighter(a)], mode: 'card', pal: 'red', rise: -0.16 }); sc.T = { idle: 3.4, go: 1.7, rest: 1.2 }; sc.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; // never the dark close-up here: it looks like an empty box
      shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
   }
-  if (view === 'scar') { const m = new Mind($('g-mind'), a.name, null, true); const v = live('versus', { light: true, who: N.WHO[fighter(a)], foe: foeOf(a), mode: 'stage', pal: 'red', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: thoughts(a).map(t => ({ ...t, odds: t.odds.slice(0, 2) })), onPhase: (p, t, n) => m.at(p, t, n) }); shows.versus.demo = side === 'teach' ? move : null; $('g-mind').classList.toggle('off', side === 'teach'); allMoves(v); rivalsIn(); }
-  if (view === 'wall' && N.live) { shows.table3 = new PlayerShow($('table3'), { wide: true }); shows.table3.ready.catch(e => console.error(e)); }
-  else if (view === 'wall') openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
+  if (view === 'scar') { shows.muse = new Muse(new Mind($('g-mind'), a.name, null, true), thoughts(a)); if (side === 'teach') teach3(a); else $('g-mind').classList.remove('off'); rivalsIn(); }
+  if (view === 'wall' && !N.live) openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
   if (view === 'away') reelShow(a);
   wakeFaces($('app'));
 }
+/** What goes through his mind, under his picture: words only, so it costs a phone nothing. */
+class Muse {
+  constructor(mind, list) { this.ready = Promise.resolve(); let n = 0, i = 0; const P = [['sense', 1900], ['weigh', 2700], ['pick', 2600]], next = () => { const [ph, ms] = P[i]; if (!document.hidden && list.length) mind.at(ph, list[n % list.length], n); if (++i === P.length) { i = 0; n++; } this.t = setTimeout(next, ms); }; next(); }
+  close() { clearTimeout(this.t); }
+}
+/** Only while he is taught a move is he in 3D here: he shows the move you choose, against the rival. */
+function teach3(a) {
+  if (shows.versus) return; $('g-mind').classList.add('off');
+  const v = live('versus', { light: true, who: N.WHO[fighter(a)], foe: foeOf(a), mode: 'stage', pal: 'red', lift: desk.matches ? 0 : 0.1, pickY: desk.matches ? 0.62 : 0.66, thoughts: [] }); v.demo = move; allMoves(v);
+}
+const untaught = () => { shows.versus?.close(); delete shows.versus; $('versus')?.classList.remove('ready'); $('g-mind')?.classList.remove('off'); };
 /** He stands there first with the small files. All his moves, and the rival's, are fetched next: the choices on this screen use them, and so does the duel. */
 const allMoves = (v, id = 'versus') => v.ready.then(() => warm([v.who, v.foeName].map(w => `fighters/${w}.glb`))).then(() => { if (shows[id] === v) return v.full(); }).catch(e => console.error(e));
 /** The house rivals join the list when they've been read. */
@@ -553,13 +565,36 @@ function mindAt(box, b, rec, me = 0) {
   box.innerHTML = `<p class="sees"><small>${esc(rec.names[me])} sees</small><b>${saw.length ? saw.map(esc).join('. ') + '.' : 'Nothing new.'}</b></p><ul>${odds.map(([k, p]) => `<li class="${k === beat.m[me] ? 'did' : ''}">${k === beat.m[me] && p * 2 <= odds[0][1] ? '<em>surprise</em>' : ''}<b>${p < 1 ? '&lt;1' : p}%</b><span>${esc(moveName(N.MOVES[k]))}</span><u style="--v:${Math.max(3, p) / 100}"></u></li>`).join('')}</ul>`;
 }
 function openArena(rec, result) {
-  dress(N.current(), rec); showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
-  box.hidden = false; box.classList.remove('over'); $('verdict').hidden = true; $('wait').hidden = false; $('skip').hidden = false; $('arena-mind').innerHTML = `<p class="sees"><small>${esc(rec.names[0])} sees</small><b>${esc(rec.names[1])}. Not close yet.</b></p>`;
+  const me = result.me ?? 0; dress(N.current(), rec, me); showing = result; if ($('sheet').open) $('sheet').close(); const box = $('arena');
+  box.hidden = false; box.classList.remove('over'); $('verdict').hidden = true; $('wait').hidden = false; $('skip').hidden = false; $('arena-mind').innerHTML = `<p class="sees"><small>${esc(rec.names[me])} sees</small><b>${esc(rec.names[1 - me])}. Not close yet.</b></p>`;
   document.body.classList.add('fighting'); clock.paused = true;
-  try { watch ??= new Watch(box, verdict, (b, r) => mindAt($('arena-mind'), b, r)); } catch (e) { return noShow(e); }
+  try { watch ??= new Watch(box, verdict, (b, r) => mindAt($('arena-mind'), b, r, showing?.me ?? 0)); } catch (e) { return noShow(e); }
   const h = result.hl; titleCard(h); box.classList.toggle('hl', !!h);
-  watch.open(structuredClone(rec), { replay: result.replay, ...(h && { from: h.from, to: h.to }) }).then(() => { $('wait').hidden = true; $('hlcap')?.classList.add('go'); }).catch(noShow);
+  watch.open(structuredClone(rec), { replay: result.replay, live: result.live, me, ...(h && { from: h.from, to: h.to }) }).then(() => { $('wait').hidden = true; $('hlcap')?.classList.add('go'); }).catch(noShow);
 }
+/**
+ * He's been paired: the match opens now, from its first move, while the server is still working it out and writing it down. Both games.
+ * now: what is on the screen. The result from Sui joins it when it comes, before or after the last move.
+ */
+let now = null;
+function watchNow(a, m) {
+  if (view !== m.game || $('sheet').open || !$('arena').hidden || !$('best').hidden) return; // he has gone elsewhere: he hears the result
+  const foes = m.seats.filter(s => !s.mine).map(({ name, house, kind }) => ({ name, house, kind })), told = { rivals: foes };
+  if (m.game === 'scar') {
+    const { rec, scores } = N.fresh(m); endJob(); now = { game: 'scar', open: true };
+    openArena(rec, { live: true, waits: true, me: m.seat, won: rec.win === m.seat, lost: rec.win === 1 - m.seat, scores: m.seat ? [...scores].reverse() : scores, rival: foes[0] }); flag(told, 6000); return;
+  }
+  endJob(); const mine = (now = { game: m.game, open: true });
+  void (async () => { try { await bestPlayer(); $('best').hidden = false; clock.paused = true; await films.open({ game: 'lofi-of-wall-street', seats: m.seats.map(s => ({ ...s, mind: N.b64(s.mind) })), seed: m.seed }, { full: true }); films.title.textContent = 'Live match'; flag(told, 6000); } catch (e) { console.error(e); if (mine.open) closeBest(); } })();
+}
+/** The result is on Sui. If the match is still on the screen it joins the last card, otherwise he says how it went. */
+function written(a, r) {
+  const n = now; now = null; if (!r) { if (showing?.waits) { showing.waits = false; if (!$('verdict').hidden) verdict(); } return; }
+  words = { id: a.id, line: n.game === 'wall' ? (r.won ? 'I won at the table.' : 'I’ll do better at the next table.') : r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` };
+  if (showing?.live && !$('arena').hidden) { Object.assign(showing, r, { live: true, waits: false, me: showing.me }); if (!$('verdict').hidden) verdict(); }
+  else if (!$('best').hidden) after1 = r.entry.words; else { toast(r.entry.words); render(); }
+}
+let after1 = '';
 function noShow(e) { console.error(e); closeArena(); toast('This device couldn’t show the fight in 3D. The result is in his record.'); }
 /** The highlight's title, over the start of it. */
 function titleCard(h) { $('hlcap')?.remove(); if (h) $('arena').querySelector('.field').insertAdjacentHTML('beforeend', `<div id="hlcap"><b>${esc(h.title)}</b></div>`); }
@@ -573,10 +608,10 @@ function afterHighlight(r) {
 const showingNames = () => [N.current()?.name ?? 'Echo'];
 function verdict() {
   const v = $('verdict'), r = showing; if (!r) return; if (r.hl) return afterHighlight(r); const full = !r.replay;
-  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
+  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}${r.waits ? '<p class="fine">Writing the result on Sui and his memory on Walrus.</p>' : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
   v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); $('done').onclick = closeArena; $('done').focus();
 }
-function shutArena() { unflag(); watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
+function shutArena() { unflag(); if (now?.open) { now.open = false; startJob('Writing the result'); } watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
 /** A past match closes back onto the list it was opened from. */
 function closeArena() { const past = showing?.match; shutArena(); showing = null; if (past) { if (N.current()?.leftAt) comeBack(); return; } go(view === 'home' ? 'home' : 'scar'); }
 
@@ -625,11 +660,11 @@ async function act(name) {
       if (lesson && !still && $('panel')) await tally(r.taught); lastLesson = { id: a.id, r }; again = false; words = { id: a.id, line: lesson ? (r.taught.kept ? 'That one works. I’m keeping it.' : 'I tried it and won less. I left it.') : `I trained and won ${r.wins} of ${r.duels}.` };
       if (name === 'solo') toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); refresh();
     } else if (name === 'table') {
-      const stop = looking(), r = await L.play(a, 'wall').finally(stop).catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; const here = view === 'wall' && !$('sheet').open; if (here || view === 'home') render(); toast(r.entry.words); if (here) setTimeout(() => showChain(a, r.entry, false), 0);
+      const stop = looking(), r = await L.play(a, 'wall', null, m => watchNow(a, m)).finally(stop).catch(sorry); if (now) return written(a, r); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; const here = view === 'wall' && !$('sheet').open; if (here || view === 'home') render(); toast(r.entry.words); if (here) setTimeout(() => showChain(a, r.entry, true), 0);
     } else if (name === 'tabletrain') {
       startJob('He\u2019s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).finally(endJob).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); refresh();
     } else if (name === 'watch') {
-      if (N.live) { if (rival) startJob('Playing the match'); else looking(); } const r = N.live ? await L.play(a, 'scar', rival).finally(endJob).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live && (view !== 'scar' || $('sheet').open)) { words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); return refresh(); } if (N.live) { startJob('Opening the fight'); await L.tape(r.entry).catch(e => console.error(e)).finally(endJob); if (view !== 'scar') { toast(r.entry.words); return refresh(); } try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
+      if (N.live) { if (rival) startJob('Playing the match'); else looking(); warm([`fighters/${N.WHO[fighter(a)]}.glb`]).catch(() => {}); } const r = N.live ? await L.play(a, 'scar', rival, m => watchNow(a, m)).finally(endJob).catch(sorry) : tryIt(() => N.duel(a, rival)); if (now) return written(a, r); if (!r) return; if (N.live && (view !== 'scar' || $('sheet').open)) { words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); return refresh(); } if (N.live) { startJob('Opening the fight'); await L.tape(r.entry).catch(e => console.error(e)).finally(endJob); if (view !== 'scar') { toast(r.entry.words); return refresh(); } try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
     }
   } finally { busy = false; document.body.classList.remove('busy'); comeBack(); if (!N.kept) toast('This browser won’t save. He will be gone when you close the page.'); }
 }
@@ -662,13 +697,13 @@ document.addEventListener('click', e => {
   if (d.pick !== undefined) return choose(+d.pick);
   if (d.open) return openPanel(d.open);
   if (d.side && view === 'wall') { tside = d.side; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === tside)); return refresh(); }
-  if (d.side) { side = d.side; again = false; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === side)); $('panel').innerHTML = panel(side); if (shows.versus) { shows.versus.demo = side === 'teach' ? move : null; shows.versus.t0 = performance.now(); $('g-mind').classList.toggle('off', side === 'teach'); } return; }
+  if (d.side) { side = d.side; again = false; $$('[data-side]').forEach(x => x.setAttribute('aria-selected', x.dataset.side === side)); $('panel').innerHTML = panel(side); if (side === 'teach') teach3(N.current()); else untaught(); return; }
   if (d.rival !== undefined) { rival = d.rival || null; refresh(); shows.versus?.against(foeOf(N.current())).catch(e => console.error(e)); return; }
   if (d.dial) { const L = d.dial === 'when' ? [...RIVAL, ...SELF].map(x => x[0]) : DO, v = d.dial === 'when' ? when : move, n = L[(L.indexOf(v) + +d.by + L.length) % L.length]; if (d.dial === 'when') when = n; else { move = n; if (shows.versus) { shows.versus.demo = n; shows.versus.t0 = performance.now(); } } $('panel').innerHTML = panel('teach'); $('panel').querySelector(`[data-dial=${d.dial}][data-by="${d.by}"]`)?.focus({ preventScroll: true }); return; }
   if (d.act) return act(d.act);
   if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
   if (d.ask !== undefined && N.live) { const a = N.current(), k = +d.ask, g = inGame(), o = L.live.own[g], on = L.part(a, g)?.boost ?? []; if (!on.length) return toast('He joins this game with his first match or training here.'); const room = Math.min(o.each - on[k], o.most - on.reduce((x, y) => x + y, 0)), cost = o.price, lots = [1, 5, 15].filter(n => n <= room), dear = n => purseKnown() && held() < n * cost;
-    return sheet(`Boost ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${lots.length ? '' : ' He can’t carry more here.'}</p>${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
+    return sheet(`Boost ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${!lots.length ? ' He can’t carry more here.' : dear(1) ? ` You need ${(cost - Math.floor(held())).toLocaleString('en')} more for one.` : ''}</p>${lots.length && dear(1) ? '<button type="button" class="btn" data-act="purse">Get LOFI</button>' : ''}${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
   if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); if (taken()) return; return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n, g)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${nm}.`); freshPurse(); refresh(); }); }
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
