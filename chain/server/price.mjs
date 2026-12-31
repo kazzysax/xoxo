@@ -34,6 +34,6 @@ export function nextPrice(now, vault, market) {
   const old = Number(vault.price),
     age = now - Number(vault.price_ms);
   if (age < 31 * 60_000) return null;
-  const to = Math.min(Math.floor((old * 5) / 4), Math.max(Math.ceil((old * 3) / 4), market));
+  const to = Math.max(Number(vault.floor ?? 0), Math.min(Math.floor((old * 5) / 4), Math.max(Math.ceil((old * 3) / 4), market)));
   return age >= 2 * 3_600_000 || Math.abs(to - old) > old * 0.03 ? Math.max(1, to) : null;
 }

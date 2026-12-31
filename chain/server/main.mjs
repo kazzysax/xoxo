@@ -10,7 +10,7 @@ import { network, connect } from '../client/net.mjs';
 import { Agents, energyOf } from '../client/agents.mjs';
 import { Files, FileGone } from '../client/files.mjs';
 import { Server } from './server.mjs';
-import { Service, No } from './service.mjs';
+import { Service, No, FEES } from './service.mjs';
 
 export function keyIn(dir) {
   mkdirSync(dir, { recursive: true });
@@ -37,6 +37,7 @@ export function doors({ net, signer, client, agents, files, server }, service, l
         agents: net.agents,
         readers: net.readers,
         server: signer.toSuiAddress(),
+        fees: FEES, // what a player pays for something he buys, in mist, to `server`
         known: service.state.agents.length,
       }),
       'GET /agents': async () => ({ agents: service.state.agents }),
@@ -97,6 +98,7 @@ export function doors({ net, signer, client, agents, files, server }, service, l
           wal,
           saves: await service.saves(),
           open: service.state.open.length,
+          held: Object.values(service.state.sui ?? {}).reduce((x, y) => x + y.n, 0) / 1e9, // players' SUI, on its way to a purchase or back to them
         };
       },
     },
@@ -108,6 +110,8 @@ export function doors({ net, signer, client, agents, files, server }, service, l
       'POST /play': b => service.play(b),
       'POST /train': b => service.train(b),
       'POST /buys': b => service.buys(b),
+      'POST /price': b => service.price(b),
+      'POST /sui': b => service.suiBack(b),
       'POST /away': b => service.away(b),
       'POST /seen': b => service.look(b),
       'POST /gift': b => service.gift(b),

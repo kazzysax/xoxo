@@ -2,7 +2,7 @@
 // What it remembers can be rebuilt from Sui and Walrus, except the list of agents, which players can hand in again, and their away settings.
 import { verifyPersonalMessageSignature } from '@mysten/sui/verify';
 import { Transaction } from '@mysten/sui/transactions';
-import { normalizeSuiAddress } from '@mysten/sui/utils';
+import { normalizeSuiAddress, normalizeStructTag, SUI_TYPE_ARG } from '@mysten/sui/utils';
 import { walFor } from '../tools/money.mjs';
 import { oneSided } from './pairs.mjs';
 import { Matches } from './matches.mjs';
@@ -12,6 +12,12 @@ import { send } from '../client/net.mjs';
 import { energyOf, today, REVIEWED } from '../client/agents.mjs';
 
 const MINUTE = 60_000;
+/**
+ * What a player pays the server in SUI for something he buys, in mist. The server signs these for him, so it pays Sui, and this is about what Sui
+ * takes for it. Matches, free training, saving on Walrus, making an agent and signing a visit cost a player nothing.
+ */
+export const FEES = { upgrade: 20_000_000, boost: 5_000_000, energy: 5_000_000 };
+const inSui = n => String(Number((n / 1e9).toFixed(4)));
 /** House agents were trained before the launch, so Sui doesn't count their sessions. By their level: see `prepare` in tools/launch-steps.mjs. */
 const HOUSE_SESSIONS = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 };
 /** Said to a player as it is. `code` is the web status. */
@@ -55,7 +61,7 @@ export class Service {
   }
   /** Reads its notes. `open` in them holds rounds a crash left unfinished: { id, away }. */
   async ready() {
-    [this.state] = await this.store.load(['state'], () => ({ agents: [], open: [], gifts: {}, met: {}, score: {} }));
+    [this.state] = await this.store.load(['state'], () => ({ agents: [], open: [], gifts: {}, met: {}, score: {}, sui: {}, paid: {} }));
     return this;
   }
   save() {
@@ -170,16 +176,22 @@ export class Service {
       429,
     );
   }
-  /** Runs a round and remembers it until every result is delivered. */
-  async round(what, away = false) {
+  /** Runs a round and remembers it until every result is delivered. fee: what a player paid for it, given back if it brings him nothing. */
+  async round(what, away = false, fee = null) {
     const id = await this.server.open(what);
-    this.state.open.push({ id, away });
+    this.state.open.push({ id, away, ...(fee ? { fee } : {}) });
     this.save();
-    return this.finish(id);
+    return this.finish(id).catch(e => {
+      throw Object.assign(e, { opened: true }); // it is on Sui, and the next run finishes it
+    });
   }
   async finish(id) {
-    const away = !!this.state.open.find(x => x.id === id)?.away,
+    const { away = false, fee = null } = this.state.open.find(x => x.id === id) ?? {},
       done = await this.server.finish(id);
+    if (fee && (await this.#marks(fee.agent, fee.book)) <= fee.had) {
+      this.#give(fee.owner, fee.n);
+      await this.#home(fee.owner).catch(e => this.log('sui', e.message));
+    }
     // The list is a convenience. Nothing that goes wrong in it may keep a round open.
     try {
       await this.matches.load(done.matches.flatMap(({ full }) => full.record.seats.filter(s => !s.house).map(s => s.agent)));
@@ -318,46 +330,183 @@ export class Service {
   }
   async train(r) {
     const a = await this.owner('train', r),
-      { game, lesson = null, paid = false, skill, mentor = null } = r.body;
+      { game, lesson = null, paid = false, skill, mentor = null, sent } = r.body;
     const g = await this.game(game);
     if (paid === true && !this.agents.lofi) throw new No("LOFI isn't switched on yet");
     if (paid === true && !g.own.burns_a_day) throw new No('Skills in this game are not upgraded with LOFI');
     if (paid === true && !(Number.isInteger(skill) && g.skills[skill])) throw new No('Say which skill to upgrade');
     if (paid === true && mentor) throw new No('A mentor teaches in the free session only');
     const who = mentor && (await this.mentor(game, a, mentor));
-    return this.alone(() => this.round({ sessions: [{ game, agent: a.id, lesson, paid: paid === true, skill, mentor: who }] }));
+    const what = { sessions: [{ game, agent: a.id, lesson, paid: paid === true, skill, mentor: who }] };
+    if (paid !== true) return this.alone(() => this.round(what));
+    const book = this.server.book(g);
+    return this.alone(() =>
+      this.#sold(a, 'upgrade', sent, async () => {
+        await this.fresh();
+        const had = await this.#marks(a.id, book);
+        return this.round(what, false, { owner: normalizeSuiAddress(a.owner), n: FEES.upgrade, agent: a.id, book, had });
+      }),
+    );
+  }
+  async #marks(agent, book) {
+    return ((await this.agents.progress(agent, book))?.marks ?? []).reduce((x, y) => x + Number(y), 0);
+  }
+
+  // ---- SUI from players ----
+  // Whoever buys something pays what Sui takes for it: his own signature sends that SUI here, and the request that follows names the payment.
+  // It is used at once. What isn't used goes back to the address it came from: when something fails, when he asks, or an hour later by itself.
+  // `sui` is what the server holds for whom, in mist: { address: { n, at } }. `paid` is every payment already counted: { digest: day }.
+  held(owner) {
+    return this.state.sui?.[normalizeSuiAddress(owner)]?.n ?? 0;
+  }
+  #give(owner, n) {
+    owner = normalizeSuiAddress(owner);
+    this.state.sui ??= {};
+    this.state.sui[owner] = { n: this.held(owner) + n, at: Date.now() };
+    this.save();
+  }
+  #take(owner, n) {
+    owner = normalizeSuiAddress(owner);
+    const left = this.held(owner) - n;
+    if (left > 0) this.state.sui[owner].n = left;
+    else delete this.state.sui[owner];
+    this.save();
+  }
+  /** Counts one payment, once. Everything about it is read from Sui: who sent it, that it went through, and how much came here. */
+  async #count(a, digest) {
+    if (typeof digest !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{40,46}$/.test(digest)) throw new No('That is not a payment');
+    const paid = (this.state.paid ??= {}),
+      d = today();
+    if (paid[digest]) return;
+    const me = normalizeSuiAddress(this.signer.toSuiAddress()),
+      sui = normalizeStructTag(SUI_TYPE_ARG),
+      late = () => new No("Sui doesn't show your payment yet. Try again in a moment", 425),
+      end = Date.now() + 20_000;
+    let n = 0;
+    for (;;) {
+      const r = await this.client.core
+          .waitForTransaction({ digest, include: { balanceChanges: true }, timeout: Math.max(1000, end - Date.now()) })
+          .catch(() => Promise.reject(late())),
+        t = r.Transaction;
+      if (!t) throw new No('That payment did not go through');
+      if (t.sender !== normalizeSuiAddress(a.owner)) throw new No('That payment came from another address');
+      if (t.timestampMs && t.timestampMs < Date.now() - 14 * 86_400_000) throw new No('That payment is too old');
+      n = (t.balanceChanges ?? [])
+        .filter(b => normalizeSuiAddress(b.address) === me && normalizeStructTag(b.coinType) === sui)
+        .reduce((x, b) => x + Number(b.amount), 0);
+      if (n > 0) break;
+      // A payment that just went through can be listed a moment before its sums are. Only a finished one is called empty.
+      if (t.timestampMs) throw new No('That payment sent no SUI here');
+      if (Date.now() > end) throw late();
+      await new Promise(go => setTimeout(go, 700));
+    }
+    for (const [k, day] of Object.entries(paid)) if (day < d - 30) delete paid[k];
+    paid[digest] = d;
+    this.#give(a.owner, n);
+  }
+  /** Does what he paid for. If it can't be done, his SUI goes home before he hears why. */
+  async #sold(a, what, sent, job) {
+    const n = FEES[what];
+    if (sent) await this.#count(a, sent);
+    if (this.held(a.owner) < n)
+      throw new No(`This takes ${inSui(n)} SUI from your own address. Open the page again and try once more`, 402);
+    // Nothing is written down yet: if this run dies before the end, the payment counts as never used and he gets it back.
+    this.#take(a.owner, n);
+    try {
+      return await job();
+    } catch (e) {
+      if (!e.opened) {
+        this.#give(a.owner, n);
+        await this.#home(a.owner).catch(x => this.log('sui', x.message));
+      }
+      throw e;
+    }
+  }
+  /** Sends back everything the server holds for one address. It is taken off the list first, and put back only if it never left. */
+  async #home(owner) {
+    owner = normalizeSuiAddress(owner);
+    const n = this.held(owner);
+    if (!n) return 0;
+    const tx = new Transaction();
+    tx.setSender(this.signer.toSuiAddress());
+    tx.transferObjects([tx.splitCoins(tx.gas, [n])], owner);
+    const bytes = await tx.build({ client: this.client }),
+      digest = await tx.getDigest({ client: this.client }),
+      { signature } = await this.signer.signTransaction(bytes);
+    this.#take(owner, n);
+    await this.store.flush();
+    const t = await this.client.core
+      .executeTransaction({ transaction: bytes, signatures: [signature] })
+      .catch(() => this.client.core.waitForTransaction({ digest, timeout: 15_000 }).catch(() => null));
+    if (!t?.Transaction) {
+      this.#give(owner, n);
+      throw new No("Your SUI couldn't be sent back just now. It is still yours, and the server tries again", 503);
+    }
+    await this.client.core.waitForTransaction({ digest, timeout: 15_000 }).catch(() => {});
+    return n;
+  }
+  /** An owner asks for what the server still holds for him. `sent`: a payment it may not have counted yet. */
+  async suiBack(r) {
+    const a = await this.owner('sui', r);
+    return this.alone(async () => {
+      if (r.body.sent) await this.#count(a, r.body.sent);
+      return { back: await this.#home(a.owner) };
+    });
   }
 
   // ---- LOFI ----
   /** Something he buys by himself, from his purse. His owner's visit says how much he may spend, and Sui holds him to it, and boosters to the cap. */
   async buys(r) {
     const a = await this.owner('buys', r),
-      { energy, game, skill, marks } = r.body;
+      { energy, game, skill, marks, sent } = r.body;
     if (!this.agents.lofi) throw new No("LOFI isn't switched on yet");
     if (energy !== true) {
       await this.game(game);
       if (![skill, marks].every(n => Number.isInteger(n) && n >= 0 && n < 256) || !marks)
         throw new No('Say which skill, and how many');
     }
-    return this.alone(async () => {
-      const tx = new Transaction();
-      if (energy === true) this.agents.refillHimself(tx, a.id);
-      else this.agents.boostHimself(tx, a.id, game, skill, marks);
-      const t = await send(this.client, this.signer, tx);
-      return { done: t.digest };
-    });
+    return this.alone(() =>
+      this.#sold(a, energy === true ? 'energy' : 'boost', sent, async () => {
+        await this.fresh();
+        const tx = new Transaction();
+        if (energy === true) this.agents.refillHimself(tx, a.id);
+        else this.agents.boostHimself(tx, a.id, game, skill, marks);
+        const t = await send(this.client, this.signer, tx);
+        return { done: t.digest };
+      }),
+    );
   }
-  /** Posts what LOFI is worth, so the cap in dollars stays true. */
-  async price(now = Date.now()) {
-    if (!this.agents.lofi) return null;
-    const vault = await this.agents.vault();
-    if (now - Number(vault.price_ms) < 31 * MINUTE) return null;
-    const next = nextPrice(now, vault, await this.market(this.net?.lofi ?? this.agents.a.coin));
-    if (!next) return null;
-    const tx = new Transaction();
-    this.agents.postPrice(tx, next);
-    await send(this.client, this.signer, tx);
-    return next;
+  /**
+   * Makes sure Sui has today's price of LOFI, so the cap in dollars is true. Called only when somebody is about to buy: nobody pays for a price
+   * that nobody uses. Sui lets one step move it a quarter at most, so after a big jump up, buying waits until Sui has caught up.
+   */
+  async fresh(now = Date.now()) {
+    if (!this.agents.lofi) throw new No("LOFI isn't switched on yet");
+    const till = await this.agents.vault(),
+      age = now - Number(till.price_ms);
+    let price = Number(till.price),
+      market;
+    try {
+      market = await this.market(this.net?.lofi ?? this.agents.a.coin);
+    } catch (e) {
+      this.log('price', e.message);
+      if (age > 5.5 * 60 * MINUTE) throw new No("LOFI's price can't be checked right now. Try again in a few minutes", 503);
+      return { price };
+    }
+    const next = nextPrice(now, till, market);
+    if (next) {
+      const tx = new Transaction();
+      this.agents.postPrice(tx, next);
+      await send(this.client, this.signer, tx);
+      price = next;
+    }
+    if (market > price * 1.25) throw new No('LOFI has just jumped in price, and Sui follows it in steps. Try again in half an hour', 409);
+    return { price };
+  }
+  /** An owner is about to buy something, and his own signature needs the price too. */
+  async price(r) {
+    await this.owner('price', r);
+    return this.alone(() => this.fresh());
   }
 
   // ---- one agent teaching another ----
@@ -443,7 +592,8 @@ export class Service {
       out = {};
     await this.alone(async () => {
       await this.refill().catch(e => this.log('refill', e.message));
-      await this.price(now.getTime()).catch(e => this.log('price', e.said ?? e.message));
+      for (const [owner, { at }] of Object.entries(this.state.sui ?? {}))
+        if (at < now.getTime() - 60 * MINUTE) await this.#home(owner).catch(e => this.log('sui', e.message));
       for (const { id } of [...this.state.open])
         await this.finish(id).catch(e => this.log('round', id, 'is still open:', e.message));
       await this.moveVisits().catch(e => this.log('old visits', e.said ?? e.message));
@@ -705,7 +855,8 @@ export class Service {
   // ---- a gift of gas ----
   /**
    * A new player has no SUI yet, so the server can pay for the signature that makes an agent or starts a visit.
-   * It reads every step first and pays only for these, never for anything that touches the gas coin itself.
+   * It reads every step first and pays only for these, never for anything that touches the gas coin itself. Buying with LOFI is not among them:
+   * that gas is the player's. Getting his LOFI back is, so an empty wallet never keeps him from it.
    */
   async gift({ kind, sender }) {
     sender = normalizeSuiAddress(sender);
@@ -719,12 +870,9 @@ export class Service {
           'agent::end_visit',
           'agent::appeal',
           'agent::start_over',
-          'lofi::fill',
-          'lofi::boost',
           'lofi::ask_back',
           'lofi::collect',
           'lofi::take_out',
-          'lofi::refill',
           'lofi::choose_cap',
           'round::check',
         ].map(f => `${p}::${f}`),
@@ -746,7 +894,7 @@ export class Service {
         c.$kind === 'MoveCall'
           ? may.has(`${normalizeSuiAddress(c.MoveCall.package)}::${c.MoveCall.module}::${c.MoveCall.function}`)
           : c.$kind === 'SplitCoins' || c.$kind === 'MergeCoins' || c.$kind === 'TransferObjects';
-      if (!ok) throw new No('The gift only covers making an agent and signing his visit');
+      if (!ok) throw new No('The gift only covers making an agent, signing his visit and taking LOFI back');
     }
     return this.alone(async () => {
       const d = today();

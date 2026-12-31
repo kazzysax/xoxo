@@ -131,7 +131,7 @@ ok(
   (await inWallet()) - had === free && free > 0n,
   `${Number(free) / 1e9} LOFI`,
 );
-ok('no new price so soon after the last one, or a step toward the market', [null, 6000, 6250].includes(await s.service.price()));
+ok('no new price so soon after the last one, or a step toward the market', [6000, 6250].includes((await s.service.fresh()).price));
 s.stop();
 console.log(bad ? '\n' + bad + ' WRONG' : '\nEverything works.');
 process.exit(bad ? 1 : 0);

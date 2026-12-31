@@ -36,7 +36,7 @@ While `server` in `login.json` is empty, `login.live` is false. Google login wor
 - `canPlay` false: his visit ended, he signed out here, or this is another browser. One signature starts a new one: `await me.player.visit({ agent, passport })`, then `await login.refresh()`.
 - `await login.signOut()`.
 
-An empty wallet is fine: the server pays the gas.
+An empty wallet is fine for making an agent, signing a visit and playing: the server pays the gas. Buying takes the player's own SUI. If there is too little, the call fails with `code: 'sui'` and says `need` and `have`, so the page can show his address.
 
 ## What to say before "make your agent"
 
@@ -138,10 +138,13 @@ When on, it gives `{ on: true, price, burned, purse: { free, held }, spent: { sc
 - `agents.bindYeti({ passport, agent, nft, type })` (or with `kiosk`, `kioskCap` and the NFT's id for one in a kiosk) binds a Mystic Yeti to the agent: for six hours his skills count 1.2 times in new matches, at most 100. `agents.unbindYeti(...)` lets it go, `agents.yeti(agent)` reads it. Present the NFT again every six hours; if it was sold, the new owner's bind takes it over.
 - `player.boost({ agent, passport, game, boosts: [[skill, marks], ...] })`: lifts skills of one game. Lent, not burned. `player.askBack({ agent, passport, game })` ends it, and `player.collect({ agent, passport, book })` brings the coins home three days later.
 - `player.upgrade(agent, game, skill)`: that skill of the game goes up by one, for 1 LOFI from his purse. Burned. Up to twice a day in each game. `skill` is its number in the game's own list, from 0. It is refused before anything is paid if the skill can't go up now.
-- `player.raise({ agent, passport, game, skill })`: the same upgrade paid from his owner's wallet. One signature puts the missing LOFI in his purse and signs for the price, which also starts his next 7 days. None when both are in place.
+- `player.raise({ agent, passport, game, skill })`: the same upgrade paid from his owner's wallet. One signature puts the missing LOFI in his purse and signs for the price, which also starts his next 7 days. It sends the server the SUI for the training too.
 - `player.plan(agent, game, { marks: 30, rival })`: the agent tries every set of boosters he can make, in private matches in this browser, and gives `{ best: { skills, boosts, win }, tried, without }`. Pass `best.boosts` to `player.boost`. `rival` is optional. It is `null` in games without sets: Scarblade 1.0.0 and Lofi of Wall Street.
 
 - `player.chooseCap({ agent, passport, cents })`: a lower limit on boosters than 50 dollars.
+- `player.fee('upgrade' | 'boost' | 'energy')`: the SUI the server asks for its part, in mist. `raise` adds it to its own signature. Before `buys`, call `player.pay(agent, 'boost', times)`: one signature.
+- `player.suiBack(agent)`: SUI he paid for something that never came. Call it after login. It asks nothing when nothing is out.
+- `player.price(agent)`: has the server put today's price of LOFI on Sui. `raise` and `boost` do it themselves; call it before `fill` or a visit with `lofi`.
 - `player.buys(agent, 'energy')` or `player.buys(agent, { game, skill, marks })`: he buys from his purse, without a signature, inside `visit: { spend: <cents> }` that his owner signed.
 
 How boosters count from Scarblade 1.1.0 on: the two skills of a combo he has unlocked in training make a set, and up to 15 marks on each of the two count double. Only his best set counts, and every other booster mark counts a quarter. In Lofi of Wall Street boosters count as before.

@@ -153,7 +153,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | Ownership and results | **Sui**, contract in Move | Holds each agent as his own object: owner, core skills, energy, record. Works out what a result pays | [chain/move](chain/move) |
 | Luck | **Sui randomness** | Draws one seed for a round, after the minds are locked | [round.move](chain/move/sources/round.move) |
-| First steps for free | **Sui sponsored transactions** | The server pays the gas for making an agent and signing a visit when the wallet is empty | [service.mjs](chain/server/service.mjs) |
+| First steps for free | **Sui sponsored transactions** | The server pays the gas for making an agent and signing a visit | [service.mjs](chain/server/service.mjs) |
 | Memory | **Walrus** | Stores minds, diaries, match records, and the games' code | [files.mjs](chain/client/files.mjs) |
 | Cheap saving | **Walrus quilts and upload relay** | Puts hundreds of small files into one save | [files.mjs](chain/client/files.mjs) |
 | The agents | **Our own kit**, plain JavaScript | How an agent sees, chooses, acts and learns, the same in any game | [chain/kit](chain/kit) |
@@ -253,6 +253,8 @@ LOFI is the currency of the infrastructure, in every game.
 | **Raise a skill:** 1 LOFI raises a skill of that game by one, up to twice a day in each game | Half is burned, half goes to the wallet that pays for Walrus |
 | **Energy:** 10 LOFI for a full bar, once a day | All of it is burned |
 | **Boosters:** lift his skills in one game | Lent, and comes back three days after you ask |
+
+**Matches are free, buying isn't.** The game server pays Sui for matches, replays, new agents and logins. Upgrades and boosters take a little SUI from the player's own address: 0.02 SUI for an upgrade, 0.005 for a booster his agent buys himself. If one fails, that SUI goes back.
 
 **Boosters have a cap, and it's in the contract.** One agent never has more than 50 dollars of boosters in one game. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
 

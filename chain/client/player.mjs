@@ -41,19 +41,27 @@ export class Player {
     if (j?.no) throw Object.assign(new Error(j.no), { status: r.status });
     return j;
   }
-  /** Sends with the player's own gas, or with the server's gift when the wallet is empty. One signature either way. */
-  async #sign(tx) {
-    return this.#send(tx).catch(e => {
+  /**
+   * One signature, whoever pays Sui. own: he is buying something, so the gas is his, and `pay` is what he sends the server for its part of the work.
+   * free: making an agent or signing a visit, which the server pays for him. Anything else takes his own gas if he has some, and the gift if not.
+   */
+  async #sign(tx, how = {}) {
+    return this.#send(tx, how).catch(e => {
       // The contract says why in plain words, in the middle of a long technical line. The page shows only those.
       const said = /'E\w+': ([^]+?), in '/.exec(e.message ?? '')?.[1];
       throw said ? Object.assign(new Error(said, { cause: e }), { said }) : e;
     });
   }
-  async #send(tx) {
+  async #send(tx, { own = false, free = false, pay = 0 } = {}) {
     tx.setSenderIfNotSet(this.wallet.address);
-    const { balance } = await this.client.core.getBalance({ owner: this.wallet.address });
     let digest;
-    if (Number(balance.balance) >= 30_000_000) digest = await this.wallet.sign(tx);
+    const fees = !!this.net.fees; // a server that doesn't ask for SUI yet covers all of it, as before
+    if (own && fees) {
+      await this.canPay(pay);
+      if (pay) tx.transferObjects([tx.splitCoins(tx.gas, [pay])], this.net.server);
+      digest = await this.wallet.sign(tx);
+    } else if (Number((await this.client.core.getBalance({ owner: this.wallet.address })).balance.balance) >= 30_000_000 && !(free && fees))
+      digest = await this.wallet.sign(tx);
     else {
       const kind = await tx.build({ client: this.client, onlyTransactionKind: true });
       const g = await this.ask('/gift', { kind: btoa(String.fromCharCode(...kind)), sender: this.wallet.address });
@@ -67,6 +75,66 @@ export class Player {
     if (t.FailedTransaction) throw new Error(t.FailedTransaction.status.error?.message ?? 'Sui refused it');
     return t.Transaction;
   }
+
+  // ---- what buying costs in SUI ----
+  /** What the server asks for its part in one purchase: 'upgrade', 'boost' or 'energy'. In mist. 0 while it asks for nothing. */
+  fee(what) {
+    return this.net.fees?.[what] ?? 0;
+  }
+  /** Has he enough SUI of his own for this payment and for Sui's fee? If not, an error with code 'sui', and `need` and `have` in SUI. */
+  async canPay(pay = 0) {
+    const { balance } = await this.client.core.getBalance({ owner: this.wallet.address }),
+      have = Number(balance.balance),
+      need = pay + 20_000_000, // Sui takes less than this for one of these, and wants to see a little more than it takes
+      show = n => Number((Math.floor(n / 1e5) / 1e4).toFixed(4));
+    if (have < need)
+      throw Object.assign(new Error(`This takes about ${show(need)} SUI, and your address has ${show(have)}. Top it up and try again.`), {
+        code: 'sui',
+        need: show(need),
+        have: show(have),
+      });
+  }
+  /** Sends the server the SUI for `times` purchases, one signature. The next purchase names this payment. */
+  async pay(agent, what, times = 1) {
+    if (!this.fee(what)) return;
+    await this.suiBack(agent);
+    await this.#paying(this.agents.tx(), this.fee(what) * times);
+  }
+  async #paying(tx, pay) {
+    // Kept until the server says it was used or sent back, so a page that closes in between loses nothing.
+    this.#set('sent', (await this.#sign(tx, { own: true, pay })).digest);
+  }
+  /** Whatever SUI of his the server still holds comes home. Nothing is asked when nothing is out. Gives back how much, in mist. */
+  async suiBack(agent) {
+    const sent = this.#get('sent');
+    if (!sent) return 0;
+    try {
+      const { back } = await this.#tell('sui', agent, { sent });
+      this.#set('sent', '');
+      return back;
+    } catch (e) {
+      if (e.status === 400) this.#set('sent', ''); // Sui says it is no payment of his
+      else throw e;
+      return 0;
+    }
+  }
+  /** Asks for something he paid for. If it fails, what was paid is sent back, now or at his next login. */
+  async #bought(what, agent, body) {
+    const sent = this.#get('sent');
+    try {
+      const r = await this.#tell(what, agent, sent ? { ...body, sent } : body);
+      if (sent) this.#set('sent', '');
+      return r;
+    } catch (e) {
+      if (sent && e.status) await this.suiBack(agent).catch(() => {});
+      throw e;
+    }
+  }
+  /** Somebody is about to buy, so the server makes sure today's price of LOFI is on Sui. */
+  async price(agent) {
+    return this.net.fees ? this.#tell('price', agent, {}) : null;
+  }
+
   /** sameKey: signed again for a visit that goes on, so this browser keeps the helper it has. If he doesn't sign, nothing is lost. */
   #visit(v, sameKey = false) {
     return {
@@ -80,14 +148,14 @@ export class Player {
 
   /** The first signature: makes the agent, starts his visit and, if asked, puts LOFI in his purse. */
   async create({ name, kind, visit = {}, lofi = 0n }) {
-    const t = await this.#sign(this.agents.enlist({ name, kind, visit: this.#visit(visit), lofi, sender: this.wallet.address }));
+    const t = await this.#sign(this.agents.enlist({ name, kind, visit: this.#visit(visit), lofi, sender: this.wallet.address }), { free: lofi === 0n, own: lofi > 0n });
     const e = events(t, 'Enlisted')[0].json;
     await this.ask('/know', { agent: e.agent });
     return { agent: e.agent, passport: e.passport, digest: t.digest };
   }
   /** Coming back: one signature starts a new visit. */
   async visit({ agent, passport, visit = {}, lofi = 0n }) {
-    await this.#sign(this.agents.visit({ agent, passport, visit: this.#visit(visit), lofi, sender: this.wallet.address }));
+    await this.#sign(this.agents.visit({ agent, passport, visit: this.#visit(visit), lofi, sender: this.wallet.address }), { free: lofi === 0n, own: lofi > 0n });
     await this.ask('/know', { agent });
   }
   /** Ends his visit now. Nobody can start anything for him until a new one is signed. */
@@ -117,7 +185,7 @@ export class Player {
     };
   }
   async fill({ agent, passport, lofi }) {
-    await this.#sign(this.agents.fill({ agent, passport, lofi, sender: this.wallet.address }));
+    await this.#sign(this.agents.fill({ agent, passport, lofi, sender: this.wallet.address }), { own: true });
   }
   async takeOut({ agent, passport }) {
     await this.#sign(this.agents.takeOut({ agent, passport, sender: this.wallet.address }));
@@ -127,12 +195,13 @@ export class Player {
   }
   /** A full bar of energy for 10 LOFI, once a day. It is burned. */
   async buyEnergy({ agent, passport }) {
-    await this.#sign(this.agents.refill({ agent, passport, sender: this.wallet.address }));
+    await this.#sign(this.agents.refill({ agent, passport, sender: this.wallet.address }), { own: true });
   }
   /** boosts: [[skill, marks], ...] in one game. The LOFI is lent, not spent: askBack ends the boost, and three days later collect brings it home. */
   async boost({ agent, passport, game, boosts }) {
     const { own } = await this.agents.game(game);
-    await this.#sign(this.agents.boost({ agent, passport, game, price: own.boost_price, boosts }));
+    await this.price(agent);
+    await this.#sign(this.agents.boost({ agent, passport, game, price: own.boost_price, boosts }), { own: true });
   }
   /**
    * He works out by himself where boosters help him most: he tries each set in private matches here, against `rival` or an equal of his own.
@@ -165,9 +234,12 @@ export class Player {
   async collect({ agent, passport, book }) {
     await this.#sign(this.agents.collect({ agent, passport, book, sender: this.wallet.address }));
   }
-  /** What he buys by himself, from his purse, inside what his owner signed for. No signature. what: 'energy', or { game, skill, marks }. */
+  /**
+   * What he buys by himself, from his purse, inside what his owner signed for. what: 'energy', or { game, skill, marks }.
+   * The LOFI is his, and the SUI is his owner's: `pay(agent, 'boost', how many)` comes first, one signature for all of them.
+   */
   buys(agent, what) {
-    return this.#tell('buys', agent, what === 'energy' ? { energy: true } : what);
+    return this.#bought('buys', agent, what === 'energy' ? { energy: true } : what);
   }
 
   async #tell(what, agent, body) {
@@ -183,7 +255,8 @@ export class Player {
   }
   /** `mentor`: the id of another agent who teaches him in this session, 'house' for the game's own master, or 'best' to let the server choose. */
   train(agent, game, { lesson = null, paid = false, skill, mentor = null } = {}) {
-    return this.#tell('train', agent, { game, lesson, paid, ...(paid ? { skill } : {}), ...(mentor ? { mentor } : {}) });
+    const body = { game, lesson, paid, ...(paid ? { skill } : {}), ...(mentor ? { mentor } : {}) };
+    return paid ? this.#bought('train', agent, body) : this.#tell('train', agent, body);
   }
   /** Raises one of his skills in this game by one, for 1 LOFI from his purse. Half is burned, half goes to the Walrus wallet. Twice a day in each game, and no signature. */
   upgrade(agent, game, skill) {
@@ -192,9 +265,19 @@ export class Player {
   /**
    * The same, paid from his owner's wallet. An upgrade is paid from the agent's purse, inside what his owner signed for, so this first puts in what is
    * missing and signs for that price: one signature, which also starts his next 7 days. None when both are already in place.
+   * The same signature sends the server the SUI that Sui takes for the training.
    * If the training doesn't come or gives him nothing, the LOFI is back in his purse: `takeOut` brings it home, or the next upgrade uses it.
+   * The SUI goes back to his owner's address.
    */
   async raise({ agent, passport, game, skill }) {
+    const pay = this.fee('upgrade');
+    if (pay) {
+      await this.canPay(pay);
+      const { visit: v } = await this.agents.agent(agent);
+      if (!v || Number(v.until_ms) <= Date.now() + 60_000 || v.helper !== this.#helper().toSuiAddress()) await this.visit({ agent, passport });
+      await this.suiBack(agent);
+      await this.price(agent);
+    }
     const [a, purse, vault, g] = await Promise.all([this.agents.agent(agent), this.agents.purse(agent), this.agents.vault(), this.agents.game(game)]),
       price = BigInt(vault.upgrade_burn),
       worth = BigInt(vault.price) > BigInt(vault.floor) ? BigInt(vault.price) : BigInt(vault.floor),
@@ -211,9 +294,12 @@ export class Player {
         v.helper === this.#helper().toSuiAddress();
     if (!signed) {
       const visit = this.#visit({ spend: cents }, true);
-      await this.#sign(this.agents.visit({ agent, passport, visit, lofi, sender: this.wallet.address }));
+      const tx = this.agents.visit({ agent, passport, visit, lofi, sender: this.wallet.address });
+      if (pay) await this.#paying(tx, pay);
+      else await this.#sign(tx);
       await this.ask('/know', { agent });
-    } else if (lofi) await this.fill({ agent, passport, lofi });
+    } else if (pay) await this.#paying(lofi ? this.agents.fill({ agent, passport, lofi, sender: this.wallet.address }) : this.agents.tx(), pay);
+    else if (lofi) await this.fill({ agent, passport, lofi });
     return this.upgrade(agent, game, skill);
   }
   /** Who can teach in this game, most trained first. With `agent`, only those who can teach him today, and who the server would choose. */

@@ -119,14 +119,21 @@ If the server stops for months, minds and diaries run out. Skills, marks and rec
 
 ## Who pays
 
-| Coin | What it pays for                                           | Who pays                           |
-| ---- | ---------------------------------------------------------- | ---------------------------------- |
-| SUI  | Publishing the contract, and writing each round and result | The team, then the server's wallet |
-| WAL  | Renting the storage on Walrus                              | The server's wallet                |
+| Coin | What it pays for                                                            | Who pays                           |
+| ---- | --------------------------------------------------------------------------- | ---------------------------------- |
+| SUI  | Publishing the contract, and writing each match, free training and result    | The team, then the server's wallet |
+| SUI  | Making an agent, signing a visit, taking LOFI back with an empty wallet      | The server's wallet                |
+| SUI  | A skill upgrade (0.02), a booster the agent buys himself (0.005)             | The player                         |
+| SUI  | Sui's own fee for a booster or energy the player buys                        | The player                         |
+| WAL  | Renting the storage on Walrus                                               | The server's wallet                |
 
 A match costs the server about 0.01 SUI and up to about a quarter of a WAL, roughly a cent. The SUI figure is measured on local copies; the WAL figure is an estimate from Walrus's list price. The launch gives the server enough for about 100 matches.
 
-Playing costs the player nothing. When their wallet is empty, the server also pays the gas for making an agent and signing a visit. If there is SUI in it, the wallet pays that small fee.
+Playing costs the player nothing. The server pays the gas for making an agent and signing a visit.
+
+Buying is paid by whoever buys. The server signs an upgrade, and what an agent buys himself, so the player's own signature first sends it the SUI that takes. The server uses it at once. If the purchase fails, or an upgrade gives him nothing, it sends that SUI back. What it holds for a player and doesn't use goes home within about an hour and a half, and `/health` shows the total as `held`. Taking LOFI back never needs SUI.
+
+The price of LOFI is written on Sui only when somebody is about to buy, so the 50 dollar cap is counted with today's price and nobody pays for a price that nobody uses.
 
 ## What this proves, and what it doesn't
 
