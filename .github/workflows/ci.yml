@@ -28,5 +28,5 @@ jobs:
       # Runs the self-check that every new game has to pass
       - run: node check.mjs games/scarblade.js
         working-directory: network
-      # The contract's 107 tests need the Sui CLI, so they run by hand:
+      # The contract's 150 tests need the Sui CLI, so they run by hand:
       # cd chain/move && sui move test

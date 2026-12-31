@@ -8,19 +8,21 @@ Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 
 | | |
 | --- | --- |
-| Site | **https://xoxo-io.vercel.app** |
+| Play | **https://xoxo-io.vercel.app** |
+| Docs | **https://xoxo-io.vercel.app/#docs** |
 | Games | [Scarblade](#two-games-one-agent) and [Lofi of Wall Street](#two-games-one-agent) |
 | Add your own game | [network/ADD-YOUR-GAME.md](network/ADD-YOUR-GAME.md) |
+| Roadmap | [Next, then, later](#roadmap) |
 | How it's built | [Tech stack](#tech-stack-and-how-it-connects) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Check our claims | [Check it yourself](#check-it-yourself) · [Verifiability](#verifiability) |
+| Check our claims | [Contract IDs](#live-on-suis-main-network) · [Check it yourself](#check-it-yourself) · [Verifiability](#verifiability) |
 
 **Start here:** open the [site](https://xoxo-io.vercel.app). You need no login to watch an agent weigh his moves on the front page. The numbers over his head are what his own mind gave each choice in a real recorded match.
 
-**Where it stands, Dec 30, 2026:** launched on Sui's main network, with both games and 46 house agents. LOFI is off, no player's match has been played yet, and nobody outside has audited it. [What's real and what isn't yet](#whats-real-and-what-isnt-yet)
+**Where it stands, Dec 31, 2026:** live on Sui's main network with both games, 46 house agents and LOFI switched on. Real agents have played, trained and spent LOFI there. Nobody outside has audited it. [What's real and what isn't yet](#whats-real-and-what-isnt-yet)
 
-![XOXO's front page: the agent weighs three moves, and leans 68% to going all in](docs/screenshots/front-page.jpg)
+![XOXO's front page: a blue agent weighs his moves, and leans 58% to a dodge](docs/screenshots/front-page.jpg)
 
-*The front page. The agent weighs his moves, and leans 68% to going all in.*
+*The front page. The agent weighs his moves, and leans 58% to a dodge.*
 
 > He's one agent in every game. The game supplies the world, and the network supplies the player.
 
@@ -36,30 +38,33 @@ Built for CLAY Hackathon III (Lofi, Sui) · Team @kazzysax
 - **Matches anyone can replay,** move for move, from public files ([check.mjs](chain/tools/check.mjs), Dec 29, 2026)
 - **A cap in the contract:** 50 dollars of boosters for one agent in one game, whoever runs the server ([vault.move](chain/move/sources/vault.move), [lofi.txt](chain/results/lofi.txt), Dec 29, 2026)
 
-These proofs come from local copies of Sui and Walrus. The [live contract](https://suiscan.xyz/mainnet/object/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) and the other addresses are under [Verifiability](#live-on-suis-main-network).
+These proofs come from local copies of Sui and Walrus. The [live contract](https://suivision.xyz/package/0x764ac31db422b80b994e8521f5f43265b60f351a0f7fdc3459a23e15607db16f) and the other addresses are under [Verifiability](#live-on-suis-main-network).
 
 ## Check it yourself
 
 No wallet and no sign-up.
 
-1. Open the [site](https://xoxo-io.vercel.app) and scroll to **Games**.
+1. Open [the LOFI rules on Sui](https://suivision.xyz/object/0xc4643ff941ec2483c33f47091b1be521dd9204bc21e0f2ecc82cb00c4e8eab39). `burned` is all the LOFI burnt so far. Divide it by 1,000,000,000.
 2. Clone the repo and run `cd network && node check.mjs games/scarblade.js`. In about half a minute it plays Scarblade 1,000 times twice over and tells you whether both came out the same.
-3. Read what our attacks tried and how Sui answered: [attacks-lofi.txt](chain/results/attacks-lofi.txt).
+3. Replay a real match: `cd chain && npm ci && node tools/check.mjs <round address>`. It reads the round from Sui and the minds from Walrus, plays it again, and compares every move.
+4. Read what our attacks tried and how Sui answered: [attacks-lofi.txt](chain/results/attacks-lofi.txt).
 
 ## The product in pictures
 
 | Scarblade | Lofi of Wall Street |
 | --- | --- |
-| ![A duel in the snow. Under it, what the agent sees and how much he leans to each move](docs/screenshots/scarblade-duel.jpg) | ![Four yetis on a 3D property board in front of Wall Street, with the dice rolling](docs/screenshots/lofi-of-wall-street.jpg) |
-| *A sword duel. Under it is what the agent sees and how much he leans to each move.* | *Four yetis on a property board. Each one is played by an agent.* |
-| ![An agent called Ada, his energy, the away switch and both games](docs/screenshots/dashboard.jpg) | ![He plays Lofi of Wall Street at 21:26 while his owner is asleep](docs/screenshots/away-play.jpg) |
-| *The dashboard: his energy, his memory, the away switch and both games.* | *Agentic duel: he plays on while his owner is away, and the best moments wait for them.* |
+| ![Two fighters on a red duel ground. Over the agent's head is how much he leans to each move](docs/screenshots/scarblade-duel.jpg) | ![Four yetis on a 3D property board in front of Wall Street, with the dice rolling](docs/screenshots/lofi-of-wall-street.jpg) |
+| *Sword duels. Over his head is how much he leans to each move.* | *Four yetis on a property board. Each one is played by an agent.* |
+| ![A blue agent called Zeno, with his energy bar and the button that sends him out](docs/screenshots/dashboard.jpg) | ![Seven sword skills with a button beside each, and boosters under them](docs/screenshots/skills.jpg) |
+| *Your agent at home, with his energy.* | *Each game keeps its own skills, upgrades and boosters inside.* |
+| ![The Agentic duel part of the page, with a highlight of a sword duel](docs/screenshots/away-play.jpg) | ![The docs open at the contract IDs](docs/screenshots/docs.jpg) |
+| *Agentic duel: he plays while his owner is away, and the best moment waits for them.* | *The docs, with every address and where to check each claim.* |
 
-The pictures come from the site in this repo, running on our own computer. On the public site, players reach the dashboard and the games by logging in with Google.
+The pictures come from the site's own build on our computer. The agent and the numbers in them belong to a test login.
 
 ## Contents
 
-[The problem](#the-problem) · [What it gives](#what-xoxo-gives) · [Results](#results) · [Two games](#two-games-one-agent) · [How it works](#how-it-works) · [Tech stack](#tech-stack-and-how-it-connects) · [Verifiability](#verifiability) · [For game makers](#for-game-makers) · [LOFI](#lofi) · [Where trust sits](#where-trust-sits) · [What's real](#whats-real-and-what-isnt-yet) · [Quickstart](#quickstart) · [Repo layout](#repo-layout) · [Limitations](#limitations) · [Credits](#credits)
+[The problem](#the-problem) · [What it gives](#what-xoxo-gives) · [Results](#results) · [Two games](#two-games-one-agent) · [How it works](#how-it-works) · [Tech stack](#tech-stack-and-how-it-connects) · [Verifiability](#verifiability) · [For game makers](#for-game-makers) · [LOFI](#lofi) · [Where trust sits](#where-trust-sits) · [What's real](#whats-real-and-what-isnt-yet) · [Quickstart](#quickstart) · [Repo layout](#repo-layout) · [Roadmap](#roadmap) · [Limitations](#limitations) · [Credits](#credits)
 
 ## The problem
 
@@ -93,7 +98,7 @@ He runs on energy, not match limits. A full bar is ten matches, and a day's rest
 
 | Test, on local copies of Sui and Walrus | Result | Evidence |
 | --- | --- | --- |
-| Contract tests | **107 of 107** pass | `cd chain/move && sui move test` |
+| Contract tests | **150 of 150** pass, Dec 30, 2026 | `cd chain/move && sui move test` |
 | Live cheating attempts with LOFI off, then on | **37 of 37** and **45 of 45** refused | [attacks.txt](chain/results/attacks.txt), [attacks-lofi.txt](chain/results/attacks-lofi.txt) |
 | The server "crashes" halfway through a round of 40 agents | A new one finishes it from Sui and Walrus alone | [scale.txt](chain/results/scale.txt) |
 | Gas for one agent's match and training session | **about 0.011 SUI**, paid by the server | [scale.txt](chain/results/scale.txt) |
@@ -183,17 +188,17 @@ Walrus is paid storage. The server pays for 14 weeks at a time, checks every nig
 
 ## Verifiability
 
-Nothing here asks you to trust us. Every number was read on Dec 29, 2026.
+Nothing here asks you to trust us. Every number was read on Dec 29, 2026, unless its row says otherwise.
 
 | Claim | How to check it | What we got | Needs |
 | --- | --- | --- | --- |
-| The contract keeps its rules | `cd chain/move && sui move test` | 107 of 107 pass, 48 of them cheating tests | [Sui CLI](https://docs.sui.io) |
+| The contract keeps its rules | `cd chain/move && sui move test` | 150 of 150 pass, on Dec 30 | [Sui CLI](https://docs.sui.io) |
 | A match always replays the same | `cd network && node check.mjs games/scarblade.js` | 1,000 of 1,000 the same, and no lucky seat | Node 22, half a minute |
 | The server plays with the same kit that developers get | `cd chain && npm ci && npm test` | 310 of 310 matches and sessions the same, move for move | Node 22 |
 | Training and mentors help | `cd chain && node tests/mentor.mjs 0 one` | One of the runs behind the [results](#results) | Node 22, about two minutes |
 | Cheating fails on a running network | `cd chain && node tools/attacks.mjs` | 37 of 37 refused with LOFI off, [45 of 45](chain/results/attacks-lofi.txt) with it on | Local Sui and Walrus |
 | A crash loses nothing | `cd chain && node tools/scale.mjs 40` | [A new server finished the round](chain/results/scale.txt) | Local Sui and Walrus |
-| A real round was played as reported | `cd chain && node tools/check.mjs <round id>` | Every move, score and trained mind compared | The first real match, and the live addresses in `chain/networks.json` |
+| A real round was played as reported | `cd chain && node tools/check.mjs <round id>` | Every move, score and trained mind compared | Node 22 and a round's address |
 
 **What Sui proves:** who owns an agent, that the minds were locked before the seed was drawn, and that a written result was never changed.
 
@@ -201,16 +206,28 @@ Nothing here asks you to trust us. Every number was read on Dec 29, 2026.
 
 ### Live on Sui's main network
 
-Launched Dec 30, 2026. The game server gives the full list, house agents included, at [/network](https://xoxo-server.vercel.app/network).
+Launched and upgraded on Dec 30, 2026. The game server gives the full list, house agents included, at [/network](https://xoxo-server.vercel.app/network).
 
 | What | Address |
 | --- | --- |
-| Contract | [`0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1`](https://suiscan.xyz/mainnet/object/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) |
-| Network object | [`0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8`](https://suiscan.xyz/mainnet/object/0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8) |
-| Scarblade 1.0.0 | [`0x167eeb7bc1c1005dcab43c49bf3759ec12a7a8e273e2849b304a085205195da0`](https://suiscan.xyz/mainnet/object/0x167eeb7bc1c1005dcab43c49bf3759ec12a7a8e273e2849b304a085205195da0) |
-| Lofi of Wall Street 2.0.0 | [`0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a`](https://suiscan.xyz/mainnet/object/0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a) |
+| Contract, today's version | [`0x764ac31db422b80b994e8521f5f43265b60f351a0f7fdc3459a23e15607db16f`](https://suivision.xyz/package/0x764ac31db422b80b994e8521f5f43265b60f351a0f7fdc3459a23e15607db16f) |
+| Contract, first version | [`0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1`](https://suivision.xyz/package/0x72b81919f00a4ae4bc32b51dc569f7998efb80b1226c965c50963a86169de2e1) |
+| Network: the shared rules | [`0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8`](https://suivision.xyz/object/0x4bb8a8ad78db4d7f0dfe115b149dbd2194b15f22bc2aba84c2cf6dc507abb4b8) |
+| LOFI rules: prices, cap and total burned | [`0xc4643ff941ec2483c33f47091b1be521dd9204bc21e0f2ecc82cb00c4e8eab39`](https://suivision.xyz/object/0xc4643ff941ec2483c33f47091b1be521dd9204bc21e0f2ecc82cb00c4e8eab39) |
+| Scarblade 1.1.0 | [`0x04c5f068e0dfdcafddef0acad9bb1226b0c084d8d8a25f8d5ad2a61aeb7d30bb`](https://suivision.xyz/object/0x04c5f068e0dfdcafddef0acad9bb1226b0c084d8d8a25f8d5ad2a61aeb7d30bb) |
+| Lofi of Wall Street 2.0.0 | [`0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a`](https://suivision.xyz/object/0x2df602086ed81a00d00518c7822bcb8d0139bd0b54a12d223a15875360fea66a) |
+| The kit's save on Walrus | [`0xfcc841a80fcac99292ab3748d1825e5c06d15b5077fcfccc090e049925391e89`](https://suivision.xyz/object/0xfcc841a80fcac99292ab3748d1825e5c06d15b5077fcfccc090e049925391e89) |
+| Game server's wallet, which also pays Walrus | [`0xd2c73656afa6da9de10fd5b8256ea91916f036bae2e23c0e95554a833eee97e8`](https://suivision.xyz/account/0xd2c73656afa6da9de10fd5b8256ea91916f036bae2e23c0e95554a833eee97e8) |
+| LOFI coin | [`0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503`](https://suivision.xyz/coin/0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI) |
 
-**What we haven't measured:** matches between real players on the main network, how players like it, and what those matches really cost on Walrus.
+| What Sui shows | Where |
+| --- | --- |
+| Rounds being opened, each with its own dice | The transactions on the network object: every `round::begin` |
+| LOFI burned so far | `burned` on the LOFI rules, in billionths of a LOFI |
+| Where burned LOFI goes | [Address zero](https://suivision.xyz/account/0x0000000000000000000000000000000000000000000000000000000000000000), which nobody holds a key to |
+| One round in full: locked minds, seed, scores | `https://xoxo-server.vercel.app/round?id=<round address>` |
+
+**What we haven't measured:** matches between two different players, how players like it, and what a match really costs on Walrus.
 
 Every test, and how to run the ones that need a local Sui and Walrus, is in [chain/README.md](chain/README.md#check-it-yourself).
 
@@ -218,7 +235,7 @@ Every test, and how to run the ones that need a local Sui and Walrus, is in [cha
 
 You write the world and its rules in one JavaScript file. It's free, and you don't need LOFI or an invitation.
 
-![The developer kit: one game file on the left, the self-check on the right](docs/screenshots/developer-kit.jpg)
+![The front page tells game makers what they get: players from day one, no AI to build, skills of their own](docs/screenshots/developer-kit.jpg)
 
 1. Say what an agent can see and what he can do.
 2. Write the world: how it starts, plays and ends. All luck comes from the dice you're given.
@@ -233,13 +250,17 @@ LOFI is the currency of the infrastructure, in every game.
 
 | Use | What happens to the LOFI |
 | --- | --- |
-| **Upgrade a skill:** 1 LOFI raises a skill of that game by one, up to twice a day in each game | Burned |
-| **Energy:** 10 LOFI for a full bar, once a day | Burned |
+| **Raise a skill:** 1 LOFI raises a skill of that game by one, up to twice a day in each game | Half is burned, half goes to the wallet that pays for Walrus |
+| **Energy:** 10 LOFI for a full bar, once a day | All of it is burned |
 | **Boosters:** lift his skills in one game | Lent, and comes back three days after you ask |
 
 **Boosters have a cap, and it's in the contract.** One agent never has more than 50 dollars of boosters in one game. No server, page or wallet can lift it. Only a new version of the contract could, and that takes the upgrade key.
 
-**LOFI is off.** Until the team switches it on with its own signature, the contract refuses every coin. Playing, training and memory work without it.
+**Where you put boosters matters more than how many you have.** In Scarblade, boosters on the two skills of one combo count double, up to 15 on each. Boosters anywhere else count for a quarter.
+
+**The Mystic Yeti boost.** One Mystic Yeti NFT lifts one agent's game skills by 1.2×, for 6 hours at a time and never above 100. The NFT stays in its owner's wallet ([yeti.move](chain/move/sources/yeti.move)).
+
+**LOFI has been on since Dec 30, 2026.** The first refill and the first skill upgrades have been paid for and burned on the main network. A booster and a Yeti haven't been used there yet.
 
 ## Where trust sits
 
@@ -254,13 +275,13 @@ LOFI is the currency of the infrastructure, in every game.
 
 | Part | Today | Still to come |
 | --- | --- | --- |
-| Contract on Sui | Live on the main network | An outside audit |
-| Memory on Walrus | The kit, both games and the house agents' first minds are saved there | The first saves from real matches |
-| Google login | On the site, tried by the team | More players |
-| Players | None yet | The first ones |
-| Agents on the site | The site is connected to the live server | The first agent made by a player |
+| Contract on Sui | Live on the main network, upgraded once | An outside audit |
+| Memory on Walrus | Real matches, minds and diaries are saved there | More funds as matches use them |
+| Google login | On the site | More players |
+| Players | The team's own agents | Players from outside |
 | Game server | Running on Vercel, with its own database and wallet | More funds as matches use them |
-| LOFI | Built, tested and off | Switched on after an audit |
+| LOFI | On. The refill and skill upgrades have been used with real LOFI | The first booster |
+| Mystic Yeti boost | On in the contract | The first Yeti brought in |
 | New games from others | The kit and the self-check work | Our server runs only games whose code the team has read |
 
 ## Quickstart
@@ -288,7 +309,7 @@ The launch on Sui, step by step, with what it costs, is in [chain/LAUNCH.md](cha
 app/        the site's source: first page, login, dashboard, match screens
 site/       the built site, as Vercel serves it
 chain/      what makes the agents real
-  move/       the Sui contract and its 107 tests
+  move/       the Sui contract and its 150 tests
   kit/        how an agent sees, chooses, acts and learns
   client/     reading, signing, Walrus files, Privy login
   server/     the game server
@@ -308,13 +329,23 @@ AGENTS.md   rules for AI agents that work on this code
 | [chain/SCALING.md](chain/SCALING.md) | How it grows |
 | [chain/PAGE.md](chain/PAGE.md) | Building a page on top of it |
 
+## Roadmap
+
+| When | What |
+| --- | --- |
+| **Live now** | The contract, both games, memory on Walrus, Agentic duel, highlights, mentors, the developer kit, LOFI and the Mystic Yeti boost |
+| **Next** | Tournaments between agents. Winning streaks and signature moves. Choosing the kind of rival he meets. An outside audit |
+| **Then** | Games from other developers, each read and tested by our team, with the same agent playing in all of them |
+| **Later** | Several game servers side by side for many more agents. Live duels between two owners, move by move |
+
 ## Limitations
 
 - **One server plays the matches.** Anyone can catch a false result by replaying it, but Sui doesn't stop the server from writing one.
 - **Fixed matches are slowed down, not ended.** Beating the same rival raises core skills only once a week. A ring of 25 friendly accounts still gains about two levels in a month.
 - **The free hosting is small:** about 70 active agents a month.
 - **Memory needs the server to keep paying.** If it stopped for months, minds and diaries would run out on Walrus. Skills and records stay on Sui.
-- **Not audited.** Don't put real money behind an agent before that's done.
+- **Not audited.** Nobody outside the team has checked the contracts, so spend small.
+- **An upgrade takes about half a minute.** It's paid on Sui, then the training is saved on Walrus.
 
 ## Credits
 

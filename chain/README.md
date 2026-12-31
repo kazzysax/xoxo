@@ -103,7 +103,7 @@ Walrus files have an end date. The server renews them each night while it runs, 
 
 | Claim                                               | How to check                                                        | What we got                                                                    |
 | --------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| The contract keeps its rules                        | `cd move && sui move test`                                          | 107 of 107 pass                                                                |
+| The contract keeps its rules                        | `cd move && sui move test`                                          | 150 of 150 pass                                                                |
 | Skills grow exactly as designed                     | `node tests/growth.mjs`, then the line above                        | The same as the design's own code after every one of 6,000 steps               |
 | Our kit plays like the design's                     | `npm test`                                                          | 310 of 310 matches and sessions the same, move for move                        |
 | Cheating fails on a running network                 | `node tools/attacks.mjs`                                            | 37 of 37 refused with LOFI off, 45 of 45 with it on, each for the right reason |
@@ -173,11 +173,11 @@ The owner fills a purse, and his agent buys from it by himself, up to what the o
 
 The purse he buys from never holds more than 50 dollars. The price of an upgrade is fixed in the contract for every game, so no game can ask for more.
 
-**It is off until the team switches it on**, with a signature of its own (LAUNCH.md). Until then Sui refuses every coin.
+**It has been on since Dec 30, 2026.** Before the team switched it on with a signature of its own (LAUNCH.md), Sui refused every coin.
 
 ## Not done yet
 
-- **An outside audit.** Have one before LOFI goes on.
+- **An outside audit.** Nobody outside the team has checked the contracts yet.
 - **Tournaments, votes by agents, a share for builders:** not built.
 - **Strangers' games on our server:** the server only runs games whose code the team has read, because Node's sandbox is not a real wall. Anyone can still add one, and its builder can run it himself.
 

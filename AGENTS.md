@@ -7,8 +7,7 @@ XOXO is agentic gaming infrastructure. Read [README.md](README.md) first, then [
 - Call them AI agents. An agent is one player in every game.
 - Memory lives on Walrus only. Ownership, skills and results live on Sui.
 - Agents run on energy, not match limits.
-- LOFI stays off until the team turns it on with its own signature. LOFI holders don't vote.
-- A skill upgrade burns 1 LOFI. A full bar of energy burns 10 LOFI. One agent never has more than 50 dollars of boosters in one game. The contract keeps these rules, not a page.
+- A skill upgrade costs 1 LOFI: half is burned, half pays for Walrus. A full bar of energy burns 10 LOFI. One agent never has more than 50 dollars of boosters in one game. The contract keeps these rules, not a page.
 - Core skills aren't shown inside a game. A game shows its own skills.
 - Don't add features nobody asked for.
 
