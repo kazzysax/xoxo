@@ -28,7 +28,7 @@ export async function sync() {
   N.state.agents = list; N.state.current = list.some(a => a.id === was) ? was : list[0]?.id ?? null; return N.current();
 }
 /** One agent read again after he played or trained. The object stays the same one, so the screens keep hold of him. */
-export async function again(a) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e), look = a.look; for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b, look !== undefined && { look }); }
+export async function again(a, whole = false) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e, whole ? null : a), look = a.look; for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b, look !== undefined && { look }); }
 
 const TITLE = { decided: 'What decided it', swing: 'The big swing', turn: 'The turn', comeback: 'The comeback', end: 'The end', finish: 'The finish' };
 function entry(m) {
@@ -37,8 +37,10 @@ function entry(m) {
     hl: at ? { title: TITLE[at.kind] ?? 'The big moment', line: at.words, from: at.from, to: at.to } : { title: 'The last moves', line: m.words, from: Math.max(0, m.beats - 4), to: m.beats - 1 }, tape: null, chain: { round: m.round, number: m.number, seat: m.seat } };
 }
 const back = l => (l?.ready_ms ? { amount: num(l.coins) / ONE, readyAt: num(l.ready_ms) } : null);
-async function shape(e) {
-  const p = P(), [d, diary, list, pocket, lent, lentWall, yeti] = await Promise.all([p.ask('/agent?id=' + e.agent), p.diary(e.agent, 20).catch(() => ({ pages: [] })), p.matches(e.agent, { limit: 30 }).catch(() => ({ matches: [] })), live.lofi ? p.agents.purse(e.agent).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.scar).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.wall).catch(() => null) : null, p.agents.yeti?.(e.agent).catch(() => null)]), look = looks()[e.agent.replace(/^0x/, '')];
+/** old: he is known already, so only what is new is asked for (his last pages and matches), and the rest is kept. Reading it all took longer than the training. */
+async function shape(e, old = null) {
+  const join = (now, was, key, most) => { const had = new Set(now.map(x => x[key])); return [...now, ...was.filter(x => !had.has(x[key]))].slice(0, most); };
+  const p = P(), [d, diary, list, pocket, lent, lentWall, yeti] = await Promise.all([p.ask('/agent?id=' + e.agent), p.diary(e.agent, old ? 2 : 20).catch(() => ({ pages: [] })), p.matches(e.agent, { limit: old ? 6 : 30 }).catch(() => ({ matches: [] })), live.lofi ? p.agents.purse(e.agent).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.scar).catch(() => null) : null, live.lofi ? p.agents.boosters(e.agent, BOOK.wall).catch(() => null) : null, p.agents.yeti?.(e.agent).catch(() => null)]), look = looks()[e.agent.replace(/^0x/, '')];
   const s = d.games[BOOK.scar] ?? null, w = d.games[BOOK.wall] ?? null, n = N.SKILLS.length, day = Math.floor(Date.now() / DAY), today = s && s.day === day;
   const mind = s ? await p.files.get(s.mind).then(x => b64(new Uint8Array(x))).catch(() => N.newbornMind(e.kind)) : N.newbornMind(e.kind);
   const scar = diary.pages.find(x => x.scar !== undefined)?.scar ?? null, full = d.energy.full || 100;
@@ -46,8 +48,8 @@ async function shape(e) {
     chain: e, owner: live.login.me.address, id: e.agent.replace(/^0x/, ''), name: e.name, kind: e.kind, born: num(d.born_ms), general: d.general ?? e.general, points: d.points ?? zeros(5), best: d.best, rating: d.rating, counts: [], day, sessions: 0, matches: 0, played: 0, lesson: null,
     energy: { left: d.energy.left / full * 100, at: Date.now() }, bought: num(d.energy.bought), filled: num(d.bought_day), pocket: num(pocket?.free) / ONE, joined: !!s, yeti: num(yeti?.until_ms), ...(look !== undefined && { look }),
     scar: scar && scar.game === BOOK.scar && scar.left > 0 ? { name: scar.rival?.name, id: scar.rival?.agent, left: scar.left } : null,
-    diary: diary.pages.map((x, i, all) => ({ number: x.number ?? diary.written - i, at: num(x.at), kind: x.kind, words: own(x.words ?? ''), why: x.why, id: i ? all[i - 1].before?.hash ?? '' : d.diary?.hash ?? '', before: x.before?.hash ?? null })),
-    log: list.matches.map(entry), away: { on: d.away.on, keep: d.away.keep, games: { scar: d.away.games.includes(BOOK.scar), wall: d.away.games.includes(BOOK.wall) } },
+    diary: join(diary.pages.map((x, i, all) => ({ number: x.number ?? diary.written - i, at: num(x.at), kind: x.kind, words: own(x.words ?? ''), why: x.why, id: i ? all[i - 1].before?.hash ?? '' : d.diary?.hash ?? '', before: x.before?.hash ?? null })), old?.diary ?? [], 'number', 60),
+    log: join(list.matches.map(entry), old?.log ?? [], 'id', 60), away: { on: d.away.on, keep: d.away.keep, games: { scar: d.away.games.includes(BOOK.scar), wall: d.away.games.includes(BOOK.wall) } },
     games: w ? { [BOOK.wall]: { played: w.wins + w.losses + w.draws, wins: w.wins, sessions: w.sessions, today: w.day === day ? w.own_today : 0, marks: w.marks.map(num), boost: w.boost.map(num), ups: w.day === day ? num(w.burns_today) : 0, hurt: num(w.injured_until) >= day && num(w.injured_until) > 0, returning: back(lentWall) } } : {},
     p: { mind, marks: s ? s.marks.map(num) : zeros(n), tenths: s ? s.tenths.map(num) : zeros(n), boost: s ? s.boost.map(num) : zeros(n), landed: s ? s.landed.map(num) : zeros(4), unlocks: num(s?.unlocks), medals: num(s?.medals), sessions: num(s?.sessions), wins: num(s?.wins), losses: num(s?.losses), draws: num(s?.draws), injuredUntil: num(s?.injured_until), lessonSkill: null, day, ownToday: today ? s.own_today : 0, burnsToday: today ? s.burns_today : 0, lessonsToday: today ? s.lessons_today : 0, paidToday: 0, chosenToday: 0, rivalsToday: [], ups: today ? num(s.burns_today) : 0, upDay: day, returning: back(lent) },
   };
@@ -63,11 +65,14 @@ async function houses() {
 // ---- what he does ----
 export async function create(name, kind) { const r = await P().create({ name, kind }); await live.login.refresh(); await sync(); const a = N.mine().find(x => x.chain.agent === r.agent) ?? N.current(); N.state.current = a.id; return a; }
 export async function renew(a) { await P().visit({ agent: a.chain.agent, passport: a.chain.passport }); await live.login.refresh(); return again(a); }
+/** A phone that sleeps or changes network drops the answer, but the server goes on. So the result is looked for on Sui before anything is called a failure. */
+const lost = e => { if (/not answering/.test(e.message ?? '')) return { late: e }; throw e; };
 const tenths = p => p.marks.map((v, k) => v * 10 + (p.tenths[k] ?? 0));
 /** One match on the network. Gives back what the screens show after a duel, read from what changed on Sui. */
 export async function play(a, game, rival = null) {
-  const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), done = await P().play(a.chain.agent, gameId(game), rival ?? undefined);
-  let m = null; for (let i = 0; i < 5 && !m; i++) { if (i) await new Promise(r => setTimeout(r, 1500)); await again(a); m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); } // a match another player's call made may take a moment to be listed
+  const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), done = await P().play(a.chain.agent, gameId(game), rival ?? undefined).catch(lost);
+  let m = null; for (let i = 0; i < (done.late ? 12 : 5) && !m; i++) { if (i) await new Promise(r => setTimeout(r, done.late ? 5000 : 1500)); await again(a); m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); } // a match another player's call made may take a moment to be listed
+  if (!m && done.late) throw done.late;
   if (!m) throw new Error('The match is played, and its record is on its way. Look in Replays in a minute.');
   m.seen = true; P().seen(a.chain.agent).catch(() => {});
   const x = tenths(was), y = tenths(a.p), got = [], gone = []; y.forEach((v, k) => { if (v > x[k]) got.push({ k, n: v - x[k] }); else if (v < x[k]) gone.push({ k, n: x[k] - v }); });
@@ -81,7 +86,7 @@ export async function train(a, { lesson = null, paid = false, mentor = null, gam
 export async function away(a, { on, games }) { const x = await P().away(a.chain.agent, { ...(on !== undefined && { on }), ...(games && { games: Object.keys(games).filter(k => games[k]).map(k => BOOK[k]) }) }); a.away = { on: x.on, keep: x.keep, games: { scar: x.games.includes(BOOK.scar), wall: x.games.includes(BOOK.wall) } }; return a.away; }
 export const seen = a => P().seen(a.chain.agent).catch(e => console.error(e));
 /** Matches he played alone since the list was last read. */
-export async function news(a) { const had = new Set(a.log.map(m => m.id)); await again(a); return a.log.filter(m => m.away && !had.has(m.id)); }
+export async function news(a) { const had = new Set(a.log.map(m => m.id)); await again(a, true); return a.log.filter(m => m.away && !had.has(m.id)); }
 /** A past match as the highlight player takes it, straight from Sui and Walrus. */
 export const record = (a, m, fromChain) => fromChain(P(), m.chain.round, m.chain.number, a.chain.agent);
 
@@ -119,8 +124,11 @@ export function cantRaise(a, k, g = 'scar') {
 /** One mark for 1 LOFI: half is burnt, half goes to the wallet that pays Walrus. true when the mark came. If not, the LOFI is back in his purse. */
 export async function raise(a, k, g = 'scar') {
   const no = cantRaise(a, k, g); if (no) throw said(no);
-  const was = part(a, g).marks[k]; await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k }));
-  await live.login.refresh(); await again(a); return part(a, g).marks[k] > was;
+  const was = part(a, g).marks[k], done = await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k })).catch(lost);
+  const up = async () => { await again(a); return part(a, g).marks[k] > was; }, [yes] = await Promise.all([up(), live.login.refresh().catch(e => console.error(e))]);
+  if (yes || !done?.late) return yes;
+  for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 5000)); if (await up()) return true; }
+  throw done.late;
 }
 /** A bar of 100 beside his own, once a day. All 10 LOFI are burnt. */
 export async function fill(a) { await spend(a, BigInt(N.FILL) * 1_000_000_000n, p => p.buyEnergy(his(a))); return again(a); }

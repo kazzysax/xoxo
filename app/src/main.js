@@ -31,7 +31,13 @@ let lastLesson = null, dayReport = null, busy = false, again = false, boosting =
 
 /** A note has to lie over an open sheet, and a sheet lies over everything outside it: so the note goes into it. */
 const noteBox = () => { const t = $('toast'), home = $('sheet').open ? $('sheet') : document.body; if (t.parentNode !== home) home.append(t); return t; };
-function toast(text) { const t = noteBox(); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 4200); }
+function toast(text) { const t = noteBox(); t.classList.remove('job'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => { toast.t = 0; if (job) showJob(); else t.classList.remove('on'); }, job ? 2600 : 4200); }
+/** What he is doing right now on the network. It stays in sight with its seconds, on every screen, and the page stays usable meanwhile: only a second job has to wait. */
+let job = null;
+function showJob() { if (!job || toast.t) return; const s = Math.floor((Date.now() - job.at) / 1000), wait = job.lobby && s < 60; const t = noteBox(); t.classList.add('on', 'long', 'job'); t.textContent = job.lobby ? (wait ? `Looking for an opponent\u2026 ${60 - s} s` : `Playing the match\u2026 ${s - 60} s`) : `${job.line}\u2026 ${s} s${s > 75 ? '. Slower than usual, still going' : ''}`; }
+function startJob(line, o = {}) { clearTimeout(toast.t); toast.t = 0; job = { line, at: Date.now(), ...o }; showJob(); job.tick = setInterval(showJob, 1000); }
+function endJob() { if (!job) return; clearInterval(job.tick); job = null; $('toast').classList.remove('job', 'long'); if (!toast.t) $('toast').classList.remove('on'); }
+const taken = () => { if (!busy) return false; toast(telling ? 'He\u2019s telling you about it.' : job ? `One thing at a time: ${job.lobby ? 'he has a match to play' : job.line[0].toLowerCase() + job.line.slice(1)}.` : 'One moment.'); return true; };
 const tryIt = fn => { try { return fn(); } catch (e) { console.error(e); toast(e.message); return null; } };
 const breathe = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
 const face = (kind, cls = '') => `<img class="face ${cls}" src="faces/${N.WHO[kind]}.webp" loading="lazy" alt="" width="84" height="67">`;
@@ -102,9 +108,9 @@ async function letIn() {
   go(N.current() ? 'home' : 'create');
 }
 /** Work that the network does for him takes some seconds: one line says what is going on, and nothing can be pressed twice. */
-/** While the server holds him in the lobby for a real opponent (up to a minute), say so and keep saying it. Gives back the function that ends it. */
-function looking() { const t = noteBox(); t.textContent = 'Looking for an opponent… up to 1 min'; t.classList.add('on', 'long'); clearTimeout(toast.t); return () => t.classList.remove('on', 'long'); }
-async function working(line, fn) { if (busy) return null; busy = true; document.body.classList.add('busy'); const t = noteBox(); t.textContent = line; t.classList.add('on', 'long'); clearTimeout(toast.t); try { const x = await fn(); t.classList.remove('on', 'long'); return x; } catch (e) { console.error(e); t.classList.remove('long'); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); } }
+/** While the server holds him in the lobby for a real opponent (up to a minute), say so and count it down. Gives back the function that ends it. */
+function looking() { startJob('Playing the match', { lobby: true }); return endJob; }
+async function working(line, fn, o) { if (taken()) return null; busy = true; document.body.classList.add('busy'); startJob(line, o); try { return await fn(); } catch (e) { console.error(e); endJob(); toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); endJob(); } }
 const waiting = () => !door.review && !!door.me && !door.login.live;
 /** The player's own address on Sui, made with his Google login. A tap copies the whole of it. */
 const addressRow = () => (door.me ? `<button type="button" class="addr" data-act="copy" aria-label="Copy your Sui address, ${esc(door.me.address)}"><span><small>Your Sui address</small><b>${shortAddress(door.me.address)}</b></span><em>Copy</em></button>` : door.review ? '<div class="addr"><span><small>Your Sui address</small><b>Made when you log in with Google</b></span></div>' : '');
@@ -251,7 +257,7 @@ function openMatch1(id, full) {
 /** The highlight of a duel: its three best moments in about 20 seconds, cut from the match itself. The whole match is one tap away. */
 /** A match from the network: its highlight or the whole of it, played again here from Walrus and Sui. A whole duel goes to the duel screen, where his thoughts are. */
 async function showChain(a, m, full) {
-  if (busy) return;
+  if (taken()) return;
   if (full && m.game === 'scar' && m.chain.seat === 0) { const rec = await working('Fetching the match from Walrus', async () => { await L.tape(m); return N.replay(a, m); }); if (rec) return openArena(rec, { won: m.result === 'won', lost: m.result === 'lost', scores: m.scores, rival: m.rivals[0], replay: true, match: m }); }
   await working('Fetching the match from Walrus', async () => { const { fromChain } = await bestPlayer(); const rec = await L.record(a, m, fromChain); if (!$('arena').hidden) shutArena(); $('best').hidden = false; clock.paused = true; try { await films.open(rec, { full }); } catch (e) { closeBest(); throw e; } });
 }
@@ -345,7 +351,7 @@ function panelSkills(a, g = 'scar') {
   const p = a.p, top = o?.top ?? N.OWN.ceiling, ups = lofiOn() && o?.ups > 0, price = markPrice(g), lifted = a.yeti > Date.now();
   const bars = names.map((s, k) => {
     const m = t.marks[k], b = t.boost[k], y = lifted ? Math.max(0, Math.min(100, Math.floor((m + b) * 12 / 10)) - m - b) : 0;
-    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / top)};--b:${b / top};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}${y ? `<small class="y">+${y}</small>` : ''}</em>${boosting && price ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${t.returning ? 'disabled' : ''}>Boost</button>` : ups ? `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>` : ''}</li>`;
+    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / top)};--b:${b / top};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}${y ? `<small class="y">+${y}</small>` : ''}</em>${boosting && price ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${t.returning ? 'disabled' : ''}>Boost</button>` : ups ? (job?.g === g && job.k === k ? `<button type="button" class="going" disabled aria-label="${s} is going up">+1</button>` : `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>`) : ''}</li>`;
   }).join('');
   const boosted = t.boost.reduce((x, y) => x + y, 0), ret = t.returning;
   const lofi = `<h3>His skills here</h3><p class="fine">They stay in ${GAMES[g]}.${!ups ? '' : ` Raise one by one for 1 LOFI. Half is burnt, half pays for his memory on Walrus. ${t.out ? 'He joins with his first match or training here.' : t.left ? `${t.left} left today.` : 'No more today.'}`}${lifted ? ' His Mystic Yeti adds the blue ones.' : ''}</p>
@@ -439,7 +445,6 @@ const shutTop = () => $('sheet').open ? $('sheet').close() : $('docs').open ? $(
 addEventListener('popstate', () => {
   if (stepping) { stepping = false; return; } const to = place();
   if (shutTop() !== false) { if (to !== view) history.pushState({ xo: view, prev: to }, ''); return; } // Back closes what lies on top, and he stays where he was
-  if (busy) return void history.pushState({ xo: view, prev: to }, ''); // his work goes on, and it ends where it began
   if (to !== view) go(to, { popped: true }); else if (view !== 'land') history.back();
 });
 function go(to, { top = true, replay = null, force = false, popped = false } = {}) { unflag();
@@ -492,7 +497,7 @@ async function sendNow() {
 }
 function header(a) { $('myid').hidden = !a; purseChip(a); $$('[data-in]').forEach(b => { b.dataset.out ??= b.textContent; b.textContent = a ? b.dataset.in : b.dataset.out; b.dataset.go = a ? 'home' : 'login'; }); if (!a) return; $('myid').innerHTML = `<img class="face" src="${FACE[a.kind % 10]}" alt="" width="30" height="30"><b>${esc(a.name)}</b><svg class="down" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>`; $('myid').setAttribute('aria-label', `${a.name}\u2019s profile`); }
 function render() {
-  const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
+  const a = N.current(); document.body.dataset.view = view === 'wall' && N.live ? 'scar' : view; document.body.dataset.game = view === 'wall' ? 'wall' : ''; drop(); FILES.fighters = view === 'land' ? 'look/' : 'fighters/';
   header(a); if (view === 'land') { $('app').innerHTML = ''; return; }
   $('app').innerHTML = view === 'login' ? vLogin() : view === 'create' ? vCreate() : view === 'issue' ? vIssue(a) : view === 'home' ? vHome(a) : view === 'scar' ? vScar(a) : view === 'away' ? vAway(a) : view === 'fighter' ? vFighter(a) : vLofi(a);
   if (view === 'login') { live('shut', { mode: 'face', who: agentOf(0), shut: true }); }
@@ -570,9 +575,11 @@ function shutArena() { unflag(); watch?.close(); $('arena').hidden = true; $('ar
 function closeArena() { const past = showing?.match; shutArena(); showing = null; if (past) { if (N.current()?.leftAt) comeBack(); return; } go(view === 'home' ? 'home' : 'scar'); }
 
 // ---- doing ----
+/** What needs nothing from the network works also while he is busy. */
+const FREE = new Set(['copy', 'shut', 'boosting', 'fill', 'again', 'purse', 'nfts', 'login']);
 async function act(name) {
   if (name === 'fightas') { L.dress(N.current(), trying); if (!N.live) N.save(); return enter('scar'); }
-  if (busy) return telling ? toast('He’s telling you about it.') : undefined;
+  if (!FREE.has(name) && taken()) return;
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
   if (name === 'purse') return $('purse').click();
@@ -606,18 +613,18 @@ async function act(name) {
     if (name === 'own') {
       say('On it.'); await breathe(); const log = N.live ? await liveDay(a) : tryIt(() => N.ownDay(a)); if (!log?.length) return;
       dayReport = { id: a.id, log, fresh: !still }; const w = log.filter(r => r.won).length, f = log.filter(r => r.kind === 'match').length;
-      words = { id: a.id, line: f ? `I fought ${f} and won ${w}.` : 'I trained. It’s in my diary.' }; render(); openPanel('day');
+      words = { id: a.id, line: f ? `I fought ${f} and won ${w}.` : 'I trained. It’s in my diary.' }; if (view !== 'home') return refresh(); render(); openPanel('day');
     } else if (name === 'teach' || name === 'solo') {
-      const paid = !N.left(a).session; toast('He’s practising'); await breathe();
-      const lesson = name === 'teach' ? { when: N.FACTS.indexOf(when), move: N.MOVES.indexOf(move) } : null, r = N.live ? await L.train(a, { lesson, paid, mentor: name === 'solo' && !paid ? 'best' : null }).catch(sorry) : tryIt(() => N.train(a, { lesson, paid })); if (!r) return;
+      const paid = !N.left(a).session; if (N.live) startJob('He\u2019s practising'); else toast('He’s practising'); await breathe();
+      const lesson = name === 'teach' ? { when: N.FACTS.indexOf(when), move: N.MOVES.indexOf(move) } : null, r = N.live ? await L.train(a, { lesson, paid, mentor: name === 'solo' && !paid ? 'best' : null }).finally(endJob).catch(sorry) : tryIt(() => N.train(a, { lesson, paid })); if (!r) return;
       if (lesson && !still && $('panel')) await tally(r.taught); lastLesson = { id: a.id, r }; again = false; words = { id: a.id, line: lesson ? (r.taught.kept ? 'That one works. I’m keeping it.' : 'I tried it and won less. I left it.') : `I trained and won ${r.wins} of ${r.duels}.` };
       if (name === 'solo') toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); refresh();
     } else if (name === 'table') {
-      toast('Everybody is sitting down'); const stop = N.live ? looking() : null, r = await L.play(a, 'wall').finally(() => stop?.()).catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; render(); toast(r.entry.words); setTimeout(() => showChain(a, r.entry, false), 0);
+      const stop = looking(), r = await L.play(a, 'wall').finally(stop).catch(sorry); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; const here = view === 'wall' && !$('sheet').open; if (here || view === 'home') render(); toast(r.entry.words); if (here) setTimeout(() => showChain(a, r.entry, false), 0);
     } else if (name === 'tabletrain') {
-      toast('He’s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); render();
+      startJob('He\u2019s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).finally(endJob).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); refresh();
     } else if (name === 'watch') {
-      if (N.live && rival) toast('Sui is drawing the dice'); const stop = N.live && !rival ? looking() : null, r = N.live ? await L.play(a, 'scar', rival).finally(() => stop?.()).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live) { await L.tape(r.entry).catch(e => console.error(e)); try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
+      if (N.live) { if (rival) startJob('Playing the match'); else looking(); } const r = N.live ? await L.play(a, 'scar', rival).finally(endJob).catch(sorry) : tryIt(() => N.duel(a, rival)); if (!r) return; if (N.live && (view !== 'scar' || $('sheet').open)) { words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); return refresh(); } if (N.live) { startJob('Opening the fight'); await L.tape(r.entry).catch(e => console.error(e)).finally(endJob); if (view !== 'scar') { toast(r.entry.words); return refresh(); } try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
     }
   } finally { busy = false; document.body.classList.remove('busy'); comeBack(); if (!N.kept) toast('This browser won’t save. He will be gone when you close the page.'); }
 }
@@ -625,8 +632,8 @@ const sorry = e => { console.error(e); toast(e.message || 'That didn\u2019t work
 /** Sent out on the network: his training, then match after match while he has the energy he may use. Each is a round of its own, so it takes a while. */
 async function liveDay(a) {
   const out = []; const say1 = t => { say(t); };
-  if (N.left(a).session) { say1('I’m training.'); const t = await L.train(a, { mentor: 'best' }).catch(sorry); if (t) out.push(t); }
-  for (let i = 0; i < 6 && N.canPlay(a); i++) { say1(`I’m in match ${i + 1}.`); const r = await L.play(a, 'scar').catch(sorry); if (!r) break; out.push(r); }
+  if (N.left(a).session) { say1('I’m training.'); startJob('He\u2019s practising'); const t = await L.train(a, { mentor: 'best' }).finally(endJob).catch(sorry); if (t) out.push(t); }
+  for (let i = 0; i < 6 && N.canPlay(a); i++) { say1(`I’m in match ${i + 1}.`); looking(); const r = await L.play(a, 'scar').finally(endJob).catch(sorry); if (!r) break; out.push(r); }
   return out;
 }
 /** His 200 private duels, counted on the screen: before your move, then with it. The two shares are the real result. */
@@ -645,7 +652,7 @@ document.addEventListener('click', e => {
   if (d.step) return choose(pick + +d.step);
   if (d.fstep) return tryOn(trying + +d.fstep); if (d.fight !== undefined) return tryOn(+d.fight);
   if (d.up !== undefined) { const k = +d.up, a = N.current(), none = purseKnown() && held() + (a.pocket ?? 0) < 1, no = none ? 'You have no LOFI yet.' : N.live ? L.cantRaise(a, k, inGame()) ?? '' : !N.upsLeft(a) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI. Half is burnt, and half pays for his memory on Walrus.${N.live ? ' He trains for it, which takes a minute, and it starts his next 7 days.' : ''}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI</button>`); }
-  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); const g = inGame(), nm = skillsOf()[k]; return void working(`Training his ${nm}`, () => L.raise(a, k, g)).then(up => { if (up === null) return void L.again(a).then(refresh, () => {}); toast(up ? `+1 ${nm}.` : 'It gave him nothing this time, so your LOFI is still with him.'); freshPurse(); refresh(); }); }
+  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); if (taken()) return; const g = inGame(), nm = skillsOf()[k], run = working(`Training his ${nm}`, () => L.raise(a, k, g), { g, k }); refresh(); return void run.then(up => { if (up === null) return void L.again(a).then(refresh, () => {}); toast(up ? `+1 ${nm}.` : 'It gave him nothing this time, so your LOFI is still with him.'); freshPurse(); refresh(); }); }
   if (d.doup !== undefined) { tryIt(() => N.upgrade(N.current(), +d.doup)); $('sheet').close(); return refresh(); }
   if (d.pick !== undefined) return choose(+d.pick);
   if (d.open) return openPanel(d.open);
@@ -657,11 +664,11 @@ document.addEventListener('click', e => {
   if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
   if (d.ask !== undefined && N.live) { const a = N.current(), k = +d.ask, g = inGame(), o = L.live.own[g], on = L.part(a, g)?.boost ?? []; if (!on.length) return toast('He joins this game with his first match or training here.'); const room = Math.min(o.each - on[k], o.most - on.reduce((x, y) => x + y, 0)), cost = o.price, lots = [1, 5, 15].filter(n => n <= room), dear = n => purseKnown() && held() < n * cost;
     return sheet(`Boost ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${lots.length ? '' : ' He can’t carry more here.'}</p>${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
-  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n, g)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${nm}.`); freshPurse(); refresh(); }); }
+  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); if (taken()) return; return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n, g)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${nm}.`); freshPurse(); refresh(); }); }
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
-  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live) return void working('Telling him', () => L.away(a, { games: want })).then(x => { if (x) b.setAttribute('aria-pressed', x.games[d.away]); }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
+  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live && taken()) return; if (N.live) return void working('Telling him', () => L.away(a, { games: want })).then(x => { if (x) b.setAttribute('aria-pressed', x.games[d.away]); }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
   if (d.only) { only = d.only; const e = document.querySelector('.alist'), t = document.createElement('div'); t.innerHTML = vAway(N.current()); e.replaceWith(t.querySelector('.alist')); document.querySelector(`[data-only=${only}]`)?.focus({ preventScroll: true }); return; }
   if (d.agent) { const was = N.current(); if (was && was.id !== d.agent) N.leave(was); N.state.current = d.agent; fresh.clear(); N.save(); $('sheet').close(); words = lastLesson = dayReport = null; return go('home'); }
   switch (b.id) {
