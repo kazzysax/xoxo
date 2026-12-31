@@ -13,10 +13,10 @@ import { energyOf, today, REVIEWED } from '../client/agents.mjs';
 
 const MINUTE = 60_000;
 /**
- * What a player pays the server in SUI for something he buys, in mist. The server signs these for him, so it pays Sui, and this is about what Sui
- * takes for it. Matches, free training, saving on Walrus, making an agent and signing a visit cost a player nothing.
+ * What a player pays the server in SUI for something he buys, in mist. The server signs these for him, so it pays Sui, and this covers it: one
+ * flat price for an upgrade and for boosters. Matches, free training, saving on Walrus, making an agent and signing a visit cost a player nothing.
  */
-export const FEES = { upgrade: 20_000_000, boost: 5_000_000, energy: 5_000_000 };
+export const FEES = { upgrade: 20_000_000, boost: 20_000_000, energy: 5_000_000 };
 const inSui = n => String(Number((n / 1e9).toFixed(4)));
 /** House agents were trained before the launch, so Sui doesn't count their sessions. By their level: see `prepare` in tools/launch-steps.mjs. */
 const HOUSE_SESSIONS = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 };

@@ -123,7 +123,7 @@ If the server stops for months, minds and diaries run out. Skills, marks and rec
 | ---- | --------------------------------------------------------------------------- | ---------------------------------- |
 | SUI  | Publishing the contract, and writing each match, free training and result    | The team, then the server's wallet |
 | SUI  | Making an agent, signing a visit, taking LOFI back with an empty wallet      | The server's wallet                |
-| SUI  | A skill upgrade (0.02), a booster the agent buys himself (0.005)             | The player                         |
+| SUI  | A flat 0.02 for a skill upgrade, or for boosters the agent buys himself      | The player                         |
 | SUI  | Sui's own fee for a booster or energy the player buys                        | The player                         |
 | WAL  | Renting the storage on Walrus                                               | The server's wallet                |
 

@@ -76,7 +76,7 @@ LOFI is the currency in every game on XOXO.
 | **Fill his energy** | 10 LOFI, once a day | All of it is burnt |
 | **Boosters** | Up to $50 in one game | Lent. Take them out and they're back in 3 days |
 
-**Upgrades and boosters also take a little SUI.** Sui charges for the work, so keep some at your own address: 0.02 SUI for an upgrade, and 0.005 SUI each time your agent buys a booster himself. If one fails, that SUI comes back to you. Matches and training stay free.
+**Upgrades and boosters also take a little SUI.** Sui charges for the work, so keep some at your own address: a flat 0.02 SUI for an upgrade, and the same each time your agent buys boosters himself. If one fails, that SUI comes back to you. Matches and training stay free.
 
 **The booster cap is in the contract.** No agent has more than $50 of boosters in one game, whoever owns him. In Scarblade, boosters on the two skills of one combo count double, up to 15 on each, and boosters anywhere else count for a quarter. So where you put them matters more than how many you have.
 
