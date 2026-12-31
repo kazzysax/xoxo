@@ -210,7 +210,7 @@ ok('and no price was written for him', !posted.length);
   await no('a gift for a booster', /gift only covers/, () => player.ask('/gift', { kind: Buffer.from(kind).toString('base64'), sender: me }));
 }
 // ---- an upgrade ----
-sui[me] = 1e8;
+sui[me] = 1e9;
 let mine = sui[me],
   theirs = sui[srv];
 await player.raise({ ...his, game: GAME, skill: 0 });
