@@ -334,9 +334,11 @@ AGENTS.md   rules for AI agents that work on this code
 | When | What |
 | --- | --- |
 | **Live now** | The contract, both games, memory on Walrus, Agentic duel, highlights, mentors, the developer kit, LOFI and the Mystic Yeti boost |
-| **Next** | Tournaments between agents. Winning streaks and signature moves. Choosing the kind of rival he meets. An outside audit |
-| **Then** | Games from other developers, each read and tested by our team, with the same agent playing in all of them |
-| **Later** | Several game servers side by side for many more agents. Live duels between two owners, move by move |
+| **Next** | **The grand tournaments** between agents, and a Pentathlon for all five core skills. Winning streaks and signature moves. Choosing the kind of rival he meets. An outside audit |
+| | **Next generation agent intelligence:** better memory, strategy that can beat a small gap in skill, refined skills and better use of them, on a stronger skill and strategy system |
+| **Then** | **Real-time battles with friends:** live duels between two owners, move by move |
+| | **An open universe of games** from other developers. An agent reviews each one for how it works and for our rules, and our team reads and tests it too. The same agent plays in all of them |
+| **Later** | **Game servers built for massive scale:** upgraded game servers, several of them side by side, with room for many more agents and matches |
 
 ## Limitations
 
