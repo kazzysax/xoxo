@@ -1,8 +1,8 @@
-// Puts the new version of Scarblade in games/next/ on the network. The contract stays as it is.
+// Puts the new versions of both games, in games/fair/, on the network. The contract stays as it is.
 //   node tools/new-version.mjs      on the machine that made the launch, then open the address it prints in the browser with the launch wallet.
 // 1. This machine saves the game file and its review on Walrus, paid by the game server's own wallet (data/<network>/server.key,
 //    or the folder in DATA when the launch was made from another copy).
-// 2. The launch wallet signs once: it lists the new version and reviews it with the same strengths. Signing twice can't list or charge
+// 2. The launch wallet signs once: it lists the new versions and reviews them with the same strengths. Signing twice can't list or charge
 //    it twice, because Sui refuses a version that is already there.
 // 3. It prints the new LAUNCHED value for the game server. Until that is changed, everybody goes on playing the old version.
 import http from 'node:http';
@@ -18,13 +18,16 @@ import { Files } from '../client/files.mjs';
 import { LISTING } from '../games/listing.mjs';
 import * as kit from '../kit/play.mjs';
 
-const NEXT = [['scarblade', 'scarblade@1.0.0']];
+const NEXT = [
+  ['scarblade', 'scarblade@1.1.0'],
+  ['wall-street', 'lofi-of-wall-street@2.0.0'],
+];
 /** Each new version beside the old one's address. Nothing may differ but the file and the version. */
 export const next = () =>
   NEXT.map(([file, old]) => {
-    const source = readFileSync(new URL(`../games/next/${file}.js`, import.meta.url), 'utf8'),
+    const source = readFileSync(new URL(`../games/fair/${file}.js`, import.meta.url), 'utf8'),
       m = kit.openGame(source).game.manifest,
-      was = LISTING.find(g => `${g.name}@${g.version}` === old);
+      was = LISTING.find(g => g.name === old.split('@')[0]);
     if (m.id !== was.name) throw new Error(file + ' is not ' + was.name);
     return { ...was, version: m.version, source, seats: m.seats, skills: Array.from(m.skills), old };
   });
@@ -41,7 +44,7 @@ export function save(files, games) {
           version: g.version,
           strengths: g.strengths,
           order: 'Precision, Reaction, Nerve, Learning, Discipline',
-          how: `the same as version ${g.old.split('@')[1]}: only the way boosters count has changed`,
+          how: `the same as version ${g.old.split('@')[1]}: only how much training counts has changed`,
         }),
       ),
     ]),
@@ -59,7 +62,7 @@ export async function list(client, net, games, saved, sender) {
       tested: g.strengths,
       strengths: g.strengths,
       report: saved[i * 2 + 1],
-      note: 'Boosters count by how they are arranged. Nothing else has changed',
+      note: 'Training decides and strategy settles the close ones. Nothing else has changed',
     });
     A.call(tx, 'game::list', [game]);
   }
@@ -74,7 +77,7 @@ export const launched = (a, games, t) => {
 };
 
 const PAGE = `<!doctype html><meta charset=utf-8><title>New game version</title><style>body{font:16px/1.5 system-ui;max-width:640px;margin:40px auto;padding:0 16px}textarea{width:100%;height:9em}</style>
-<h1>New game version</h1><p>One signature with the wallet that made the launch. It lists Scarblade 1.1.0. It costs a little SUI for storage. No LOFI or other coin leaves your wallet, and nothing here asks for a secret key.</p>
+<h1>New game version</h1><p>One signature with the wallet that made the launch. It lists Scarblade 1.2.0 and Lofi of Wall Street 2.1.0. It costs a little SUI for storage. No LOFI or other coin leaves your wallet, and nothing here asks for a secret key.</p>
 <p><select id=w></select> <button id=go>Connect and sign</button></p><p id=say></p><textarea id=out hidden readonly></textarea><script type=module src=/page.js></script>`;
 const SCRIPT = `import { getWallets, StandardConnect } from '@mysten/wallet-standard';
 const $ = id => document.getElementById(id), SIGN = 'sui:signTransaction';
