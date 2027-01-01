@@ -232,10 +232,12 @@ S.state.night = null;
 S.save();
 let set = await eve.away(e.agent);
 ok(
-  'away play starts on, in both games, with 40 energy kept',
-  set.on && set.games.join() === 'scarblade,lofi-of-wall-street' && set.keep === 40,
+  'away play starts off, in both games, with 40 energy kept',
+  !set.on && set.games.join() === 'scarblade,lofi-of-wall-street' && set.keep === 40,
   JSON.stringify(set),
 );
+set = await eve.away(e.agent, { on: true });
+for (const [p, x] of [[ada, a], [bola, b]]) await p.away(x.agent, { on: true });
 ok('nobody plays alone while the owners are around', (await round()).matches === 0);
 S.quiet = 0; // from here on, every owner counts as away
 S.state.night = null;

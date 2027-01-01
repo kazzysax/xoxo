@@ -83,7 +83,7 @@ export const behind = () => line, idle = () => tail;
 // ---- what he does ----
 export async function create(name, kind) { const r = await P().create({ name, kind }); for (let i = 0; i < 3; i++) try { await P().away(r.agent, { on: false }); break; } catch (e) { console.error(e); await new Promise(z => setTimeout(z, 1500)); } await live.login.refresh(); await sync(); const a = N.mine().find(x => x.chain.agent === r.agent) ?? N.current(); N.state.current = a.id; return a; }
 /**
- * Agentic duel starts off, and only its owner switches it on. The server starts every agent with it on, so a new agent is told right after he's made (above),
+ * Agentic duel starts off, and only its owner switches it on. The server starts every agent with it off too, and a new agent is told once more right after he's made (above),
  * and one from before this change is told once: his permission on Sui was signed before START. Switching it on signs a new one, so nothing here undoes it.
  */
 const START = Date.UTC(2026, 11, 31, 20, 58), before = a => a.chain.visitUntil < START + 7 * DAY;

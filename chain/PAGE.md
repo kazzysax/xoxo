@@ -87,6 +87,7 @@ await player.away(agent, { on: true, games: ['scarblade', 'lofi-of-wall-street']
 // -> the settings now in force: { on, games, keep }
 ```
 
+- It is off until his owner switches it on.
 - Send only what changes. `games: null` means all games of the visit. `keep` is the energy left for the owner, 0 to 90 in tens.
 - New agents start with this on, all games, 40 kept. To show the settings: `away` in `GET /agent?id=<agent>`.
 - He plays when his owner has asked for nothing for 30 minutes, one match at most every 30 minutes, taking turns between his games. A heavy beating can take a little of what was kept.

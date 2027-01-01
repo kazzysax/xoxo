@@ -187,7 +187,7 @@ config = base;
     made.me.agents[0].daysLeft + ' whole days left',
   );
   const alone = await (await fetch(`${base.server}/agent?id=${made.a.agent}`)).json();
-  ok('and he plays on his own from the start', alone.away?.on === true, JSON.stringify(alone.away));
+  ok('and he plays on his own only once his owner says so', alone.away?.on === false, JSON.stringify(alone.away));
   const { balance } = await client.core.getBalance({ owner: you.toSuiAddress() });
   ok('his wallet is still empty', balance.balance === '0');
   await openPage(page, true);

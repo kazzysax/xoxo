@@ -15,12 +15,12 @@ export class Matches {
     this.open = new Map();
     this.reading = new Map();
   }
-  /** Reads the pages of these agents, those not read yet. Always before `of`. */
+  /** Reads the pages of these agents, those not read yet. Always before `of`. Agentic duel is off until his owner switches it on. */
   async load(agents) {
     const need = [...new Set(agents)].filter(a => !this.open.has(a)),
       got = await this.store.load(
         need.map(a => 'matches/' + a),
-        () => ({ fresh: true, asked: 0, seen: 0, trained: 0, turn: 0, away: { on: true, games: null, keep: KEEP }, list: [] }),
+        () => ({ fresh: true, asked: 0, seen: 0, trained: 0, turn: 0, away: { on: false, games: null, keep: KEEP }, list: [] }),
       );
     need.forEach((a, i) => this.open.has(a) || this.open.set(a, got[i]));
   }
