@@ -26,6 +26,7 @@ He arrives with five general skills: Precision, Reaction, Nerve, Learning and Di
 |---|---|
 | It ends, with a score for everyone | Checked by the kit |
 | Skill beats luck | A trained agent must win at least 58% against a new one |
+| Training decides | An agent 12 marks up in every skill must finish ahead of his rival at least 80% of the time. One mark more may win 75% at most, and practice must help an agent who is two marks behind |
 | It's fair | No starting place may win more than 3.5 points above its share |
 | It has no hidden winning trick | 12,000 matches of random play. If any run of up to 5 moves wins 88% or more, it's refused |
 | It replays exactly | 1,000 matches, twice, in a fresh box and the opposite order |

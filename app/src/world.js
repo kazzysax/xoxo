@@ -52,7 +52,7 @@ function tick(t) {
   const from = performance.now(), sheet = document.querySelector('dialog[open],#arena:not([hidden]),#best:not([hidden])'), shut = document.documentElement.classList.contains('booting');
   if (drawn && dt < 700) pace += (dt - pace) * 0.06; drawn = false; // the phone's own rhythm: longer than a screen's when it can't keep up
   if (pace > 24) { light = 0; if (cap > 1.5) { cap = 1.5; tired = true; pace = 20; } } else if (pace < 19 && !tired && cap < 2 && ++light > 90) cap = 2; // a quick phone gets every detail
-  const heavy = pace > 24 || cap < 2, hold = heavy && moving(), list = [...cells].filter(c => c.on && (c.seen || (!c.drew && !moving())) && c.canvas.clientWidth && !(c.drew && (shut || (sheet && !sheet.contains(c.canvas)))));
+  const heavy = pace > 24 || cap < 2, hold = heavy && moving(), list = [...cells].filter(c => c.on && !c.held && (c.seen || (!c.drew && !moving())) && c.canvas.clientWidth && !(c.drew && (shut || (sheet && !sheet.contains(c.canvas)))));
   if (t < rest) return;
   // held pictures go on from where they stopped, so nothing jumps
   if (hold) for (const c of list) if (c.drew) c.t0 += dt;
@@ -153,7 +153,7 @@ function lids(f, who) {
 const bodies = new Map();
 async function body(who, dir = FILES.fighters) { // 'agent-3' is one of XOXO's own; any other name is a fighter of Scarblade
   if (who.startsWith('agent-')) return agentBody(+who.slice(6)); {
-    const f = await loadFighter(`${dir}${who}.glb`, { who }); f.eyes = lids(f, who); f.mix = f.mixer; f.act = {}; f.tall = 1.78; f.eyeY = 1.63; f.head = f.bones.head;
+    const f = await loadFighter(`${dir}${who}.glb`, { who }); await f.mats[0].uniforms.map.value.image?.decode?.().catch(() => {}); f.eyes = lids(f, who); f.mix = f.mixer; f.act = {}; f.tall = 1.78; f.eyeY = 1.63; f.head = f.bones.head;
     return f;
   }
 }
@@ -194,11 +194,11 @@ export class Display {
       let b = src; if (src.busy) { // the same fighter on two displays: each needs a body of its own
         b = await body(who, dir); if (job !== this.job) return; } b.busy = true;
       if (this.o.foe) await this.against(this.o.foe); if (job !== this.job) { b.busy = false; return; }
-      const ghosts = this.o.mode === 'face' ? [] : [0, 1, 2].map(() => new Ghost(b, P.ghost)), come = [b, ...ghosts].map(x => x.scene); come.forEach(x => { x.visible = false; this.sc.add(x); }); this.land?.scene(this.sc); await prepare(this.sc, this.cam);
+      const ghosts = this.o.mode === 'face' || !this.thoughts.length ? [] : [0, 1, 2].map(() => new Ghost(b, P.ghost)), come = [b, ...ghosts].map(x => x.scene); come.forEach(x => { x.visible = false; this.sc.add(x); }); this.land?.scene(this.sc); await prepare(this.sc, this.cam);
       if (job !== this.job) { come.forEach(x => this.sc.remove(x)); b.busy = false; return; }
       if (this.b) { this.sc.remove(this.b.scene); this.ghosts.forEach(x => this.sc.remove(x.scene)); this.b.busy = false; }
       this.b = b; this.ghosts = ghosts; b.scene.visible = true;
-      this.t0 = performance.now() - (this.o.delay ?? 0) * 1000; this.canvas.classList.add('ready');
+      this.t0 = performance.now() - (this.o.delay ?? 0) * 1000; this.held = false; this.draw?.(0); this.canvas.classList.add('ready');
     })();
     return this.ready;
   }

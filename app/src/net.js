@@ -8,11 +8,14 @@ import { run, Mind } from '../../chain/kit/brain.mjs';
 import { combosFor, COMBOS } from '../../chain/kit/sword/combos.mjs';
 import { game as G, listing } from '../gen/scarblade.mjs';
 import { game as W, hashes } from '../gen/wall.mjs';
+import { fair } from '../gen/fair.mjs';
 import { highlight } from './highlight.js';
 
 export { kit, G };
+const SCAR = G;
 /** The two games, each with the fingerprint of its file: private matches are only played with the very code Sui has listed. */
 export const OWN_CODE = { [hashes.scar]: G, [hashes.wall]: W };
+for (const [hash, make] of Object.entries(fair)) { let game; Object.defineProperty(OWN_CODE, hash, { get: () => (game ??= make()), enumerable: true }); }
 export const OWN = listing.own, STRENGTHS = listing.strengths;
 export const SKILLS = Array.from(G.manifest.skills), MOVES = Array.from(G.manifest.moves), FACTS = Array.from(G.manifest.facts);
 export const GENERAL = ['Precision', 'Reaction', 'Nerve', 'Learning', 'Discipline'];
@@ -82,7 +85,7 @@ export function goLive(address) { live = true; state.owner = { address }; state.
 export const setHouses = list => { house = list.length ? list : house; };
 export const newbornMind = kind => b64(newborns()[kind]);
 /** A match on the network, ready to be worked out again here: who went in, as Walrus has them, and the dice from Sui. */
-export const tapeOf = (seats, seed) => ({ seats: seats.map(pack), seed });
+export const tapeOf = (seats, seed, code = null) => ({ seats: seats.map(pack), seed, code });
 export const state = load();
 export let kept = true;
 export function save() {
@@ -250,7 +253,8 @@ export function train(a, { lesson = null, paid = false } = {}) {
 
 // ---- duels ----
 /** Plays the same fight again beat by beat, with what each of them was looking at, for the 3D stage. */
-function film(seats, seed) {
+function film(seats, seed, code = null) {
+  const G = code ? OWN_CODE[String(code).replace(/^0x/, '')] : SCAR; if (!G) throw new Error('This page does not have that version of Scarblade');
   const state0 = G.start(seats.map(s => ({ kind: s.kind, marks: [...s.marks], boost: [...s.boost], unlocks: s.unlocks })));
   const minds = seats.map(s => kit.natureOf(s.kind)).map((t, i) => Mind.from(Buffer.from(seats[i].mind), t));
   const snap = s => ({ near: s.near, raised: [...s.raised], open: [...s.open], hp: [...s.hp], en: [...s.en] });
@@ -306,12 +310,12 @@ export function matches(a) {
 /** The recording of a past duel, worked out again from the same two and the same dice. It must end as it did, or it isn't shown. */
 export function replay(a, m) {
   if (m.rec) return structuredClone(m.rec);
-  const seats = m.tape.seats.map(unpack), shot = film(seats, unhex(m.tape.seed));
+  const seats = m.tape.seats.map(unpack), shot = film(seats, unhex(m.tape.seed), m.tape.code);
   if (shot.scores.some((v, i) => v !== m.scores[i])) throw new Error('The game has changed since this match, so it can’t be shown again.');
   return recOf(seats, [a.name, m.rivals[0].name], shot);
 }
 /** A match that is being played right now, from who sits in it and Sui's dice: the same fight the server is writing down. */
-export function fresh(m) { const shot = film(m.seats, unhex(m.seed)); return { rec: recOf(m.seats, m.seats.map(s => s.name), shot), scores: shot.scores }; }
+export function fresh(m) { const shot = film(m.seats, unhex(m.seed), m.code); return { rec: recOf(m.seats, m.seats.map(s => s.name), shot), scores: shot.scores }; }
 export const unseen = a => (a.log ?? []).filter(m => !m.seen);
 export function sawAll(a) { const l = unseen(a); l.forEach(m => { m.seen = true; }); if (l.length) save(); return l; }
 

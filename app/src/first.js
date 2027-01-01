@@ -87,7 +87,7 @@ const NIGHT = [
   { at: '22:48', game: 'scar', who: 'berserker', res: 'Lost 12 to 0', t: 'One last try, and it wasn’t enough', odds: [['ENERGY', 61], ['THRUST', 14], ['CUT', 9]], pick: 'ENERGY' },
   { at: '23:12', game: 'wall', won: 1, res: 'Won, first of four', t: 'Two rivals went broke' },
 ], GAME = { scar: 'Scarblade', wall: 'Lofi of Wall Street' };
-{ const reel = $('reel'); reel.innerHTML = `<div class="pic">${[0, 1, 2].map(k => `<video class="night" src="loops/night-${k}${slim ? '-s' : ''}.mp4" poster="loops/night-${k}${slim ? '-s' : ''}.jpg" muted playsinline disablepictureinpicture preload="${k ? 'none' : 'auto'}" aria-label="The best moment of a Scarblade match"></video>`).join('')}<canvas id="aw-wall" aria-label="Four yetis at the table in Lofi of Wall Street"></canvas><div class="cap"></div></div><ol>${NIGHT.map((m, i) => `<li><button type="button" data-i="${i}" aria-label="The ${m.at} match, ${GAME[m.game]}, ${m.res}"><i><u></u></i><time>${m.at}</time><b>${m.res}</b></button></li>`).join('')}</ol>`;
+{ const reel = $('reel'); reel.innerHTML = `<div class="pic">${[0, 1, 2].map(k => `<video class="night" src="films/night-${k}${slim ? '-s' : ''}.mp4" poster="films/night-${k}${slim ? '-s' : ''}.webp" muted playsinline disablepictureinpicture preload="${k ? 'none' : 'auto'}" aria-label="The best moment of a Scarblade match"></video>`).join('')}<canvas id="aw-wall" aria-label="Four yetis at the table in Lofi of Wall Street"></canvas><div class="cap"></div></div><ol>${NIGHT.map((m, i) => `<li><button type="button" data-i="${i}" aria-label="The ${m.at} match, ${GAME[m.game]}, ${m.res}"><i><u></u></i><time>${m.at}</time><b>${m.res}</b></button></li>`).join('')}</ol>`;
   const cap = reel.querySelector('.cap'), tabs = $$('button', reel); let next = 0, cut = null; const films1 = $$('.night', reel), nth = i => NIGHT.slice(0, i).filter(m => m.game === 'scar').length;
   const show1 = async i => { const m = NIGHT[i], ms = m.game === 'scar' ? 6600 : 5000; reel.dataset.g = m.game; tabs.forEach((t, k) => { t.classList.toggle('on', k === i); t.classList.toggle('done', k < i); t.style.setProperty('--t', ms + 'ms'); });
     cap.innerHTML = `<p>${GAME[m.game]}</p><h3>${m.t}</h3>`; lands.duelWall.on = m.game === 'wall';
@@ -97,7 +97,7 @@ const NIGHT = [
   scene(reel, ({ PlayerShow }) => { show('duelWall', new PlayerShow($('aw-wall'), { wide: true })); loop(reel, () => show1(next)); }); }
 
 // ---- the two games, each in its own colour ----
-near($('games'), () => { for (const [id, file, pic] of [['g-scar', 'samurai', 'art/scar.webp'], ['g-wall', 'wall', 'art/lofi-players.webp']]) { const e = $(id); e.outerHTML = film(file, pic, e.getAttribute('aria-label')); } roll($('games')); });
+near($('games'), () => { for (const [id, file] of [['g-scar', 'samurai'], ['g-wall', 'wall']]) { const e = $(id); e.outerHTML = film(file, e.getAttribute('aria-label')); } roll($('games')); });
 scene($('coin'), ({ CoinShow }) => show('coin', new CoinShow($('coin'))));
 
 // ---- the roadmap's scenes: eight agents and one cup, and the servers they'll play on ----

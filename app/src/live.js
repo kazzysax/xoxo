@@ -109,22 +109,27 @@ const lastTouch = async a => (await live.login.client.core.getObject({ objectId:
 async function paired(a, game, from, look) {
   const core = live.login.client.core, p = P(), end = Date.now() + 150_000;
   while (!look.over && Date.now() < end) {
-    await new Promise(r => setTimeout(r, 1500)); const now = await lastTouch(a).catch(() => from); if (now === from || look.over) continue;
+    await new Promise(r => setTimeout(r, 600)); const now = await lastTouch(a).catch(() => from); if (now === from || look.over) continue;
     const t = await core.getTransaction({ digest: now, include: { events: true } }).catch(() => null); if (!t) continue; from = now;
     const e = ((t.Transaction ?? t.FailedTransaction)?.events ?? []).find(x => /::RoundSealed$/.test(x.eventType)); if (!e) continue;
     const round = e.json?.round ?? e.parsedJson?.round, r = await p.agents.round(round), n = r.matches.findIndex(m => m.seats.some(s => s.agent === a.chain.agent)); if (n < 0) continue;
     const dice = new Uint8Array(45), hex = r.seed.replace(/^0x/, ''); for (let i = 0; i < 32; i++) dice[i] = parseInt(hex.substr(i * 2, 2), 16); dice.set(new TextEncoder().encode('match'), 32); new DataView(dice.buffer).setBigUint64(37, BigInt(n), true);
     const seed = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', dice)), b => b.toString(16).padStart(2, '0')).join('');
     const seats = await Promise.all(r.matches[n].seats.map(async s => { const [who, mind] = await Promise.all([s.agent === a.chain.agent ? a : p.agents.agent(s.agent), p.files.get(s.mind)]); return { agent: s.agent, name: who.name, house: !!s.house, mine: s.agent === a.chain.agent, kind: num(s.kind), mind: new Uint8Array(mind), marks: s.marks.map(num), boost: s.boost.map(num), unlocks: num(s.unlocks), gen: s.general.map(num) }; }));
-    return { game, round, number: n, seat: seats.findIndex(s => s.mine), seats, seed };
+    return { game, round, number: n, seat: seats.findIndex(s => s.mine), seats, seed, code: r.matches[n].code };
   }
   return null;
 }
+/** The game server sleeps between players. Looking at a game wakes it, so that Play doesn't have to. */
+export const wake = () => void P()?.ask('/network').catch(() => {});
+/** While he waits for a rival his owner may call it off, and nothing has happened. True: he is out. The server has to know how. */
+export const mayLeave = () => !!live.login?.me?.player?.net?.leaves;
+export const leave = async a => (await P().leave(a.chain.agent)).left === true;
 /** One match on the network. Gives back what the screens show after a duel, read from what changed on Sui. onPaired: told as soon as he sits opposite somebody. */
 export const play = turn(async (a, game, rival = null, onPaired = null) => {
   await ready(a); const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), look = { over: false }, from = onPaired && (await lastTouch(a).catch(() => null)), going = P().play(a.chain.agent, gameId(game), rival ?? undefined).catch(lost);
   if (from) paired(a, game, from, look).then(m => m && !look.over && onPaired(m)).catch(e => console.error(e));
-  const done = await going.finally(() => { look.over = true; });
+  const done = await going.finally(() => { look.over = true; }); if (done.left) return { left: true };
   let m = null; for (let i = 0; i < (done.late ? 12 : 5) && !m; i++) { if (i) await new Promise(r => setTimeout(r, done.late ? 5000 : 1500)); await again(a); m = a.log.find(x => x.chain.round === done.round) ?? a.log.find(x => !had.has(x.id)); } // a match another player's call made may take a moment to be listed
   if (!m && done.late) throw done.late;
   if (!m) throw new Error('The match is played, and its record is on its way. Look in Replays in a minute.');
@@ -149,7 +154,7 @@ export const record = (a, m, fromChain) => fromChain(P(), m.chain.round, m.chain
 export async function tape(m) {
   if (m.tape || m.game !== 'scar' || m.chain.seat !== 0) return m.tape;
   const p = P(), r = await p.agents.round(m.chain.round), x = r.matches[m.chain.number], rec = await p.files.getJson(x.record), seats = await Promise.all(x.seats.map(async s => ({ kind: num(s.kind), mind: new Uint8Array(await p.files.get(s.mind)), marks: s.marks.map(num), boost: s.boost.map(num), unlocks: num(s.unlocks), gen: s.general.map(num) })));
-  return (m.tape = N.tapeOf(seats, rec.seed)); // N.replay plays it and checks that the scores come out as Sui has them
+  return (m.tape = N.tapeOf(seats, rec.seed, x.code)); // N.replay plays it and checks that the scores come out as Sui has them
 }
 
 // ---- what LOFI buys. All of it is signed by the player himself and goes to the contract's own `lofi` functions; nothing here can take more than the price shown ----

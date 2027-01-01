@@ -33,16 +33,21 @@ export class Watch {
   }
   /** Plays a fight. replay: it happened before. from, to: play only these beats (the highlight), starting a moment early, and hold on
       the last picture. start and stop, in seconds of the film, come from the choreography. */
-  async open(rec, { me = 0, replay = false, live = false, from = null, to = null } = {}) {
+  /** The ring, and his fighter in it, made ready while something else is on the screen. */
+  async prepare(who) { await this.build(); const a = await this.view.load(who); a.busy = 0; const go = (o, in1) => Promise.race([this.R.compileAsync(o, this.view.cam, in1), new Promise(r => setTimeout(r, 5000))]).catch(() => {}); await go(this.view.sc, null); await go(a.root, this.view.sc); }
+  async build() {
+    this.facts ??= await (await fetch('facts.json')).json(); if (this.R) return; const box = this.box;
+    this.canvas = box.querySelector('canvas');
+    this.R = renderer(this.canvas);
+    this.view = cleared(() => new DuelView(this.R, '')); redden(this.view.world.group);
+    this.hud = new Hud(box.querySelector('.field'));
+    requestAnimationFrame(t => this.frame(t));
+  }
+  /** What was hidden behind the walk begins now, from its first moment. */
+  begin() { this.cover = 0; this.held = null; this.last = -1; this.beat = -1; this.over = false; this.t0 = performance.now() - this.start * 1000; }
+  async open(rec, { me = 0, replay = false, live = false, from = null, to = null, cover = false } = {}) {
     const box = this.box, id = (this.id = (this.id || 0) + 1); sound.wake(); const heard = sound.load('scar'); sound.level(1, 0.05);
-    this.facts ??= await (await fetch('facts.json')).json();
-    if (!this.R) {
-      this.canvas = box.querySelector('canvas');
-      this.R = renderer(this.canvas);
-      this.view = cleared(() => new DuelView(this.R, '')); redden(this.view.world.group);
-      this.hud = new Hud(box.querySelector('.field'));
-      requestAnimationFrame(t => this.frame(t));
-    }
+    await this.build(); if (id !== this.id) return;
     this.C = null;
     let C;
     C = choreograph(rec, this.facts);
@@ -58,7 +63,7 @@ export class Watch {
     this.start = from === null ? 0 : Math.max(0, beatAt(Math.max(0, Math.min(from, n - 1))) - 0.8);
     this.stop = to === null || to >= n - 1 ? C.length : Math.min(C.length, beatAt(to + 1) + 0.45);
     if (to !== null && to >= n - 1 && C.koAt) this.stop = Math.min(C.length, C.koAt + 3.4); // he falls, the other stands
-    this.beat = -1; this.C = C; this.ev = duelEvents(C); this.t0 = performance.now() - this.start * 1000; this.held = null; this.last = -1; this.over = false;
+    this.beat = -1; this.cover = cover ? 3 : 0; this.C = C; this.ev = duelEvents(C); this.t0 = performance.now() - this.start * 1000; this.held = null; this.last = -1; this.over = false;
   }
   skip() { this.held = null; if (this.C) this.t0 = performance.now() - (this.stop + 0.2) * 1000; this.last = 1e9; }
   close() { this.id++; this.C = null; sound.hush(); }
@@ -69,12 +74,13 @@ export class Watch {
     if (!C || document.hidden) return;
     if (!this.on) { this.held ??= performance.now(); return; }
     if (this.held) { this.t0 += performance.now() - this.held; this.held = null; }
-    const S = Math.min((performance.now() - this.t0) / 1000, this.stop < C.length ? this.stop : C.length + 0.2);
+    if (this.cover && --this.cover < 1) { this.cover = 1; return; } // behind the walk: two pictures, so that every shader is made, and then it stands still
+    const S = this.cover ? this.start : Math.min((performance.now() - this.t0) / 1000, this.stop < C.length ? this.stop : C.length + 0.2);
     const w = this.box.querySelector('.field').clientWidth, h = this.box.querySelector('.field').clientHeight, s = Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.5 : 1.75) * this.soft;
     this.view.render(S, Math.round(w * s), Math.round(h * s));
     this.hud.update(S, this.view.cam, w, h);
     this.view.A?.forEach((a, i) => this.mark[i === this.me ? 0 : 1].position.set(a.root.position.x, 0.02, a.root.position.z));
-    if (this.last >= 0 && S - this.last < 0.5) for (const e of this.ev) if (e[0] > this.last && e[0] <= S) duel(e);
+    if (!this.cover && this.last >= 0 && S - this.last < 0.5) for (const e of this.ev) if (e[0] > this.last && e[0] <= S) duel(e);
     this.last = S;
     if (this.onBeat) { let b = 0; while (b < C.beatsU.length && C.toS(C.beatsU[b]) <= S + 0.25) b++; if (b - 1 !== this.beat) { this.beat = b - 1; if (b) this.onBeat(b - 1, C.rec); } }
     if (S >= this.stop - 0.05 && !this.over) { this.over = true; sound.level(0.55, 0.8); this.onEnd(); }
