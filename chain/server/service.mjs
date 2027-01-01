@@ -180,16 +180,34 @@ export class Service {
   }
   /** Runs a round and remembers it until every result is delivered. fee: what a player paid for it, given back if it brings him nothing. */
   async round(what, away = false, fee = null) {
-    const id = await this.server.open(what);
+    const id = await this.server.open(what, plans => this.#plans(plans));
     this.state.open.push({ id, away, ...(fee ? { fee } : {}) });
     this.save();
+    if (what.sessions) await this.store.flush();
     return this.finish(id).catch(e => {
       throw Object.assign(e, { opened: true }); // it is on Sui, and the next run finishes it
     });
   }
+  /**
+   * The plans of trainings that have started, so another run can finish them after a crash. They reach Walrus with the results, and then leave this list.
+   * A document of its own, written at once: what a player paid is not written down before his round is on Sui.
+   */
+  async #plans(add = {}, drop = []) {
+    const d = today(),
+      [doc] = await this.store.load(['plans'], () => ({ plans: {} }));
+    for (const [hash, text] of Object.entries(add)) doc.plans[hash] = { day: d, text };
+    for (const [hash, p] of Object.entries(doc.plans)) if (drop.includes(hash) || p.day < d - 7) delete doc.plans[hash];
+    await this.store.write('plans', doc);
+  }
   async finish(id) {
     const { away = false, fee = null } = this.state.open.find(x => x.id === id) ?? {},
-      done = await this.server.finish(id);
+      used = [],
+      done = await this.server.finish(id, async hash => {
+        const [doc] = await this.store.load(['plans'], () => ({ plans: {} }));
+        used.push(hash);
+        return doc.plans[hash]?.text;
+      });
+    if (used.length) await this.#plans({}, used);
     if (fee && (await this.#marks(fee.agent, fee.book)) <= fee.had) {
       this.#give(fee.owner, fee.n);
       await this.#home(fee.owner).catch(e => this.log('sui', e.message));
@@ -810,10 +828,8 @@ export class Service {
             mentor: this.#best(await this.#teachers(x.id), a, p?.sessions ?? 0, skip)?.agent ?? null,
           });
       }
-    for (const x of games) {
-      const some = sessions.filter(s => s.game === x.id);
-      if (some.length) out.sessions += (await this.round({ sessions: some })).sessions.length;
-    }
+    // Both games' trainings are given at this same moment, so they share a round and a save. In order: the game that teaches most comes first.
+    for (let i = 0; i < sessions.length; i += 30) out.sessions += (await this.round({ sessions: sessions.slice(i, i + 30) })).sessions.length;
     for (const { a } of due) {
       this.matches.of(a.id).trained = d;
       this.matches.save(a.id);

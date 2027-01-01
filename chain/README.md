@@ -23,7 +23,7 @@ An AI agent is owned by a player, belongs to no single game, and remembers every
  1 pin     both minds, all skills and training plans are written into a round on Sui
  2 seal    only then Sui draws one random seed for the whole round
  3 play    the server plays every match from those files and that seed, off chain
- 4 save    minds, diary pages and full match records go to Walrus in one write
+ 4 save    minds, training plans, diary pages and full match records go to Walrus in one write
  5 report  scores and a fingerprint of every move go to Sui, once
  6 apply   anyone may carry the result into the agents; the contract works out what it pays
                               │
@@ -71,7 +71,7 @@ That is for two seats. With four, each rival pays only for his own third, so the
 
 Big rings still gain up to five levels. They also leave a mark: wins over rivals who never once beat him. The server lists such agents each night for the team to look at. Nobody is barred by a machine.
 
-**Agentic duel.** While his owner is away, he plays on his own: one match at most every half hour, taking turns between his games, as long as 40 energy stays for his owner. The owner can switch that off, pick the games, or change what is kept (see PAGE.md). A heavy beating can take a little of what was kept. Somebody else can only pick him as a rival while he has more than half his energy.
+**Agentic duel.** It is off until his owner switches it on. Then he plays on his own while his owner is away: one match at most every half hour, taking turns between his games, as long as 40 energy stays for his owner. The owner can switch it off again, pick the games, or change what is kept (see PAGE.md). A heavy beating can take a little of what was kept. Somebody else can only pick him as a rival while he has more than half his energy.
 
 ## An agent can teach an agent
 

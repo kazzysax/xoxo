@@ -9,6 +9,12 @@ import { seedOf, energyOf, today, SEALED, REPORTED, REVIEWED } from '../client/a
 
 const NONE = f => !f || f.blob === '0';
 const pin = f => ({ blob: f.blob, hash: f.hash, until: f.until });
+/**
+ * A training plan is fixed on Sui by its fingerprint before the seed is drawn, and travels to Walrus in the same save as what came of it. So a training
+ * is one save. Sui wants a Walrus id beside the fingerprint, and this one says: look where the trained mind is.
+ */
+export const WITH_RESULT = '1';
+export const planOf = s => (s.plan.blob === WITH_RESULT ? { ...s.after, hash: s.plan.hash } : s.plan);
 export const clean = s => ({
   agent: s.agent,
   name: s.name,
@@ -88,9 +94,9 @@ export async function replayMatch({ files, game, match, seed, lessons, cache, fr
   return kit.match(G, seats, seed, lessons, frames && (s => frames.push(JSON.parse(JSON.stringify(G.show(s))))));
 }
 /** Repeats a pinned training session from Sui and Walrus alone. */
-export async function replaySession({ files, game, session, kind, seed, cache }) {
+export async function replaySession({ files, game, session, kind, seed, cache, plan: bytes = null }) {
   const G = await openGame(files, { ...game.code, hash: session.code }, cache),
-    plan = await files.getJson(session.plan),
+    plan = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : await files.getJson(planOf(session)),
     partners = await Promise.all(plan.partners.map(async p => ({ ...p, mind: await files.get(p.mind) })));
   const me = {
       kind,
@@ -183,16 +189,23 @@ export class Server {
 
   /**
    * Opens a round. matches: [{ game, agents: [id, id], chosen }]; sessions: [{ game, agent, lesson, paid, skill, mentor }].
-   * A lesson is { when, move } by the game's own fact and move names. Everything is on Walrus and pinned on Sui before the seed exists.
+   * A lesson is { when, move } by the game's own fact and move names. Everything is pinned on Sui before the seed exists.
+   * keep: is given the training plans, { fingerprint: text }, and has them safe before anything is sent. `finish` asks for them again.
    */
-  async open({ matches = [], sessions = [] }) {
+  async open({ matches = [], sessions = [] }, keep = async plans => void (this.plans = { ...this.plans, ...plans })) {
     await Promise.all([
       ...matches.map(m => this.ready(m.game, m.agents)),
       ...sessions.map(s => this.ready(s.game, [s.agent, s.mentor].filter(Boolean))),
     ]);
-    const plans = await Promise.all(sessions.map(s => this.plan(s))),
-      saved = plans.length ? await this.files.put(plans) : [];
-    const t = await this.send(this.agents.openRound({ matches, sessions: sessions.map((s, i) => ({ ...s, plan: saved[i] })) }));
+    const texts = (await Promise.all(sessions.map(s => this.plan(s)))).map(p => JSON.stringify(p)),
+      names = texts.map(t => kit.sha(new TextEncoder().encode(t)));
+    if (texts.length) await keep(Object.fromEntries(names.map((n, i) => [n, texts[i]])));
+    const t = await this.send(
+      this.agents.openRound({
+        matches,
+        sessions: sessions.map((s, i) => ({ ...s, plan: { blob: WITH_RESULT, hash: names[i], until: 0 } })),
+      }),
+    );
     return events(t, 'RoundSealed')[0].json.round;
   }
 
@@ -239,8 +252,8 @@ export class Server {
   }
 
   /** Plays whatever a round still owes, saves it on Walrus, then writes results, minds and diaries on Sui in one transaction. Safe to run twice.
-   * A very big round is written in several parts, each complete in itself. */
-  async finish(id) {
+   * A very big round is written in several parts, each complete in itself. plans: gives back a plan that `open` gave to `keep`. */
+  async finish(id, plans = async hash => this.plans?.[hash]) {
     const r = await this.agents.round(id);
     if (r.kit.hash !== this.kitFile.hash) throw new Error('This round was pinned with another version of the kit');
     const day = r.day,
@@ -376,14 +389,19 @@ export class Server {
     }
     for (const [number, s] of r.sessions.entries())
       if (s.state === SEALED) {
-        if (full(2)) {
+        if (full(3)) {
           more = true;
           break;
         }
         chairs += 2;
+        // A plan that isn't on Walrus yet is saved with the results. One from before that rule was saved first.
+        const own = s.plan.blob === WITH_RESULT,
+          plan = own ? new TextEncoder().encode((await plans(s.plan.hash)) ?? '') : null;
+        if (own && kit.sha(plan) !== s.plan.hash) throw new Error('The plan of training ' + number + ' is not the one pinned on Sui');
         const g = await this.game(s.game),
           a = await get(s.agent),
           x = await replaySession({
+            plan,
             files: this.files,
             game: g,
             session: s,
@@ -392,6 +410,7 @@ export class Server {
             cache: this.cache,
           }),
           old = diary.get(s.agent)?.page ?? (await this.page(a));
+        if (own) pages.push(plan);
         pages.push(x.mind);
         const mind = pages.length - 1,
           scar = old?.scar && x.plan.scar ? (old.scar.left > 1 ? { ...old.scar, left: old.scar.left - 1 } : null) : undefined,
@@ -409,7 +428,7 @@ export class Server {
           at,
           item: number,
           game: s.book,
-          plan: pin(s.plan),
+          plan: own ? { hash: s.plan.hash } : pin(s.plan), // without a blob: in the same save as this page
           from: pin(s.before),
           mind: kit.sha(x.mind),
           wins: x.wins,
@@ -446,7 +465,7 @@ export class Server {
         }
       out.digest = (await this.send(tx)).digest;
       if (more) {
-        const rest = await this.finish(id);
+        const rest = await this.finish(id, plans);
         out.matches.push(...rest.matches);
         out.sessions.push(...rest.sessions);
       }

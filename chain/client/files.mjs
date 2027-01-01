@@ -128,15 +128,21 @@ export class Files {
     const files = list.map(b => (b instanceof Uint8Array ? b : json(b))),
       names = files.map(hashOf),
       one = new Map(names.map((n, i) => [n, files[i]]));
-    const { WalrusFile } = await import('@mysten/walrus'); // only a writer needs it
-    let made, last;
+    let quilt, made, last, step;
     for (let go = 0; go < 8; go++) {
       try {
-        made = await this.client.walrus.writeFiles({
-          files: [...one].map(([identifier, contents]) => WalrusFile.from({ contents, identifier })),
+        quilt ??= (
+          await this.client.walrus.encodeQuilt({ blobs: [...one].map(([identifier, contents]) => ({ identifier, contents })) })
+        ).quilt;
+        // writeFiles would also write the word "quilt" on Sui beside every save, for about 0.002 SUI. No reader needs it: the first byte says so.
+        made = await this.client.walrus.writeBlob({
+          blob: quilt,
           epochs: this.epochs,
           deletable: false,
           signer: this.signer,
+          // Storage that is already paid for is used on the next try, and not bought again.
+          onStep: s => void (step = s),
+          ...(step && go < 5 ? { resume: step } : {}),
         });
         break;
       } catch (e) {
@@ -146,7 +152,7 @@ export class Files {
       }
     } // Walrus turns saves away for a moment when its epoch changes
     if (!made) throw new Error('Walrus did not take the files: ' + last?.message, { cause: last });
-    const { blobId, blobObject } = made[0],
+    const { blobId, blobObject } = made,
       until = Number(blobObject.storage.end_epoch);
     for (const [n, b] of one) this.#remember(blobId, n, b);
     this.lastBlobObject = blobObject.id;

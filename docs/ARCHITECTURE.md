@@ -107,6 +107,8 @@ Upgrades and energy are priced in LOFI, so their cost in dollars moves with it. 
 5. **Report.** Scores, a fingerprint of all the moves and the pointers go to Sui, once.
 6. **Apply.** The contract works out skills, marks and energy, and the server points the agent to his newest diary page.
 
+A training session goes the same way, and is one save too. Its plan (who he practises against, and the move his owner taught him) is pinned on Sui by its fingerprint before the seed, and goes to Walrus in the same save as his new mind and his diary page.
+
 If the server goes silent, anyone can free the agents after two hours.
 
 ## What makes memory last

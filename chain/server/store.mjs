@@ -32,6 +32,10 @@ export class Disk {
     renameSync(p + '.new', p);
   }
   async flush() {}
+  /** Writes this one document now and leaves the others waiting. */
+  async write(name, doc) {
+    this.save(name, doc);
+  }
   /** True the first time only. Kept for five minutes, longer than a signed request is good for. */
   async once(key) {
     const now = Date.now();
@@ -47,7 +51,7 @@ export class Disk {
 
 /** Lists and tables that are written item by item, and what names an item. Everything else is one field. */
 const ITEMS = { agents: x => x, open: x => x.id, list: m => m.round + ' ' + m.number },
-  TABLES = ['met', 'score', 'lobby', 'sui', 'paid'];
+  TABLES = ['met', 'score', 'lobby', 'sui', 'paid', 'plans'];
 export function toFields(doc) {
   const f = {};
   for (const [k, v] of Object.entries(doc)) {
@@ -114,17 +118,22 @@ export class Shared {
   save(name, doc) {
     this.now.set(name, toFields(doc));
   }
-  async flush() {
+  async write(name, doc) {
+    this.save(name, doc);
+    await this.flush([name]);
+  }
+  async flush(names = [...this.now.keys()]) {
     const out = [];
-    for (const [n, f] of this.now) {
+    for (const n of names) {
+      const f = this.now.get(n);
       const was = this.was.get(n) ?? {},
         set = Object.entries(f).filter(([k, v]) => was[k] !== v),
         drop = Object.keys(was).filter(k => !(k in f));
       if (set.length) out.push(['HSET', `${this.name}:${n}`, ...set.flat()]);
       if (drop.length) out.push(['HDEL', `${this.name}:${n}`, ...drop]);
       this.was.set(n, f);
+      this.now.delete(n);
     }
-    this.now.clear();
     if (out.length) await this.ask(out);
   }
   async once(key) {
