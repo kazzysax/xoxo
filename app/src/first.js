@@ -1,4 +1,5 @@
 // XOXO's first page, the new design: royal blue with a touch of black, one idea to a section, and the 3D scenes left to speak for themselves.
+import { film, films as roll } from './loops.js';
 import { idCard, frame } from './card.js';
 import DOCS from './docs/xoxo-developer-docs.md';
 import GUIDE from './docs/xoxo-docs.md';
@@ -86,17 +87,17 @@ const NIGHT = [
   { at: '22:48', game: 'scar', who: 'berserker', res: 'Lost 12 to 0', t: 'One last try, and it wasn’t enough', odds: [['ENERGY', 61], ['THRUST', 14], ['CUT', 9]], pick: 'ENERGY' },
   { at: '23:12', game: 'wall', won: 1, res: 'Won, first of four', t: 'Two rivals went broke' },
 ], GAME = { scar: 'Scarblade', wall: 'Lofi of Wall Street' };
-{ const reel = $('reel'); reel.innerHTML = `<div class="pic"><canvas id="aw-duel" aria-label="The best moment of a Scarblade match, in 3D"></canvas><canvas id="aw-wall" aria-label="Four yetis at the table in Lofi of Wall Street"></canvas><div class="cap"></div></div><ol>${NIGHT.map((m, i) => `<li><button type="button" data-i="${i}" aria-label="The ${m.at} match, ${GAME[m.game]}, ${m.res}"><i><u></u></i><time>${m.at}</time><b>${m.res}</b></button></li>`).join('')}</ol>`;
-  const cap = reel.querySelector('.cap'), tabs = $$('button', reel); let next = 0, cut = null;
+{ const reel = $('reel'); reel.innerHTML = `<div class="pic">${[0, 1, 2].map(k => `<video class="night" src="loops/night-${k}${slim ? '-s' : ''}.mp4" poster="loops/night-${k}${slim ? '-s' : ''}.jpg" muted playsinline disablepictureinpicture preload="${k ? 'none' : 'auto'}" aria-label="The best moment of a Scarblade match"></video>`).join('')}<canvas id="aw-wall" aria-label="Four yetis at the table in Lofi of Wall Street"></canvas><div class="cap"></div></div><ol>${NIGHT.map((m, i) => `<li><button type="button" data-i="${i}" aria-label="The ${m.at} match, ${GAME[m.game]}, ${m.res}"><i><u></u></i><time>${m.at}</time><b>${m.res}</b></button></li>`).join('')}</ol>`;
+  const cap = reel.querySelector('.cap'), tabs = $$('button', reel); let next = 0, cut = null; const films1 = $$('.night', reel), nth = i => NIGHT.slice(0, i).filter(m => m.game === 'scar').length;
   const show1 = async i => { const m = NIGHT[i], ms = m.game === 'scar' ? 6600 : 5000; reel.dataset.g = m.game; tabs.forEach((t, k) => { t.classList.toggle('on', k === i); t.classList.toggle('done', k < i); t.style.setProperty('--t', ms + 'ms'); });
-    cap.innerHTML = `<p>${GAME[m.game]}</p><h3>${m.t}</h3>`; lands.duel.on = m.game === 'scar'; lands.duelWall.on = m.game === 'wall';
-    if (m.game === 'scar') { if (lands.duel.foeName !== m.who) lands.duel.against(m.who).catch(e => console.error(e)); lands.duel.thoughts = [m]; lands.duel.t0 = performance.now() - (still ? 0 : 700); } else lands.duelWall.t0 = performance.now() - (i >> 1) * 3600 - 300;
+    cap.innerHTML = `<p>${GAME[m.game]}</p><h3>${m.t}</h3>`; lands.duelWall.on = m.game === 'wall';
+    if (m.game === 'scar') { const v = films1[nth(i)], after = films1[nth(i) + 1]; films1.forEach(x => { x.classList.toggle('on', x === v); if (x !== v) x.pause(); }); v.muted = true; v.currentTime = 0; if (!still) v.play().catch(e => console.warn(e.name)); if (after) after.preload = 'auto'; } else lands.duelWall.t0 = performance.now() - (i >> 1) * 3600 - 300;
     if (still) return; if ((await Promise.race([wait(ms), new Promise(r => { cut = () => r('cut'); })])) !== 'cut') next = (i + 1) % NIGHT.length; };
   reel.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; next = +b.dataset.i; if (still) show1(next); else cut?.(); });
-  scene(reel, ({ Display, PlayerShow }) => { show('duel', new Display($('aw-duel'), { who: 'samurai', foe: 'spearman', mode: 'stage', pal: 'red', name: m => ({ CUT: 'Cut', THRUST: 'Lunge', RAISE: 'Raise', PARRY: 'Parry', DODGE: 'Dodge', ENERGY: 'Energy slash' })[m] ?? m, thoughts: [NIGHT[0]], quiet: true, rise: slim ? -0.3 : -0.28, zoom: slim ? 0.96 : 1 })); show('duelWall', new PlayerShow($('aw-wall'), { wide: true })); loop(reel, () => show1(next)); }); }
+  scene(reel, ({ PlayerShow }) => { show('duelWall', new PlayerShow($('aw-wall'), { wide: true })); loop(reel, () => show1(next)); }); }
 
 // ---- the two games, each in its own colour ----
-scene($('games'), ({ Display, PlayerShow }) => { const d = show('scar', new Display($('g-scar'), { who: 'samurai', mode: 'card', pal: 'red', rise: -0.16, zoom: 1.06 })); d.T = { idle: 3.4, go: 1.7, rest: 1.2 }; d.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; /* as at home, never the dark close-up: it looks like an empty box */ show('wall', new PlayerShow($('g-wall'), { wide: true })); });
+near($('games'), () => { for (const [id, file, pic] of [['g-scar', 'samurai', 'art/scar.webp'], ['g-wall', 'wall', 'art/lofi-players.webp']]) { const e = $(id); e.outerHTML = film(file, pic, e.getAttribute('aria-label')); } roll($('games')); });
 scene($('coin'), ({ CoinShow }) => show('coin', new CoinShow($('coin'))));
 
 // ---- the roadmap's scenes: eight agents and one cup, and the servers they'll play on ----

@@ -351,7 +351,7 @@ AGENTS.md   rules for AI agents that work on this code
 - **The free hosting is small:** about 70 active agents a month.
 - **Memory needs the server to keep paying.** If it stopped for months, minds and diaries would run out on Walrus. Skills and records stay on Sui.
 - **Not audited.** Nobody outside the team has checked the contracts, so spend small.
-- **An upgrade takes about half a minute.** It's paid on Sui, then the training is saved on Walrus.
+- **An upgrade takes about half a minute on the network.** It's paid on Sui, then the training is saved on Walrus. The page shows it at once and does the rest behind the screen.
 
 ## Credits
 

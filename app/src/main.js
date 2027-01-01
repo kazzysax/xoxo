@@ -2,7 +2,8 @@
 import * as N from './net.js';
 import { Watch } from './stage3d.js';
 import { sound } from './audio.js';
-import { Display, PlayerShow, clock, calm, FILES } from './world.js';
+import { Display, clock, calm, FILES } from './world.js';
+import { film, films as roll } from './loops.js';
 import { helpOthers, warm, hold } from './load.js';
 import { FACE, SCAR, ME, WALL } from './tiny.js';
 import { idCard, frame } from './card.js';
@@ -118,6 +119,18 @@ const letIn = () => (entering ??= (async () => {
 /** While the server holds him in the lobby for a real opponent (up to a minute), say so and count it down. Gives back the function that ends it. */
 function looking() { startJob('Playing the match', { lobby: true }); return endJob; }
 async function working(line, fn, o) { if (taken()) return null; busy = true; document.body.classList.add('busy'); startJob(line, o); try { return await fn(); } catch (e) { console.error(e); endJob(); if (e.code === 'sui') topUp(e); else toast(e.message || 'That didn\u2019t work. Try again.'); return null; } finally { busy = false; document.body.classList.remove('busy'); endJob(); } }
+/**
+ * What his owner presses is done at once on the screen, and the network's part goes on behind it: nobody waits for Sui, and the next press is welcome. If Sui
+ * refuses, the screen goes back to how it was and says why. x: what the screens count in meanwhile (live.js, expect). cost: the LOFI that leaves his address.
+ */
+function later(a, x, fn, { said = '', cost = 0, bad = 'That didn’t go through, so nothing changed.', done = null } = {}) {
+  const drop = L.expect(a, x), same = () => N.current() === a; L.purse.out += cost; if (said) toast(said); refresh();
+  const no = async words1 => { drop(); await L.again(a).catch(() => {}); if (same()) toast(words1); };
+  void fn().then(r => { if (r === false) return no(bad); drop(); done?.(r); }, async e => { console.error(e); await no(e.message ? `${e.message.replace(/[.]?$/, '.')} ${bad}` : bad); if (same() && e.code === 'sui' && $('arena').hidden && $('best').hidden) topUp(e); })
+    .then(() => freshPurse()).catch(e => console.error(e)).finally(() => { L.purse.out -= cost; if (same()) refresh(); else purseChip(); });
+}
+/** A match goes in with everything he was just given, so that is finished first. */
+const ahead1 = async () => { if (!N.live || !L.behind()) return; startJob('Finishing what you asked for first'); await L.idle(); endJob(); };
 const waiting = () => !door.review && !!door.me && !door.login.live;
 /** The player's own address on Sui, made with his Google login. A tap copies the whole of it. */
 const addressRow = () => (door.me ? `<button type="button" class="addr" data-act="copy" aria-label="Copy your Sui address, ${esc(door.me.address)}"><span><small>Your Sui address</small><b>${shortAddress(door.me.address)}</b></span><em>Copy</em></button>` : door.review ? '<div class="addr"><span><small>Your Sui address</small><b>Made when you log in with Google</b></span></div>' : '');
@@ -163,7 +176,7 @@ const wideMe = matchMedia('(min-width:760px)'), end = () => (wideMe.matches ? '-
 const PIC = { me: a => `stills/me-${a.kind}${end()}`, scar: a => `stills/scar-${N.WHO[fighter(a)]}${end()}`, wall: () => `stills/wall${end()}` };
 const poster = (url, tiny) => `<i class="still" style="background-image:url(${url}),url(${tiny})"></i>`;
 const pictures = to => { const a = N.current(); return to !== 'home' || !a ? null : Promise.race([Promise.all(Object.values(PIC).map(f => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = f(a); }))), new Promise(r => setTimeout(r, 6000))]); };
-const gameCard = (a, id) => { const sc = id === 'scar', w = N.forGame(a, 'lofi-of-wall-street'), n = sc ? a.p.wins + a.p.losses + a.p.draws : w?.played ?? 0, won = sc ? a.p.wins : w?.wins ?? 0; return `<button type="button" class="g ${sc ? 'red' : 'ice'}" data-enter="${id}">${sc ? poster(PIC.scar(a), SCAR[fighter(a)]) : poster(PIC.wall(), WALL)}<canvas class="vivid" id="live-${id}" aria-hidden="true"></canvas><span><b>${GAMES[id]}</b><small>${n ? `${won} won of ${n}` : 'New to him'}</small></span></button>`; };
+const gameCard = (a, id) => { const sc = id === 'scar', w = N.forGame(a, 'lofi-of-wall-street'), n = sc ? a.p.wins + a.p.losses + a.p.draws : w?.played ?? 0, won = sc ? a.p.wins : w?.wins ?? 0; return `<button type="button" class="g ${sc ? 'red' : 'ice'}" data-enter="${id}">${sc ? poster(PIC.scar(a), SCAR[fighter(a)]) : poster(PIC.wall(), WALL)}${film(sc ? N.WHO[fighter(a)] : 'wall', sc ? PIC.scar(a) : PIC.wall())}<span><b>${GAMES[id]}</b><small>${n ? `${won} won of ${n}` : 'New to him'}</small></span></button>`; };
 // ---- playing while his owner is away ----
 const GAMES = { scar: 'Scarblade', wall: 'Lofi of Wall Street' };
 const GI = { scar: '<path d="M5 19l3-3M4 15l5 5M8 16L20 4v4L11 18"/>', wall: '<path d="M4 20h16M6 20v-7h3v7M11 20V8h3v12M16 20V4h3v16"/>' };
@@ -283,8 +296,7 @@ function vHome(a) {
 // ---- inside a game ----
 const PANELS = [['play', 'Duel'], ['teach', 'Teach'], ['skills', 'Skills'], ['record', 'Record'], ['memory', 'Memory']];
 const tabs = (list, on) => `<div class="tabs" style="--n:${list.length}" role="tablist">${list.map(([k, t]) => `<button type="button" role="tab" data-side="${k}" aria-selected="${on === k}">${t}</button>`).join('')}</div>`;
-const loopOf = (file, pic) => `<video class="loop" src="loops/${file}.mp4" poster="${pic}" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-hidden="true"></video>`;
-const inside = (a, title, id, as = '', film1 = '', pic = '') => `<header class="ghead">${film1 && loopOf(film1, pic)}<canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
+const inside = (a, title, id, as = '', film1 = '', pic = '') => `<header class="ghead">${film1 && film(film1, pic)}<canvas class="vivid" id="${id}" aria-hidden="true"></canvas><button type="button" class="backb" data-go="home" aria-label="Back to the games"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div class="gtitle"><h1>${title}</h1>${as ? `<button type="button" class="as" data-go="fighter">${esc(a.name)} fights as the ${esc(as)}<em>Change</em></button>` : `<p class="as">${esc(a.name)} is in</p>`}</div><div class="mind" id="g-mind"></div></header>`;
 /** Which fighter he sends in: ten to choose from, each turned round with a finger. */
 let trying = 0;
 const fightWords = () => `The <b>${N.KINDS[trying]}</b>`;
@@ -330,12 +342,16 @@ const ownSkills = g => `<ul class="own">${OWNSKILLS[g].map(n => `<li>${n}</li>`)
 const panel = name => { const a = N.current(); if (!a) return ''; return name === 'teach' ? panelTeach(a) : name === 'play' ? panelPlay(a) : name === 'day' ? panelDay(a) : name === 'record' ? panelRecord(a) : name === 'memory' ? panelMemory(a) : panelSkills(a); };
 function panelPlay(a) {
   const l = N.left(a), hurt = N.injured(a), H = N.live ? L.live.houses : N.houses(), can = N.canPlay(a), fair = N.live ? null : N.rivalFor(a, null);
-  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, (N.level(h) >= 40 ? 'Tough' : 'Even') + (N.live ? ' · house bot' : ''), h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = now && N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
+  const rows = [['', 'Fair match', N.live ? 'Near his level' : fair.name, null], ...H.map(h => [h.id, h.name, N.live ? `Level ${lvl(h)}, trained ${times(h)}` : N.level(h) >= 40 ? 'Tough' : 'Even', h.kind])], now = rival ? H.find(h => h.id === rival) : fair, last = now && N.matches(a).find(m => m.game === 'scar' && m.rivals[0].name === now.name);
   return `${energyBar(a)}${fillLink(a)}${hurt ? `<p class="hurt">He took a heavy loss. Training earns him no marks for ${backIn(a)} day${backIn(a) > 1 ? 's' : ''}.${!N.live && a.p.medals >= N.RULES.heal ? ` <button type="button" class="link" data-act="heal">Heal him, ${N.RULES.heal} medals</button>` : ''}</p>` : ''}
     <button type="button" class="btn" data-act="watch" ${can ? '' : 'disabled'}>${can ? 'Start the duel' : 'He’s out of energy'}</button>
     <p class="recall">${!now ? '“Somebody near my level, please.”' : last ? `“${last.result === 'won' ? `I beat ${esc(now.name)}` : last.result === 'lost' ? `${esc(now.name)} beat me` : `${esc(now.name)} and I drew`}, ${Math.max(...last.scores)} to ${Math.min(...last.scores)}.”` : `“I’ve never met ${esc(now.name)}.”`}</p>
-    <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(now ? rival ?? '' : '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>`;
+    <div class="versus">${rows.map(([id, n, t, k]) => `<button type="button" data-rival="${id}" aria-pressed="${(now ? rival ?? '' : '') === id}">${k === null ? '<span class="any"><svg><use href="#mk"/></svg></span>' : face(k)}<b>${esc(n)}</b><small>${esc(t)}</small></button>`).join('')}</div>${N.live ? `<p class="fine">These are our house agents. A level is a rival’s average skill here, and ${esc(a.name)} is level ${lvl(a.p)}. House agents never buy, never train and never go up, so level 0 stays level 0.</p>` : ''}`;
 }
+/** A rival's level in this game: the average of his skills, boosters counted in. The network pairs by the same number. */
+const lvl = x => Math.floor(x.marks.reduce((s, v, k) => s + v + (x.boost?.[k] ?? 0), 0) / x.marks.length);
+/** How often a house agent was trained before the launch. Nobody trains him since. */
+const times = h => { const n = L.SCHOOLED[h.general?.[0]] ?? 1; return n === 1 ? 'once' : `${n} times`; };
 /** What he did on his own: one line a turn, each with what it earned. */
 function panelDay(a) {
   if (dayReport?.id !== a.id) return '';
@@ -359,11 +375,11 @@ function panelSkills(a, g = 'scar') {
   const p = a.p, top = o?.top ?? N.OWN.ceiling, ups = lofiOn() && o?.ups > 0, price = markPrice(g), lifted = a.yeti > Date.now();
   const bars = names.map((s, k) => {
     const m = t.marks[k], b = t.boost[k], y = lifted ? Math.max(0, Math.min(100, Math.floor((m + b) * 12 / 10)) - m - b) : 0;
-    return `<li><span>${s}</span><i style="--m:${Math.min(1, m / top)};--b:${b / top};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}${y ? `<small class="y">+${y}</small>` : ''}</em>${boosting && price ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${t.returning ? 'disabled' : ''}>Boost</button>` : ups ? (job?.g === g && job.k === k ? `<button type="button" class="going" disabled aria-label="${s} is going up">+1</button>` : `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>`) : ''}</li>`;
+    return `<li${t.saving?.has(k) ? ' class="saving"' : ''}><span>${s}</span><i style="--m:${Math.min(1, m / top)};--b:${b / top};"><u></u><u class="boost"></u></i><em>${m}${b ? `<small>+${b}</small>` : ''}${y ? `<small class="y">+${y}</small>` : ''}</em>${boosting && price ? `<button type="button" data-ask="${k}" aria-label="Boost ${s}" ${t.returning ? 'disabled' : ''}>Boost</button>` : ups ? `<button type="button" data-up="${k}" aria-label="Raise ${s} by one for 1 LOFI">+1</button>` : ''}</li>`;
   }).join('');
   const boosted = t.boost.reduce((x, y) => x + y, 0), ret = t.returning;
   const lofi = `<h3>His skills here</h3><p class="fine">They stay in ${GAMES[g]}.${!ups ? '' : ` Raise one by one for 1 LOFI. Half is burnt, half pays for his memory on Walrus. ${t.out ? 'He joins with his first match or training here.' : t.left ? `${t.left} left today.` : 'No more today.'}`}${lifted ? ' His Mystic Yeti adds the blue ones.' : ''}</p>
-    <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>
+    <ul class="bars${boosting ? ' boosting' : ''}">${bars}</ul>${t.saving?.size ? '<p class="fine" role="status">Sui is writing it down. You can go on.</p>' : ''}
     ${!lofiOn() || !price ? '' : `<h3>Boosters</h3><p class="fine">One booster adds one mark for ${price} LOFI. It’s lent, not spent: take it out and your LOFI is back in 3 days. $50 is the most in one game.${boosted ? ` He has ${boosted} here.` : ''}${g === 'scar' ? ' They count most on the two skills of a combo he owns.' : ''}</p>
     <button type="button" class="btn line" data-act="boosting">${boosting ? 'Done' : 'Use boosters'}</button>${boosted ? `<button type="button" class="link" data-act="back">Take all ${boosted} back</button>` : ''}`}
     ${ret ? `<button type="button" class="btn line" data-act="collect" ${N.now() < ret.readyAt ? 'disabled' : ''}>${ret.amount} LOFI returns ${new Date(ret.readyAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</button>` : ''}
@@ -470,7 +486,7 @@ const settled = () => view === 'home' ? null : Promise.race([ // home has its st
 const cover = to => { hold.on = true; return boot.cover(async step => { await pictures(to); step(0.35); await breathe(); go(to); step(0.6); await settled(); step(1); hold.on = false; }); };
 const enter = to => (N.current() ? cover(to) : go('login'));
 /** His LOFI in the header. For real it is what his own address on Sui holds, read again whenever he moves about; the review copy has a practice sum. */
-const real = () => !door.review && !!door.me, held = () => (real() ? L.purse.n : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
+const real = () => !door.review && !!door.me, held = () => (real() ? Math.max(0, L.purse.n - L.purse.out) : N.state.lofi), purseKnown = () => !real() || L.purse.state === 'known';
 function purseChip(a = N.current()) {
   const p = $('purse'); p.hidden = !(a || real()); if (p.hidden) return;
   p.innerHTML = `${coin}<b>${purseKnown() ? short(held()) : L.purse.state === 'failed' ? '?' : '\u2026'}</b> <span>LOFI</span>`; p.setAttribute('aria-label', purseKnown() ? `You have ${held().toLocaleString('en')} LOFI` : 'Your LOFI');
@@ -518,13 +534,11 @@ function render() {
   if (view === 'fighter') { const d = live('fight-live', { light: true, who: N.WHO[trying], mode: 'stage', pal: 'red', drag: true, quiet: true, thoughts: [], rise: innerWidth >= 760 ? -0.34 : -0.22, zoom: innerWidth >= 760 ? 1.25 : 0.96 }); still1(d); ahead(); }
   if (view === 'home') {
     still1(live('me-live', { who: agentOf(a.kind), mode: 'stage', pal: 'night', drag: true, quiet: true, thoughts: [], down: true, zoom: innerWidth >= 760 ? 1.04 : 0.98, rise: 0, tip: 0.5 }));
-    const sc = live('live-scar', { light: true, who: N.WHO[fighter(a)], mode: 'card', pal: 'red', rise: -0.16 }); sc.T = { idle: 3.4, go: 1.7, rest: 1.2 }; sc.AT = { idle: 0, go: 3.4, rest: 5.1, end: 6.3 }; // never the dark close-up here: it looks like an empty box
-     shows['live-wall'] = new PlayerShow($('live-wall')); shows['live-wall'].ready.catch(e => console.error(e));
   }
   if (view === 'scar') { shows.muse = new Muse(new Mind($('g-mind'), a.name, null, true), thoughts(a)); if (side === 'teach') teach3(a); else $('g-mind').classList.remove('off'); rivalsIn(); }
   if (view === 'wall' && !N.live) openWall(a, playing).catch(e => { console.error(e); toast('The game didn’t load. Check your connection and try again.'); go('home'); });
   if (view === 'away') reelShow(a);
-  wakeFaces($('app'));
+  wakeFaces($('app')); roll($('app'));
 }
 /** What goes through his mind, under his picture: words only, so it costs a phone nothing. */
 class Muse {
@@ -541,7 +555,15 @@ const untaught = () => { shows.versus?.close(); delete shows.versus; $('versus')
 const allMoves = (v, id = 'versus') => v.ready.then(() => warm([v.who, v.foeName].map(w => `fighters/${w}.glb`))).then(() => { if (shows[id] === v) return v.full(); }).catch(e => console.error(e));
 /** The house rivals join the list when they've been read. */
 const rivalsIn = () => { if (N.live && !L.live.houses.length) L.live.ready?.then(() => { if (view === 'scar' && side === 'play' && L.live.houses.length) refresh(); }); };
-function refresh() { if (view === 'home') render(); else if (view === 'scar') { $('panel').innerHTML = panel(side); } else if (view === 'wall' && N.live) { $('panel').innerHTML = panelTable(N.current()); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' || open === 'nfts' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
+/** At home only his numbers change: his 3D and the films stay as they are. */
+function homeNumbers(a) {
+  const u = document.querySelector('.mine .under'); if (!a || !u) return render(); const t = document.createElement('template'); t.innerHTML = vHome(a); const now1 = t.content;
+  for (const s of ['.power', '#line']) { const x = u.querySelector(s), y = now1.querySelector(s); if (x && y && x.outerHTML !== y.outerHTML) x.replaceWith(y); }
+  const b = u.querySelector('.btn'), c = now1.querySelector('.under .btn'); if (b && c && b.outerHTML !== c.outerHTML) b.replaceWith(c);
+  const l = u.querySelector('[data-act=fill]'), m = now1.querySelector('[data-act=fill]'); if (l && !m) l.hidden = true; else if (!l && m) u.querySelector('.power').after(m);
+  const old = $$('.cards .g small'), fresh1 = now1.querySelectorAll('.cards .g small'); old.forEach((x, i) => { if (fresh1[i]) x.textContent = fresh1[i].textContent; });
+}
+function refresh() { if (view === 'home') homeNumbers(N.current()); else if (view === 'scar') { $('panel').innerHTML = panel(side); } else if (view === 'wall' && N.live) { $('panel').innerHTML = panelTable(N.current()); } if (open && $('sheet').open) $('sheet-body').innerHTML = open === 'about' ? about() : open === 'diary' ? diary() : open === 'purse' ? purseSheet() : open === 'send' || open === 'nfts' ? $('sheet-body').innerHTML : panel(open); if (open === 'about') card(N.current(), 'card4'); purseChip(); }
 
 // ---- sheets ----
 function sheet(title, body, name = null) { shows.card4?.close(); delete shows.card4; open = name; $('sheet-title').textContent = title; $('sheet-body').innerHTML = body; if (!$('sheet').open) $('sheet').showModal(); $('sheet').scrollTop = 0; wakeFaces($('sheet')); }
@@ -581,7 +603,7 @@ async function setLimit(a, text) {
 }
 /** He works out what to buy and buys it. Quietly when he starts on it himself. */
 async function choosing(a, alone = false) {
-  const name = (g, k) => skillsOf(g)[k], c = await working('He’s trying boosters in private matches', () => L.decide(a, (step, g, k, n) => { if (job) { job.line = step === 'think' ? `He’s trying boosters in ${GAMES[g]}` : `Buying +${n} ${name(g, k)}`; showJob(); } })); if (!c) return void freshAllow(a);
+  const name = (g, k) => skillsOf(g)[k], c = await L.decide(a, (step, g, k, n) => { if (!alone) toast(step === 'think' ? `He’s trying boosters in ${GAMES[g]}. You can go on.` : `Buying +${n} ${name(g, k)}.`); }).catch(e => { if (alone) return void console.error(e); return sorry(e); }); if (!c) return void freshAllow(a);
   if (c.got.length) { words = { id: a.id, line: `I bought ${c.got.map(x => `+${x.n} ${name(x.g, x.k)}`).join(' and ')}.` }; toast(words.line); } else if (!alone) toast(c.tried ? 'None of them won him more, so he kept your LOFI.' : 'He has nothing to buy right now.');
   freshPurse(); refresh(); await freshAllow(a);
 }
@@ -614,7 +636,7 @@ function watchNow(a, m) {
   const foes = m.seats.filter(s => !s.mine).map(({ name, house, kind }) => ({ name, house, kind })), told = { rivals: foes };
   if (m.game === 'scar') {
     const { rec, scores } = N.fresh(m); endJob(); now = { game: 'scar', open: true };
-    openArena(rec, { live: true, waits: true, me: m.seat, won: rec.win === m.seat, lost: rec.win === 1 - m.seat, scores: m.seat ? [...scores].reverse() : scores, rival: foes[0] }); flag(told, 6000); return;
+    openArena(rec, { live: true, waits: true, me: m.seat, levels: [m.seats[m.seat], m.seats[1 - m.seat]].map(lvl), won: rec.win === m.seat, lost: rec.win === 1 - m.seat, scores: m.seat ? [...scores].reverse() : scores, rival: foes[0] }); flag(told, 6000); return;
   }
   endJob(); const mine = (now = { game: m.game, open: true });
   void (async () => { try { await bestPlayer(); $('best').hidden = false; clock.paused = true; await films.open({ game: 'lofi-of-wall-street', seats: m.seats.map(s => ({ ...s, mind: N.b64(s.mind) })), seed: m.seed }, { full: true }); films.title.textContent = 'Live match'; flag(told, 6000); } catch (e) { console.error(e); if (mine.open) closeBest(); } })();
@@ -640,7 +662,7 @@ function afterHighlight(r) {
 const showingNames = () => [N.current()?.name ?? 'Echo'];
 function verdict() {
   const v = $('verdict'), r = showing; if (!r) return; if (r.hl) return afterHighlight(r); const full = !r.replay;
-  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}${r.waits ? '<p class="fine">Writing the result on Sui and his memory on Walrus.</p>' : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
+  v.innerHTML = `<h2 class="slam ${r.won ? 'good' : r.lost ? 'bad' : ''}">${r.won ? 'Victory' : r.lost ? 'Defeat' : 'A draw'}</h2><div class="vcard"><div class="score2"><b class="${r.scores[0] >= r.scores[1] ? 'hi' : ''}">${r.scores[0]}</b><span>${esc(showingNames()[0])}</span><i>health left</i><b class="${r.scores[1] > r.scores[0] ? 'hi' : ''}">${r.scores[1]}</b><span>${esc(r.rival.name)}</span></div>${r.levels ? `<p class="fine">${esc(showingNames()[0])} is level ${r.levels[0]}. ${esc(r.rival.name)} is level ${r.levels[1]}${r.rival.house ? ', one of our house agents' : ', another player’s agent'}.</p>` : ''}${full && r.page ? `<div class="gains">${gains(r).replaceAll('+', '<i>+</i>')}</div><div class="page"><small>Page ${r.page.number}, ${N.live ? 'saved to his memory on Walrus' : 'in his diary'}</small><p>“${esc(r.page.why ?? r.page.words)}”</p></div>` : ''}${r.waits ? '<p class="fine">Writing the result on Sui and his memory on Walrus.</p>' : ''}<button type="button" class="btn" id="done">${backTo()}</button></div>`;
   v.hidden = false; $('skip').hidden = true; $('arena').classList.add('over'); $('done').onclick = closeArena; $('done').focus();
 }
 function shutArena() { unflag(); if (now?.open) { now.open = false; startJob('Writing the result'); } watch?.close(); $('arena').hidden = true; $('arena').classList.remove('over', 'hl'); $('hlcap')?.remove(); document.body.classList.remove('fighting'); clock.paused = false; }
@@ -649,10 +671,10 @@ function closeArena() { const past = showing?.match; shutArena(); showing = null
 
 // ---- doing ----
 /** What needs nothing from the network works also while he is busy. */
-const FREE = new Set(['copy', 'shut', 'boosting', 'fill', 'again', 'purse', 'nfts', 'login', 'limit']);
+const FREE = new Set(['copy', 'shut', 'boosting', 'fill', 'again', 'purse', 'nfts', 'login', 'limit']), BEHIND = new Set(['away', 'dofill', 'empty', 'back', 'collect']); // these go on behind the screen, also while he is in a match
 async function act(name) {
   if (name === 'fightas') { L.dress(N.current(), trying); if (!N.live) N.save(); return enter('scar'); }
-  if (!FREE.has(name) && taken()) return;
+  if (!FREE.has(name) && !(N.live && BEHIND.has(name)) && taken()) return;
   if (name === 'google') return logIn();
   if (name === 'copy') { try { await navigator.clipboard.writeText(door.me.address); toast('Address copied.'); } catch { toast(door.me.address); } return; }
   if (name === 'purse') return $('purse').click();
@@ -667,38 +689,40 @@ async function act(name) {
   if (name === 'login') { $('sheet').close(); return go('login', { force: true }); }
   const a = N.current(); if (!a) return go('login');
   if (name === 'shut') return closeArena();
-  if (name === 'away' && N.live) { const on = !N.awayOf(a).on; if (!await working(on ? 'Telling him to play' : 'Telling him to wait', () => L.away(a, { on }))) return; document.querySelector('.awaybox').outerHTML = awayBox(a); return toast(on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
+  if (name === 'away' && N.live) { const on = !N.awayOf(a).on; return later(a, { on: x => { x.away = { ...N.awayOf(x), on }; } }, () => L.away(a, { on }), { bad: on ? 'He still waits for you.' : 'He still plays while you’re away.', said: on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.' }); }
   if (name === 'away') { const w = N.awayOf(a); w.on = !w.on; N.save(); const e = document.querySelector('.awaybox'); e.outerHTML = awayBox(a); document.querySelector('.awaybox .sw').focus({ preventScroll: true }); return toast(w.on ? 'He’ll play when you leave, and tell you when you’re back.' : 'He’ll wait for you.'); }
   if (name === 'fill') { const no = N.filled(a) ? 'You’ve done that today.' : purseKnown() && held() < N.FILL ? 'You have ' + (held() || 'no') + ' LOFI.' : ''; return sheet('Fill his energy', `<i class="lc big" aria-hidden="true"></i><p>${N.live ? 'He gets a full bar of 100 beside his own for 10 LOFI, once a day. That LOFI is burnt. He uses it when his own runs out, and those matches don’t move his core skills.' + (L.onRequest() ? ' Sui’s own small fee comes from your address.' : '') : 'His bar goes to 100 for 10 LOFI, once a day. That LOFI is burnt.'}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-act="dofill" ${no ? 'disabled' : ''}>Fill it for 10 LOFI</button>`); }
-  if (name === 'dofill' && N.live) { $('sheet').close(); if (await working('Burning 10 LOFI for a full bar', () => L.fill(a))) { toast('He has a full bar to use.'); freshPurse(); render(); } return; }
-  if (name === 'empty') { if (await working('Taking your LOFI back', () => L.empty(a))) { toast('It’s back at your address.'); freshPurse(); refresh(); freshAllow(a); } return; }
+  if (name === 'dofill' && N.live) { $('sheet').close(); return later(a, { on: x => { x.bought = N.ENERGY.full; x.filled = Math.floor(Date.now() / 86_400_000); } }, () => L.fill(a), { said: 'He has a full bar to use.', cost: N.FILL, bad: 'His energy is as it was.' }); }
+  if (name === 'empty') { return later(a, { on: x => { x.pocket = 0; if (x.budget) x.budget = { ...x.budget, has: 0, may: 0 }; } }, () => L.empty(a), { said: 'It’s on its way to your address.', bad: 'He still holds it.', done: () => { toast('Your LOFI is back at your address.'); void freshAllow(a); } }); }
   if (name === 'limit') return a.budget && sheet('What he may spend', limitSheet(a));
   if (name === 'choose') return choosing(a);
   if (name === 'dofill') { tryIt(() => N.fill(a)); $('sheet').close(); return render(); }
   if (name === 'heal') { N.heal(a); words = null; say('I’m back on my feet.'); return render(); }
   if (name === 'again') { again = true; return refresh(); }
   if (name === 'boosting') { boosting = !boosting; return refresh(); }
-  if (name === 'back' && N.live) { if (await working('Asking for his boosters back', () => L.askBack(a, inGame()))) { toast('Boosters are on their way back. 3 days.'); refresh(); } return; }
-  if (name === 'collect' && N.live) { if (await working('Bringing your LOFI home', () => L.collect(a, inGame()))) { toast('It’s back at your address.'); freshPurse(); refresh(); } return; }
+  if (name === 'back' && N.live) { const g = inGame(), sum = (L.part(a, g)?.boost ?? []).reduce((x, y) => x + y, 0); return later(a, { g, home: { amount: sum * markPrice(g), readyAt: Date.now() + 3 * 86_400_000 } }, () => L.askBack(a, g), { said: 'Boosters are on their way back. 3 days.', bad: 'His boosters are still with him.' }); }
+  if (name === 'collect' && N.live) { const g = inGame(); return later(a, { g, got: true }, () => L.collect(a, g), { said: 'It’s on its way to your address.', bad: 'It’s still waiting for you here.', done: () => toast('Your LOFI is back at your address.') }); }
   if (name === 'back') { N.askBack(a); toast('Boosters are on their way back. 3 days.'); return refresh(); }
   if (name === 'collect') { N.collect(a); return refresh(); }
   busy = true; document.body.classList.add('busy');
   try {
     if (name === 'own') {
-      say('On it.'); await breathe(); const log = N.live ? await liveDay(a) : tryIt(() => N.ownDay(a)); if (!log?.length) return;
+      await ahead1(); say('On it.'); await breathe(); const log = N.live ? await liveDay(a) : tryIt(() => N.ownDay(a)); if (!log?.length) return;
       dayReport = { id: a.id, log, fresh: !still }; const w = log.filter(r => r.won).length, f = log.filter(r => r.kind === 'match').length;
       words = { id: a.id, line: f ? `I fought ${f} and won ${w}.` : 'I trained. It’s in my diary.' }; if (view !== 'home') return refresh(); render(); openPanel('day');
+    } else if (name === 'solo' && N.live && N.left(a).session) {
+      later(a, { on: x => { x.p.ownToday = 1; } }, () => L.train(a, { mentor: 'best' }), { said: 'He’s training. You can go on.', bad: 'He hasn’t trained yet.', done: r => { words = { id: a.id, line: `I trained and won ${r.wins} of ${r.duels}.` }; toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); } });
     } else if (name === 'teach' || name === 'solo') {
       const paid = !N.left(a).session; if (N.live) startJob('He\u2019s practising'); else toast('He’s practising'); await breathe();
       const lesson = name === 'teach' ? { when: N.FACTS.indexOf(when), move: N.MOVES.indexOf(move) } : null, r = N.live ? await L.train(a, { lesson, paid, mentor: name === 'solo' && !paid ? 'best' : null }).finally(endJob).catch(sorry) : tryIt(() => N.train(a, { lesson, paid })); if (!r) return;
       if (lesson && !still && $('panel')) await tally(r.taught); lastLesson = { id: a.id, r }; again = false; words = { id: a.id, line: lesson ? (r.taught.kept ? 'That one works. I’m keeping it.' : 'I tried it and won less. I left it.') : `I trained and won ${r.wins} of ${r.duels}.` };
       if (name === 'solo') toast(`Trained. ${r.marked.map(k => '+1 ' + N.SKILLS[k]).join(', ') || 'No marks this time'}.`); refresh();
     } else if (name === 'table') {
-      const stop = looking(), r = await L.play(a, 'wall', null, m => watchNow(a, m)).finally(stop).catch(sorry); if (now) return written(a, r); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; const here = view === 'wall' && !$('sheet').open; if (here || view === 'home') render(); toast(r.entry.words); if (here) setTimeout(() => showChain(a, r.entry, true), 0);
+      await ahead1(); const stop = looking(), r = await L.play(a, 'wall', null, m => watchNow(a, m)).finally(stop).catch(sorry); if (now) return written(a, r); if (!r) return; words = { id: a.id, line: r.won ? 'I won at the table.' : 'I’ll do better at the next table.' }; const here = view === 'wall' && !$('sheet').open; if (here || view === 'home') render(); toast(r.entry.words); if (here) setTimeout(() => showChain(a, r.entry, true), 0);
     } else if (name === 'tabletrain') {
-      startJob('He\u2019s practising'); const r = await L.train(a, { game: 'wall', mentor: 'best' }).finally(endJob).catch(sorry); if (!r) return; toast(`He won ${r.wins} of ${r.duels} practice matches.`); refresh();
+      later(a, { on: x => { const w = x.games['lofi-of-wall-street']; if (w) w.today = 1; } }, () => L.train(a, { game: 'wall', mentor: 'best' }), { said: 'He’s training here. You can go on.', bad: 'He hasn’t trained here yet.', done: r => toast(`He won ${r.wins} of ${r.duels} practice matches.`) });
     } else if (name === 'watch') {
-      if (N.live) { if (rival) startJob('Playing the match'); else looking(); warm([`fighters/${N.WHO[fighter(a)]}.glb`]).catch(() => {}); } const r = N.live ? await L.play(a, 'scar', rival, m => watchNow(a, m)).finally(endJob).catch(sorry) : tryIt(() => N.duel(a, rival)); if (now) return written(a, r); if (!r) return; if (N.live && (view !== 'scar' || $('sheet').open)) { words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); return refresh(); } if (N.live) { startJob('Opening the fight'); await L.tape(r.entry).catch(e => console.error(e)).finally(endJob); if (view !== 'scar') { toast(r.entry.words); return refresh(); } try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
+      await ahead1(); if (N.live) { if (rival) startJob('Playing the match'); else looking(); warm([`fighters/${N.WHO[fighter(a)]}.glb`]).catch(() => {}); } const r = N.live ? await L.play(a, 'scar', rival, m => watchNow(a, m)).finally(endJob).catch(sorry) : tryIt(() => N.duel(a, rival)); if (now) return written(a, r); if (!r) return; if (N.live && (view !== 'scar' || $('sheet').open)) { words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); return refresh(); } if (N.live) { startJob('Opening the fight'); await L.tape(r.entry).catch(e => console.error(e)).finally(endJob); if (view !== 'scar') { toast(r.entry.words); return refresh(); } try { r.rec = N.replay(a, r.entry); } catch (e) { console.error(e); words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : `${r.rival.name} beat me.` }; toast(r.entry.words); render(); return setTimeout(() => showChain(a, r.entry, true), 0); } } words = { id: a.id, line: r.won ? `I beat ${r.rival.name}.` : r.lost ? `${r.rival.name} beat me. I’ll study that one.` : `${r.rival.name} and I drew.` }; openArena(r.rec, r);
     }
   } finally { busy = false; document.body.classList.remove('busy'); comeBack(); if (!N.kept) toast('This browser won’t save. He will be gone when you close the page.'); }
 }
@@ -725,8 +749,8 @@ document.addEventListener('click', e => {
   if (d.go) { if ($('sheet').open) $('sheet').close(); return view === 'land' ? cover(d.go) : go(d.go); }
   if (d.step) return choose(pick + +d.step);
   if (d.fstep) return tryOn(trying + +d.fstep); if (d.fight !== undefined) return tryOn(+d.fight);
-  if (d.up !== undefined) { const k = +d.up, a = N.current(), none = purseKnown() && held() + (a.pocket ?? 0) < 1, no = none ? 'You have no LOFI yet.' : N.live ? L.cantRaise(a, k, inGame()) ?? '' : !N.upsLeft(a) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI. Half is burnt, and half pays for his memory on Walrus.${andSui('upgrade') ? ` Sui takes ${L.cost('upgrade')} SUI for the work. If it fails, that comes back to you.` : ''}${N.live ? ' He trains for it, which takes a minute, and it starts his next 7 days.' : ''}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI${andSui('upgrade')}</button>`); }
-  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); if (taken()) return; const g = inGame(), nm = skillsOf()[k], run = working(`Training his ${nm}`, () => L.raise(a, k, g), { g, k }); refresh(); return void run.then(up => { if (up === null) return void L.again(a).then(refresh, () => {}); toast(up ? `+1 ${nm}.` : 'It gave him nothing this time, so your LOFI is still with him.'); freshPurse(); refresh(); }); }
+  if (d.up !== undefined) { const k = +d.up, a = N.current(), none = purseKnown() && held() + (a.pocket ?? 0) < 1, no = none ? 'You have no LOFI yet.' : N.live ? L.cantRaise(a, k, inGame()) ?? '' : !N.upsLeft(a) ? 'He’s had both of today’s upgrades here.' : ''; return sheet(`Raise ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>It goes up by one for 1 LOFI. Half is burnt, and half pays for his memory on Walrus.${andSui('upgrade') ? ` Sui takes ${L.cost('upgrade')} SUI for the work. If it fails, that comes back to you.` : ''}${N.live ? ' Sui writes it down behind the screen, so you can go on.' : ''}${no ? ' ' + no : ''}</p><button type="button" class="btn" data-doup="${k}" ${no ? 'disabled' : ''}>Raise it for 1 LOFI${andSui('upgrade')}</button>`); }
+  if (d.doup !== undefined && N.live) { const a = N.current(), k = +d.doup; $('sheet').close(); const g = inGame(), nm = skillsOf()[k], no = L.cantRaise(a, k, g); if (no) return toast(no); const to = L.part(a, g).marks[k] + 1; return later(a, { g, up: k, to }, () => L.raise(a, k, g), { said: `+1 ${nm}.`, cost: Math.max(0, 1 - (a.pocket ?? 0)), bad: `His ${nm} stays at ${to - 1}, and your LOFI is still yours.` }); }
   if (d.doup !== undefined) { tryIt(() => N.upgrade(N.current(), +d.doup)); $('sheet').close(); return refresh(); }
   if (d.pick !== undefined) return choose(+d.pick);
   if (d.open) return openPanel(d.open);
@@ -739,11 +763,11 @@ document.addEventListener('click', e => {
   if (d.wallet) { sendNote('Open your wallet and allow XOXO to see your address.'); return void W.connect(door.me.address, d.wallet).then(look, e => { console.error(e); sendNote(/reject|denied|clos|cancel/i.test(e?.message ?? '') ? 'Nothing was connected.' : e?.message || 'The wallet didn’t answer. Try again.'); }); }
   if (d.ask !== undefined && N.live) { const a = N.current(), k = +d.ask, g = inGame(), o = L.live.own[g], on = L.part(a, g)?.boost ?? []; if (!on.length) return toast('He joins this game with his first match or training here.'); const room = Math.min(o.each - on[k], o.most - on.reduce((x, y) => x + y, 0)), cost = o.price, lots = [1, 5, 15].filter(n => n <= room), dear = n => purseKnown() && held() < n * cost;
     return sheet(`Boost ${skillsOf()[k]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark is ${cost} LOFI. It’s lent, not spent: take the boosters out and the LOFI comes back after 3 days. $50 is the most in one game.${N.live && L.onRequest() ? ' Sui’s own small fee comes from your address.' : ''}${purseKnown() ? ` You have ${held().toLocaleString('en')} LOFI.` : ''}${!lots.length ? ' He can’t carry more here.' : dear(1) ? ` You need ${(cost - Math.floor(held())).toLocaleString('en')} more for one.` : ''}</p>${lots.length && dear(1) ? '<button type="button" class="btn" data-act="purse">Get LOFI</button>' : ''}${lots.map(n => `<button type="button" class="btn${n === 1 ? '' : ' line'}" data-boost="${k}" data-marks="${n}" ${dear(n) ? 'disabled' : ''}>+${n} for ${(n * cost).toLocaleString('en')} LOFI</button>`).join('')}`); }
-  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); if (taken()) return; return void working(`Lending ${(n * markPrice()).toLocaleString('en')} LOFI`, () => L.boost(a, k, n, g)).then(x => { if (!x) return; toast(`+${n} booster${n > 1 ? 's' : ''} on ${nm}.`); freshPurse(); refresh(); }); }
+  if (d.boost !== undefined && N.live) { const a = N.current(), k = +d.boost, n = +d.marks, g = inGame(), nm = skillsOf()[k]; $('sheet').close(); return later(a, { g, add: k, to: (L.part(a, g)?.boost[k] ?? 0) + n }, () => L.boost(a, k, n, g), { said: `+${n} booster${n > 1 ? 's' : ''} on ${nm}.`, cost: n * markPrice(g), bad: `No booster went on his ${nm}, and your LOFI is still yours.` }); }
   if (d.ask !== undefined) return sheet(`Boost ${N.SKILLS[+d.ask]}`, `<i class="lc big" aria-hidden="true"></i><p>One booster mark for ${N.PRICE.boost} LOFI. You have ${N.state.lofi.toLocaleString('en')}. Take the booster out and the LOFI comes back after 3 days.</p><button type="button" class="btn" data-boost="${d.ask}" ${N.state.lofi < N.PRICE.boost ? 'disabled' : ''}>Boost for ${N.PRICE.boost} LOFI</button>`);
   if (d.boost !== undefined) { tryIt(() => N.boost(N.current(), +d.boost)); $('sheet').close(); return refresh(); }
   if (d.hl) return openMatch(d.hl); if (d.full) return openMatch(d.full, true);
-  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live && taken()) return; if (N.live) return void working('Telling him', () => L.away(a, { games: want })).then(x => { if (x) b.setAttribute('aria-pressed', x.games[d.away]); }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
+  if (d.away) { const a = N.current(), g = N.awayOf(a).games; if (g[d.away] && Object.values(g).filter(Boolean).length === 1) return toast('He needs at least one game.'); const want = { ...g, [d.away]: !g[d.away] }; if (N.live) return later(a, { on: x => { x.away = { ...N.awayOf(x), games: want }; } }, () => L.away(a, { games: want }), { bad: 'His games are as they were.' }); g[d.away] = !g[d.away]; N.save(); b.setAttribute('aria-pressed', g[d.away]); return; }
   if (d.only) { only = d.only; const e = document.querySelector('.alist'), t = document.createElement('div'); t.innerHTML = vAway(N.current()); e.replaceWith(t.querySelector('.alist')); document.querySelector(`[data-only=${only}]`)?.focus({ preventScroll: true }); return; }
   if (d.agent) { const was = N.current(); if (was && was.id !== d.agent) N.leave(was); N.state.current = d.agent; fresh.clear(); N.save(); $('sheet').close(); words = lastLesson = dayReport = null; return go('home'); }
   switch (b.id) {

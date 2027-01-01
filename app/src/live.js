@@ -32,7 +32,7 @@ export async function sync() {
   N.state.agents = list; N.state.current = list.some(a => a.id === was) ? was : list[0]?.id ?? null; return N.current();
 }
 /** One agent read again after he played or trained. The object stays the same one, so the screens keep hold of him. */
-export async function again(a, whole = false) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e, whole ? null : a), look = a.look; for (const k of Object.keys(a)) delete a[k]; return Object.assign(a, b, look !== undefined && { look }); }
+export async function again(a, whole = false) { const e = live.login.me.agents.find(x => x.agent === a.chain.agent) ?? a.chain; const b = await shape(e, whole ? null : a), look = a.look; for (const k of Object.keys(a)) delete a[k]; Object.assign(a, b, look !== undefined && { look }); for (const x of soon.get(a.id) ?? []) x.on?.(a); return a; }
 
 const TITLE = { decided: 'What decided it', swing: 'The big swing', turn: 'The turn', comeback: 'The comeback', end: 'The end', finish: 'The finish' };
 function entry(m) {
@@ -60,11 +60,25 @@ async function shape(e, old = null) {
 }
 /** The network writes about him; on his own screens he speaks for himself. */
 const own = t => t.replace(/\bHe\b(?= (beat|drew|won|tried|practised|came|trained|lost))/g, 'I').replace(/\bbeat him\b/g, 'beat me').replace(/You showed him/g, 'You showed me').replace(/\bhe (won|tried|kept|left)\b/g, 'I $1');
+/** How often each kind of house agent was trained before the launch, by his core skills (chain/tools/launch-steps.mjs). */
+export const SCHOOLED = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 };
 /** The house agents he can pick as a rival in Scarblade. */
 async function houses() {
   const p = P(), book = BOOK.scar, all = await Promise.all((live.login.net.agents.house ?? []).slice(0, 24).map(async h => { const [a, g] = await Promise.all([p.agents.agent(h.agent), p.agents.progress(h.agent, book)]).catch(() => []); if (!g) return null; const mind = Buffer.from(new Uint8Array(await p.files.get(g.mind))); return { id: h.agent, mind, unlocks: num(g.unlocks), name: h.name, kind: num(h.kind), general: a.general.map(num), marks: g.marks.map(num), boost: g.boost.map(num), house: true, p: { marks: g.marks.map(num), boost: g.boost.map(num) } }; }));
   live.houses = all.filter(Boolean); N.setHouses(live.houses);
 }
+
+// ---- one after the other, behind the screen ----
+/**
+ * What his owner has asked for and Sui hasn't written yet. The screens count it in at once, so nobody waits for the network to go on; when Sui has it, or refuses it, the
+ * truth takes its place. Each: { g, up, to } a skill on its way up, { g, add, to } boosters on their way, { g, home } boosters leaving, { g, got } LOFI coming home, and `on(a)` for the rest.
+ */
+const soon = new Map();
+export function expect(a, x) { const l = soon.get(a.id) ?? []; soon.set(a.id, l); l.push(x); x.on?.(a); return () => { const i = l.indexOf(x); if (i >= 0) l.splice(i, 1); }; }
+/** Sui takes one signature of an owner at a time, and the server one job for an agent at a time. So everything waits its turn here, and nothing on the screen has to. */
+let tail = Promise.resolve(), line = 0;
+const turn = fn => (...x) => { line++; const p = tail.then(() => fn(...x)).finally(() => { line--; }); tail = p.catch(() => {}); return p; };
+export const behind = () => line, idle = () => tail;
 
 // ---- what he does ----
 export async function create(name, kind) { const r = await P().create({ name, kind }); for (let i = 0; i < 3; i++) try { await P().away(r.agent, { on: false }); break; } catch (e) { console.error(e); await new Promise(z => setTimeout(z, 1500)); } await live.login.refresh(); await sync(); const a = N.mine().find(x => x.chain.agent === r.agent) ?? N.current(); N.state.current = a.id; return a; }
@@ -107,7 +121,7 @@ async function paired(a, game, from, look) {
   return null;
 }
 /** One match on the network. Gives back what the screens show after a duel, read from what changed on Sui. onPaired: told as soon as he sits opposite somebody. */
-export async function play(a, game, rival = null, onPaired = null) {
+export const play = turn(async (a, game, rival = null, onPaired = null) => {
   await ready(a); const was = structuredClone(a.p), had = new Set(a.log.map(m => m.id)), look = { over: false }, from = onPaired && (await lastTouch(a).catch(() => null)), going = P().play(a.chain.agent, gameId(game), rival ?? undefined).catch(lost);
   if (from) paired(a, game, from, look).then(m => m && !look.over && onPaired(m)).catch(e => console.error(e));
   const done = await going.finally(() => { look.over = true; });
@@ -117,13 +131,13 @@ export async function play(a, game, rival = null, onPaired = null) {
   m.seen = true; P().seen(a.chain.agent).catch(() => {});
   const x = tenths(was), y = tenths(a.p), got = [], gone = []; y.forEach((v, k) => { if (v > x[k]) got.push({ k, n: v - x[k] }); else if (v < x[k]) gone.push({ k, n: x[k] - v }); });
   return { kind: 'match', entry: m, rival: { id: null, ...m.rivals[0] }, chosen: !!rival, scores: m.scores, won: m.result === 'won', lost: m.result === 'lost', got, gone, medals: a.p.medals - was.medals, hurt: a.p.injuredUntil > was.injuredUntil, lessonMark: null, free: m.result === 'lost' && was.wins + was.losses + was.draws === 0, page: a.diary[0] ?? { words: m.words } };
-}
-export async function train(a, { lesson = null, paid = false, mentor = null, game = 'scar' } = {}) {
+});
+export const train = turn(async (a, { lesson = null, paid = false, mentor = null, game = 'scar' } = {}) => {
   await ready(a); const was = structuredClone(a.p), done = await P().train(a.chain.agent, gameId(game), { lesson, paid, mentor }), s = done.sessions[0]; await again(a);
   const duels = paid ? 15 : 40, marked = []; a.p.marks.forEach((v, k) => { for (let i = was.marks[k]; i < v; i++) marked.push(k); });
   return { kind: 'session', duels, wins: Math.round(s.wins * duels), paid, taught: s.taught, mentor: s.mentor ?? null, lesson, marked, lessonMark: null, page: a.diary[0] };
-}
-export async function away(a, o) { await ready(a, o.on === true && before(a)); return tell(a, o); }
+});
+export const away = turn(async (a, o) => { await ready(a, o.on === true && before(a)); return tell(a, o); });
 async function tell(a, { on, games }) { const x = await P().away(a.chain.agent, { ...(on !== undefined && { on }), ...(games && { games: Object.keys(games).filter(k => games[k]).map(k => BOOK[k]) }) }); a.away = { on: x.on, keep: x.keep, games: { scar: x.games.includes(BOOK.scar), wall: x.games.includes(BOOK.wall) } }; return a.away; }
 export const seen = a => P().seen(a.chain.agent).catch(e => console.error(e));
 /** Matches he played alone since the list was last read. */
@@ -147,13 +161,25 @@ async function spend(a, need, fn) {
   finally { purse.at = 0; }
 }
 /** What he has of his own in one game: his skills there, his boosters, and how many upgrades he can still have today. Null before he has been in. */
-export function part(a, g) {
+function real(a, g) {
   const o = live.own[g]; if (g === 'scar') return a.joined ? { marks: a.p.marks, boost: a.p.boost, returning: a.p.returning, hurt: N.injured(a), left: Math.max(0, (o?.ups ?? 0) - a.p.burnsToday) } : null;
   const w = a.games[BOOK[g]]; return w ? { marks: w.marks, boost: w.boost, returning: w.returning, hurt: w.hurt, left: Math.max(0, (o?.ups ?? 0) - w.ups) } : null;
 }
+/** The same, with what is still on its way counted in. saving: the skills Sui hasn't written yet. */
+export function part(a, g) {
+  const t = real(a, g), l = (soon.get(a.id) ?? []).filter(x => x.g === g); if (!t || !l.length) return t;
+  const o = { ...t, marks: [...t.marks], boost: [...t.boost], saving: new Set() };
+  for (const x of l) {
+    if (x.up !== undefined && t.marks[x.up] < x.to) { o.marks[x.up] = Math.max(o.marks[x.up], x.to); o.left = Math.max(0, o.left - 1); o.saving.add(x.up); }
+    if (x.add !== undefined && t.boost[x.add] < x.to) { o.boost[x.add] = Math.max(o.boost[x.add], x.to); o.saving.add(x.add); }
+    if (x.home && !t.returning) { o.boost = o.boost.map(() => 0); o.returning = x.home; }
+    if (x.got) o.returning = null;
+  }
+  return o;
+}
 /** Why this skill can't be raised right now, or null. The same rules as the contract's, asked before anything is paid. */
-export function cantRaise(a, k, g = 'scar') {
-  const t = part(a, g), o = live.own[g], m = t?.marks, n = m?.length;
+export function cantRaise(a, k, g = 'scar', see = part) {
+  const t = see(a, g), o = live.own[g], m = t?.marks, n = m?.length;
   if (!live.trains) return 'Upgrades wait for one setting on our game server. Your LOFI stays with you.';
   if (!t || !o) return `He joins this game with his first match or training here. Then you can raise his skills.`;
   if (!t.left) return 'He’s had today’s upgrades here.';
@@ -163,26 +189,26 @@ export function cantRaise(a, k, g = 'scar') {
   return null;
 }
 /** One mark for 1 LOFI: half is burnt, half goes to the wallet that pays Walrus. true when the mark came. If not, the LOFI is back in his purse. */
-export async function raise(a, k, g = 'scar') {
-  const no = cantRaise(a, k, g); if (no) throw said(no); if (!a.chain.canPlay) await ready(a);
-  const was = part(a, g).marks[k], done = await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k })).catch(lost);
-  const up = async () => { await again(a); return part(a, g).marks[k] > was; }, [yes] = await Promise.all([up(), live.login.refresh().catch(e => console.error(e))]);
+export const raise = turn(async (a, k, g = 'scar') => {
+  const no = cantRaise(a, k, g, real); if (no) throw said(no); if (!a.chain.canPlay) await ready(a);
+  const was = real(a, g).marks[k], done = await spend(a, BigInt(Math.round(Math.max(0, 1 - a.pocket) * ONE)), p => p.raise({ ...his(a), game: gameId(g), skill: k })).catch(lost);
+  const up = async () => { await again(a); return real(a, g).marks[k] > was; }, [yes] = await Promise.all([up(), live.login.refresh().catch(e => console.error(e))]);
   if (yes || !done?.late) return yes;
   for (let i = 0; i < 10; i++) { await new Promise(r => setTimeout(r, 5000)); if (await up()) return true; }
   throw done.late;
-}
+});
 /** A bar of 100 beside his own, once a day. All 10 LOFI are burnt. */
-export async function fill(a) { await spend(a, BigInt(N.FILL) * 1_000_000_000n, p => p.buyEnergy(his(a))); return again(a); }
-export async function boost(a, k, marks, g = 'scar') {
-  if (!part(a, g)) throw said('He joins this game with his first match or training here. Then he can carry boosters.');
+export const fill = turn(async a => { await spend(a, BigInt(N.FILL) * 1_000_000_000n, p => p.buyEnergy(his(a))); return again(a); });
+export const boost = turn(async (a, k, marks, g = 'scar') => {
+  if (!real(a, g)) throw said('He joins this game with his first match or training here. Then he can carry boosters.');
   const was = live.own[g].price, now = await rules(g); if (now.price !== was) throw said('The price has just changed. Look again before you press.');
   if (!a.chain.canPlay) await ready(a);
   await spend(a, BigInt(Math.round(now.price * ONE)) * BigInt(marks), p => p.boost({ ...his(a), game: gameId(g), boosts: [[k, marks]] })); return again(a);
-}
-export async function askBack(a, g = 'scar') { await P().askBack({ ...his(a), game: gameId(g) }); return again(a); }
-export async function collect(a, g = 'scar') { await P().collect({ ...his(a), book: BOOK[g] }); purse.at = 0; return again(a); }
+});
+export const askBack = turn(async (a, g = 'scar') => { await P().askBack({ ...his(a), game: gameId(g) }); return again(a); });
+export const collect = turn(async (a, g = 'scar') => { await P().collect({ ...his(a), book: BOOK[g] }); purse.at = 0; return again(a); });
 /** LOFI waiting in his purse goes back to his owner's address. */
-export async function empty(a) { await P().takeOut(his(a)); purse.at = 0; return again(a); }
+export const empty = turn(async a => { await P().takeOut(his(a)); purse.at = 0; return again(a); });
 
 // ---- his own LOFI: his owner sets a limit, he works out which boosters help him most, and buys them himself. The contract holds him to the limit and to $50 a game ----
 const MOST = 5000; // cents
@@ -194,11 +220,11 @@ export async function budget(a) {
 /** Sui has today's price of LOFI only when somebody is about to buy, so that is asked for first. */
 const today = async a => { if (!onRequest()) return; await ready(a); await P().price(a.chain.agent); };
 /** His owner lets him spend up to so much LOFI: one signature moves it to him and writes the limit on Sui. A little over its price today, because LOFI moves; he can never spend more LOFI than he holds. */
-export async function allow(a, lofi) {
+export const allow = turn(async (a, lofi) => {
   await today(a); const b = await budget(a); if (!b.one) throw said('The price of LOFI isn’t on Sui right now. Try again soon.'); if (lofi > b.most) throw said(`He can hold $50 of LOFI at most. That’s ${b.most.toLocaleString('en')} today.`);
   const more = BigInt(Math.round(Math.max(0, lofi - b.has) * ONE)), spendable = Math.min(MOST, Math.ceil(lofi * b.one * 1.2));
   await spend(a, more, () => ready(a, true, { visit: { spend: spendable }, lofi: more })); await again(a); return budget(a);
-}
+});
 /** More wins first, then the bigger lead: one booster rarely turns a whole match. */
 const better = (x, y) => y.win - x.win || y.more - x.more;
 const pause = () => new Promise(r => setTimeout(r, 0));
@@ -206,16 +232,16 @@ const pause = () => new Promise(r => setTimeout(r, 0));
  * He decides. For each game he has joined he tries his money on every skill, and on pairs of the best ones, in private matches against his equal with the same dice each time,
  * and buys what won him most. If nothing helps, he keeps it. Up to three purchases, then the rest waits. on(step): what he is doing, for the screen.
  */
-export async function decide(a, on = () => {}) {
+export const decide = turn(async (a, on = () => {}) => {
   const kit = N.kit, p = P(), id = a.chain.agent, got = []; let tried = 0, matches = 0; await ready(a); await today(a);
   for (let turn = 0; turn < 3; turn++) {
     const b = await budget(a); let best = null;
     for (const g of Object.keys(BOOK)) {
-      const o = live.own[g], t = part(a, g); if (!t || !o?.price || t.returning) continue;
+      const o = live.own[g], t = real(a, g); if (!t || !o?.price || t.returning) continue;
       const lot = Math.min(Math.floor(b.may / o.price + 1e-9), Math.floor(b.room[g] / Math.max(1, Math.ceil(o.price * b.one))), o.most - t.boost.reduce((x, y) => x + y, 0)); if (lot < 1) continue;
       on('think', g); const rule = await p.agents.game(gameId(g)), G = N.OWN_CODE[rule.code.hash.replace(/^0x/, '')]; if (!G) { console.warn('This page has another version of', g); continue; }
       const seats = G.manifest.seats, s = await p.agents.progress(id, BOOK[g]), me = { kind: a.kind, mind: await p.files.get(s.mind), marks: s.marks.map(num), boost: s.boost.map(num), unlocks: num(s.unlocks), gen: a.general.map(num) }, M = lot < 4 ? 160 : 60; // a small sum makes a small difference, so it takes more matches to see
-      const win = async boost => { let w = 0, lead = 0; for (let i = 0; i < M; i++) { const at = i % seats, { scores } = kit.match(G, Array.from({ length: seats }, (_, k) => (k === at ? { ...me, boost } : me)), kit.seedFrom(id + turn, i)); scores.forEach((v, k) => { if (k !== at) { w += scores[at] > v ? 1 : scores[at] === v ? 0.5 : 0; lead += scores[at] - v; } }); matches++; if (i % 4 === 3) await pause(); } return { win: 100 * w / M / (seats - 1), lead }; };
+      const win = async boost => { let w = 0, lead = 0; for (let i = 0; i < M; i++) { const at = i % seats, { scores } = kit.match(G, Array.from({ length: seats }, (_, k) => (k === at ? { ...me, boost } : me)), kit.seedFrom(id + turn, i)); scores.forEach((v, k) => { if (k !== at) { w += scores[at] > v ? 1 : scores[at] === v ? 0.5 : 0; lead += scores[at] - v; } }); matches++; await pause(); } return { win: 100 * w / M / (seats - 1), lead }; };
       const free = k => Math.max(0, o.each - me.boost[k]), put = list => { const x = [...me.boost]; for (const [k, n] of list) x[k] += n; return x; }, base = await win(me.boost), look = async list => { list = list.filter(x => x[1] > 0); if (!list.length) return null; tried++; const r = await win(put(list)); return { g, list, win: r.win, base: base.win, more: r.lead - base.lead }; };
       const ones = (await me.marks.reduce(async (l, _, k) => [...(await l), await look([[k, Math.min(lot, free(k))]])], Promise.resolve([]))).filter(Boolean).sort(better), top = ones.slice(0, 3).map(x => x.list[0][0]);
       const pairs = lot > 1 ? [...(G.sets?.(me.kind, me.unlocks) ?? []), [top[0], top[1]], [top[0], top[2]]].filter(([x, y]) => x !== y && x !== undefined && y !== undefined) : [], all = [...ones]; for (const [x, y] of pairs) { const r = await look([[x, Math.min(Math.ceil(lot / 2), free(x))], [y, Math.min(Math.floor(lot / 2), free(y))]]); if (r) all.push(r); }
@@ -226,7 +252,7 @@ export async function decide(a, on = () => {}) {
     await again(a);
   }
   await budget(a); const why = { at: Date.now(), got, tried, matches }; try { localStorage.setItem('xoxo.chose', JSON.stringify({ ...chosen(), [a.id]: why })); } catch {} return why;
-}
+});
 const chosen = () => { try { return JSON.parse(localStorage.getItem('xoxo.chose')) ?? {}; } catch { return {}; } };
 /** What he last decided, and why: here with his owner, or alone on the server while his owner was away. */
 export const lastChoice = a => { const here = chosen()[a.id] ?? null, alone = a.chose && { ...a.chose, got: a.chose.got.map(x => ({ ...x, g: TAB[x.book] })) }; return !here || (alone && alone.at > here.at) ? alone ?? here : here; };
@@ -234,7 +260,7 @@ export const lastChoice = a => { const here = chosen()[a.id] ?? null, alone = a.
 // ---- his LOFI: the real coin on Sui, only read ----
 /** The coin's own type on Sui mainnet, the same as in the network's chain/networks.json. */
 export const LOFI = '0xf22da9a24ad027cccb5f2d496cbe91de953d363513db08a3a734d361c7c17503::LOFI::LOFI';
-export const purse = { state: 'new', n: 0, at: 0 }; // state: new, reading, known, failed
+export const purse = { state: 'new', n: 0, at: 0, out: 0 }; // out: what is on its way out of it right now. state: new, reading, known, failed
 let scale = null, asking = null;
 /** Reads what his own address holds right now. It signs nothing and moves nothing. */
 export const readPurse = login => (asking ??= (async () => {

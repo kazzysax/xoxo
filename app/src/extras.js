@@ -60,13 +60,27 @@ async function fillMatch(host, m) {
   const seatOf = s => ({ g, marks: (s.marks ?? []).map(Number), boost: (s.boost ?? []).map(Number), yeti: false });
   const rivals = x.seats.map((s, i) => [s, i]).filter(([, i]) => i !== m.chain.seat);
   const part = (label, s) => (s.marks?.length ? `<div class="sk-seat"><h5>${esc(label)}</h5>${skillsHtml(g, seatOf(s).marks, seatOf(s).boost, false)}</div>` : `<div class="sk-seat"><h5>${esc(label)}</h5><p class="sk-none">The match record doesn't carry this seat's skills.</p></div>`);
-  host.querySelector('.sk-body').innerHTML = part(me().name, x.seats[m.chain.seat]) + rivals.map(([s, i]) => part(m.rivals[rivals.findIndex(q => q[1] === i)]?.name ?? 'Rival', s)).join('') + '<p class="sk-fine">Skills as they were pinned for this match (boosters, and the Yeti boost, are in the total).</p>';
+  const SCHOOLED = { 10: 1, 20: 3, 30: 6, 40: 10, 60: 6 }, sum = s => s.marks.map(Number).reduce((a, v, k) => a + v + Number(s.boost?.[k] ?? 0), 0), points = n => (n ? `${n} skill point${n > 1 ? 's' : ''}` : 'no skill points');
+  const who = (s, i) => { const n = sum(s), t = SCHOOLED[Number(s.general?.[0])] ?? 1; return `Level ${Math.floor(n / s.marks.length)}, ${points(n)}. ${!s.house ? (i === m.chain.seat ? 'Your agent.' : 'Another player’s agent.') : `One of our house agents, trained ${t === 1 ? 'once' : t + ' times'} before launch. He never buys and never goes up.`}`; };
+  const even = x.seats.length === 2 ? 50 : 25;
+  const seats = x.seats.map((s, i) => [s, i]).sort((a, b) => (b[1] === m.chain.seat) - (a[1] === m.chain.seat)), nameOf = i => (i === m.chain.seat ? me().name : m.rivals[rivals.findIndex(q => q[1] === i)]?.name ?? 'Rival');
+  host.querySelector('.sk-body').innerHTML = seats.map(([s, i]) => `<div class="sk-seat"><h5>${esc(nameOf(i))}</h5><p class="sk-who">${esc(who(s, i))}</p></div>`).join('')
+    + `<div class="sk-fair"><button type="button" class="btn line">Was it fair? Play it ${x.seats.length === 2 ? 200 : 100} more times</button><p class="sk-fine" role="status"></p></div><p class="sk-fine"><a href="https://suivision.xyz/object/${esc(m.chain.round)}" target="_blank" rel="noopener">See this match on Sui</a>. ${x.seats.length === 2 ? 'Both' : 'All four'} minds were locked before Sui drew the dice.</p>`
+    + seats.map(([s, i]) => part(nameOf(i), s)).join('') + '<p class="sk-fine">These are the skills Sui locked for this match, boosters counted in. An agent with no skill points still fights with what his training taught him.</p>';
+  const b = host.querySelector('.sk-fair button'), say = host.querySelector('.sk-fair p'); b.onclick = () => { b.disabled = true; fair(x, m.chain.seat, t => { say.textContent = t; }, even).catch(e => { console.error(e); say.textContent = 'This phone couldn’t play it again just now. Try once more.'; }).finally(() => { b.hidden = true; }); };
+}
+/** The same agents, with the same minds and skills, again and again with new dice, here on his own phone. Nothing is kept and nothing counts. */
+async function fair(x, seat, say, even) {
+  const n = N(), p = player(), G = n.OWN_CODE[String(x.code).replace(/^0x/, '')], many = x.seats.length === 2 ? 200 : 100; if (!G) { say('This match was played with an older version of the game, so this page can’t play it again.'); return; }
+  say('Fetching their minds from Walrus.'); const seats = await Promise.all(x.seats.map(async s => ({ kind: Number(s.kind), mind: new Uint8Array(await p.files.get(s.mind)), marks: s.marks.map(Number), boost: s.boost.map(Number), unlocks: Number(s.unlocks), gen: s.general.map(Number) })));
+  let won = 0; for (let i = 0; i < many; i++) { const { scores } = n.kit.match(G, seats, n.kit.seedFrom('fair', i, Date.now())), best = Math.max(...scores), tied = scores.filter(v => v === best).length; if (scores[seat] === best) won += 1 / tied; if (i % 5 === 4) { say(`Played ${i + 1} of ${many}.`); await new Promise(r => setTimeout(r, 0)); } }
+  const q = Math.round((100 * won) / many); say(`With new dice each time, ${me().name} wins ${q}% of ${many}. Even would be ${even}%.${Math.abs(q - even) <= (even === 50 ? 10 : 12) ? ' So they were well matched, and the dice decided a lot.' : q < even ? ' So that rival really is stronger. Training and skills close the gap.' : ' So he was the stronger one.'}`);
 }
 function pastRows() {
   $$('ul.past > li').forEach(li => {
     if (li.querySelector('details.sk')) return;
     const id = li.querySelector('[data-hl]')?.dataset.hl, m = me()?.log.find(x => x.id === id); if (!m) return;
-    const d = document.createElement('details'); d.className = 'sk past'; d.innerHTML = `<summary><span class="sk-t">Skills in this match</span></summary><div class="sk-body"><p class="sk-none">Reading the match record…</p></div>`;
+    const d = document.createElement('details'); d.className = 'sk past'; d.innerHTML = `<summary><span class="sk-t">Who he faced</span></summary><div class="sk-body"><p class="sk-none">Reading the match record…</p></div>`;
     d.addEventListener('toggle', () => { if (d.open && !d.dataset.done && m.chain) { d.dataset.done = 1; fillMatch(d, m).catch(e => { d.dataset.done = ''; d.querySelector('.sk-body').innerHTML = `<p class="sk-none">Couldn't read the match record (${esc(e.message ?? e)}).</p>`; }); } });
     li.append(d);
   });

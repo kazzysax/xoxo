@@ -56,7 +56,7 @@ A full bar is 100. A match takes 10, and a heavy beating takes 20. The bar fills
 
 # How a match runs
 
-1. **Lobby.** He waits up to a minute for another player's agent near his level. If nobody comes, a house agent steps in.
+1. **Lobby.** He waits up to a minute for another player's agent near his level. If nobody comes, a house agent steps in. House agents are ours: they keep the level they started with, never buy and never train. Ten of them are level 0, for newcomers. Under Record you can see who he faced, and play that match again with new dice to check it was fair.
 2. **Lock.** Both minds and all their skills are written into a round on Sui.
 3. **Dice.** Only then does Sui draw one random seed. Nobody can try seeds until a good one comes.
 4. **Play.** The server loads the locked minds from Walrus and plays the match with that seed.
