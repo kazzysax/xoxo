@@ -39,6 +39,7 @@ export function doors({ net, signer, client, agents, files, server }, service, l
         server: signer.toSuiAddress(),
         fees: FEES, // what a player pays for something he buys, in mist, to `server`
         known: service.state.agents.length,
+        leaves: true, // a player may leave the lobby before a rival sits down
       }),
       'GET /agents': async () => ({ agents: service.state.agents }),
       'GET /agent': async q => {
@@ -109,6 +110,7 @@ export function doors({ net, signer, client, agents, files, server }, service, l
         return { agent: a.id, name: a.name };
       },
       'POST /play': b => service.play(b),
+      'POST /leave': b => service.leave(b),
       'POST /train': b => service.train(b),
       'POST /buys': b => service.buys(b),
       'POST /price': b => service.price(b),

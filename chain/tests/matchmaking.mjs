@@ -31,7 +31,7 @@ const ok = (what, yes, more = '') => {
 };
 
 /** One world: agents, a server that plays nothing for real, and a Service on a fresh store. */
-async function world({ lobbyWait = 400 } = {}) {
+async function world({ lobbyWait = 400, quietWait } = {}) {
   const people = {},
     played = [],
     mk = (n, owner, o = {}) =>
@@ -74,7 +74,7 @@ async function world({ lobbyWait = 400 } = {}) {
   const dir = tmpdir() + '/xoxo-lobby-' + Math.random().toString(36).slice(2),
     shared = process.env.SHARED ? { store: new Shared(await fakeRedis()) } : {};
   if (existsSync(dir)) rmSync(dir, { recursive: true });
-  const svc = new Service({ server, agents, dir, log: () => {}, lobbyWait, lobbyPoll: 20, ...shared });
+  const svc = new Service({ server, agents, dir, log: () => {}, lobbyWait, lobbyPoll: 20, quietWait, ...shared });
   await svc.ready();
   svc.game = async () => ({ name: 'g', seats: 2 });
   svc.know = async id => people[id];
@@ -173,6 +173,44 @@ for (const [what, fix] of [
   ok('no wait: house at once', ms < 300 && w.seats()[0][0].some(isHouse), ms + ' ms');
 }
 
+// 7. He changes his mind while he waits: nothing is played, nothing is kept. Once somebody sits opposite him it's too late.
+{
+  const w = await world({ lobbyWait: 2000 });
+  w.mk(1, 'ann');
+  w.mk(2, 'bob');
+  const going = w.play(hex(1));
+  await new Promise(r => setTimeout(r, 120));
+  const [said, [d, ms]] = await Promise.all([w.svc.leave({ agent: hex(1), body: {} }), time(() => going)]);
+  ok('leaving the lobby: he is told he is out', said.left === true);
+  ok('and his match is called off at once, with nothing played', d.left === true && d.matches.length === 0 && ms < 1000 && w.played.length === 0, ms + ' ms');
+  ok('the lobby is empty afterwards', Object.keys(await w.svc.store.load(['lobby'], () => ({ lobby: {} })).then(([x]) => x.lobby)).length === 0);
+  const late = w.play(hex(2));
+  await new Promise(r => setTimeout(r, 120));
+  const again = await w.play(hex(1));
+  ok('he can play again right after', !again.left && (await late).round === again.round && !w.seats()[0][0].some(isHouse));
+  ok('leaving when he waits for nothing changes nothing', (await w.svc.leave({ agent: hex(1), body: {} })).left === false);
+}
+// 8. Both at the same moment, many times: he is either seated or out, never both.
+{
+  let both = 0, left = 0, sat = 0;
+  for (let i = 0; i < 25; i++) {
+    const w = await world({ lobbyWait: 1000 });
+    w.mk(1, 'ann');
+    w.mk(2, 'bob');
+    const a = w.play(hex(1));
+    await new Promise(r => setTimeout(r, 30));
+    const b = w.play(hex(2));
+    await new Promise(r => setTimeout(r, i % 2 ? i * 2 : i / 2));
+    const said = await w.svc.leave({ agent: hex(1), body: {} }),
+      x = await a;
+    if (said.left && !x.left) both++;
+    x.left ? left++ : sat++;
+    if (!x.left) await b;
+    else void (await w.svc.leave({ agent: hex(2), body: {} }), await b);
+  }
+  ok('told he is out means no match, every time', both === 0, `${left} out, ${sat} seated`);
+}
+
 // 7. Picking a rival by hand is untouched.
 {
   const w = await world();
@@ -227,6 +265,17 @@ for (const [what, fix] of [
 {
   const w = await world({}), d = new Service({ server: w.svc.server, agents: w.svc.agents, dir: tmpdir() + '/xoxo-lobby-default-' + Math.random().toString(36).slice(2), log: () => {} });
   ok('the lobby waits 60 s by default', d.lobbyWait === 60_000, String(d.lobbyWait));
+}
+
+// 9. Nobody else has come to this game lately: the wait is short. As soon as somebody has, it is the whole minute again.
+{
+  const w = await world({ lobbyWait: 1500, quietWait: 150 });
+  w.mk(1, 'ann');
+  w.mk(2, 'ben');
+  const [, quiet] = await time(() => w.play(hex(1)));
+  ok('a quiet game: he waits a moment, not the whole wait', quiet >= 100 && quiet < 900, quiet + ' ms');
+  const [, busy] = await time(() => w.play(hex(2)));
+  ok('somebody was just here: he waits the whole time for him', busy >= 1400, busy + ' ms');
 }
 
 console.log(bad ? `\n${bad} WRONG` : '\nall ok');

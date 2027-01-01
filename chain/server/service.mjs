@@ -54,9 +54,10 @@ export class Service {
     market = lofiPrice,
     // A player who presses Play waits this long for another owner's agent before the house agent steps in. 0 means no waiting.
     lobbyWait = 60_000, // ms: how long a waiting agent is held for a real opponent before a house agent plays
-    lobbyPoll = 1500,
+    lobbyPoll = 1000,
+    quietWait = 10_000, // ms: and this long when nobody else has come to this game in the last ten minutes
   }) {
-    Object.assign(this, { lobbyWait, lobbyPoll, market, server, agents, client, files, signer, log, quiet, every, closing, mostGifts, net });
+    Object.assign(this, { lobbyWait, lobbyPoll, quietWait: Math.min(quietWait, lobbyWait), market, server, agents, client, files, signer, log, quiet, every, closing, mostGifts, net });
     this.store = store;
     this.matches = new Matches({ store, agents, files, log, finder, ...(store.shared ? { most: 100 } : {}) });
     server.frames = true; // the highlight finder may want to see the match
@@ -268,7 +269,8 @@ export class Service {
 
   // ---- the lobby: other owners' agents first, the house only when nobody comes ----
   // Who is waiting is a small table of its own in the store, one field per agent, so it is written without taking the wallet.
-  // { agent: { game, owner, at, round? } }. `round` is set by whoever played him, and tells him his wait is over.
+  // { agent: { game, owner, at, sat?, round? } }. `sat` is set the moment he is picked, `round` when he was played, and tells him his wait is over.
+  // An owner who changes his mind leaves `x:agent` beside it: a field of its own, so that picking him and leaving never overwrite each other.
   async #lobby(change = null) {
     const [doc] = await this.store.load(['lobby'], () => ({ lobby: {} }));
     if (change) {
@@ -278,12 +280,23 @@ export class Service {
     }
     return doc.lobby;
   }
+  /** Who came to play which game, and when he last did: { 'game:agent': ms }. */
+  async #came(now = null) {
+    const [doc] = await this.store.load(['came'], () => ({ came: {} }));
+    if (now) {
+      for (const [k, at] of Object.entries(doc.came)) if (at < Date.now() - 10 * MINUTE) delete doc.came[k];
+      doc.came[now] = Date.now();
+      this.store.save('came', doc);
+      await this.store.flush();
+    }
+    return doc.came;
+  }
   /** Agents of other owners who wait for this game right now and haven't been picked yet. Entries older than a wait are forgotten. */
   async #waiting(game, except = null) {
     const lobby = await this.#lobby(),
       late = Date.now() - this.lobbyWait - 30_000;
     return Object.entries(lobby)
-      .filter(([id, w]) => id !== except && w.game === game && !w.round && w.at > late)
+      .filter(([id, w]) => id !== except && w.game === game && !w.sat && !w.round && w.at > late && !lobby['x:' + id])
       .map(([id]) => id);
   }
   /** Real agents only, and not two who met within the days a rival must wait. What the server remembers of who met whom is all there is to go by. */
@@ -299,9 +312,33 @@ export class Service {
   async #seat(round, ids, drop = []) {
     await this.#lobby(l => {
       for (const id of ids) if (l[id]) l[id].round = round;
-      for (const id of drop) delete l[id];
+      for (const id of drop) {
+        delete l[id];
+        delete l['x:' + id];
+      }
       for (const [id, w] of Object.entries(l)) if (w.at < Date.now() - 10 * MINUTE) delete l[id];
     });
+  }
+  /** His owner doesn't want to wait for a rival any more. Until somebody sits opposite him nothing has happened: no match, no energy, no record. After that he plays. */
+  async leave(r) {
+    const a = await this.owner('leave', r),
+      w = (await this.#lobby())[a.id];
+    if (!w || w.sat || w.round) return { left: false };
+    await this.#lobby(l => (l['x:' + a.id] = { at: Date.now() }));
+    return { left: !(await this.#lobby())[a.id]?.sat };
+  }
+  /** Sits these two down. Each side writes first and looks second, so a player who leaves in the same moment is either seated or gone, never both. */
+  async #sit(ids) {
+    await this.#lobby(l => {
+      for (const id of ids) if (l[id]) l[id].sat = Date.now();
+    });
+    const now = await this.#lobby(),
+      gone = ids.filter(id => now['x:' + id]);
+    if (gone.length)
+      await this.#lobby(l => {
+        for (const id of ids) if (l[id] && !gone.includes(id)) delete l[id].sat;
+      });
+    return !gone.length;
   }
   /**
    * Plays an agent whose owner is here and pressed Play. He joins the lobby; if another owner's agent of about his level is waiting,
@@ -310,12 +347,21 @@ export class Service {
   async #lobbyPlay(a, game) {
     const left = ({ round }) => ({ round, matches: [], sessions: [], matched: true }),
       mine = async () => (await this.#lobby())[a.id],
-      join = () => this.#lobby(l => (l[a.id] = { game, owner: a.owner, at: Date.now() }));
-    if (this.lobbyWait > 0) await join();
+      gone = async () => this.lobbyWait > 0 && !!(await this.#lobby())['x:' + a.id],
+      join = () =>
+        this.#lobby(l => {
+          l[a.id] = { game, owner: a.owner, at: Date.now() };
+          delete l['x:' + a.id];
+        });
+    // Waiting only helps when somebody may come: another player who was here for this game within ten minutes.
+    const busy = async () =>
+      Object.entries(await this.#came()).some(([k, at]) => k.startsWith(game) && !k.endsWith(a.id) && at > Date.now() - 10 * MINUTE);
+    if (this.lobbyWait > 0) await Promise.all([join(), this.#came(game + ':' + a.id)]);
     const attempt = last =>
       this.alone(async () => {
         const w = this.lobbyWait > 0 && (await mine());
         if (w?.round) return { taken: w };
+        if (await gone()) return { gone: true };
         await this.#rested(await this.agents.agent(a.id));
         const homes = this.agents.a.house.map(h => h.agent),
           waiting = await this.#waiting(game, a.id),
@@ -324,6 +370,7 @@ export class Service {
         let pair = waiting.length ? (await this.#strangers(game, [a.id, ...waiting])).find(m => m.agents.includes(a.id)) : null;
         if (!pair && (last || this.lobbyWait <= 0)) [pair] = await this.server.pairs(game, [a.id], homes, options);
         if (!pair) return last ? Promise.reject(new No('He is barred, or his visit has run out')) : null;
+        if (this.lobbyWait > 0 && !(await this.#sit(pair.agents))) return (await gone()) ? { gone: true } : null;
         const done = await this.round({ matches: [pair] });
         this.#remember([pair], done);
         await this.#seat(done.round, pair.agents.filter(x => x !== a.id), [a.id]);
@@ -331,13 +378,20 @@ export class Service {
       });
     try {
       let r = await attempt(this.lobbyWait <= 0);
-      for (let t = Date.now() + this.lobbyWait; !r && Date.now() < t; ) {
+      const since = Date.now();
+      while (!r && Date.now() < since + ((await busy()) ? this.lobbyWait : this.quietWait)) {
         await new Promise(ok => setTimeout(ok, this.lobbyPoll));
         const w = await mine();
         if (w?.round) r = { taken: w };
         else if (!w) break;
+        else if (!w.sat && (await gone())) r = { gone: true };
       }
-      r ??= await attempt(true);
+      // A rival who leaves in the last moment leaves him one more try, and then the house plays him.
+      r ??= (await attempt(true)) ?? (await attempt(true)) ?? { gone: true };
+      if (r.gone) {
+        await this.#seat(null, [], [a.id]);
+        return { left: true, matches: [], sessions: [] };
+      }
       if (r.taken) {
         await this.#seat(null, [], [a.id]);
         return left(r.taken);
@@ -857,8 +911,10 @@ export class Service {
       if (last && rest.length) pairs.push(...(await this.server.pairs(x.id, rest.map(w => w.a.id), homes, met)));
       else if (rest.length) carry.set(x.id, rest);
       for (let i = 0; i < pairs.length; i += 15) {
-        const matches = pairs.slice(i, i + 15),
-          done = await this.round({ matches }, true);
+        const matches = [];
+        for (const m of pairs.slice(i, i + 15)) if (!m.agents.some(id => waiting.includes(id)) || (await this.#sit(m.agents))) matches.push(m);
+        if (!matches.length) continue;
+        const done = await this.round({ matches }, true);
         out.matches += done.matches.length;
         this.#remember(matches, done);
         // An owner who is here and waiting is told his agent has played.

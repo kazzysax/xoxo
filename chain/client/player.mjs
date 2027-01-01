@@ -253,6 +253,10 @@ export class Player {
   play(agent, game, rival) {
     return this.#tell('play', agent, rival ? { game, rival } : { game });
   }
+  /** He still waits for a rival and his owner calls it off: { left: true }. false means somebody already sits opposite him, and the match counts. */
+  leave(agent) {
+    return this.#tell('leave', agent, {});
+  }
   /** `mentor`: the id of another agent who teaches him in this session, 'house' for the game's own master, or 'best' to let the server choose. */
   train(agent, game, { lesson = null, paid = false, skill, mentor = null } = {}) {
     const body = { game, lesson, paid, ...(paid ? { skill } : {}), ...(mentor ? { mentor } : {}) };

@@ -34,3 +34,7 @@
 - the away tick pairs a waiting player with an away agent.
 
 Not run: `tests/service.mjs` needs a local Sui node, which isn't on this machine. It now passes `lobbyWait: 0`.
+
+**A short wait when nobody is around.** If no other player came to this game in the last ten minutes, he waits `quietWait` (10 000 ms) and not the whole minute.
+
+**Calling it off.** `POST /leave` takes a waiting agent out of the lobby. Nothing is played and nothing counts. Once he sits opposite somebody the match goes on.
